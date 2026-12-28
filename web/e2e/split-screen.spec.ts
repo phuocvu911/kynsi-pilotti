@@ -72,3 +72,31 @@ test("shares that can't be loaded can be tried again", async ({ page }) => {
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("No sales in this month")).toBeVisible();
 });
+
+test("only the month in the heading is shown, however late an answer comes", async ({ page }) => {
+  await add(page, "Liisa");
+  await add(page, "Minna");
+  await save(page, "splits/2026-12-01/1", { basisPoints: 5000 });
+  await save(page, "sales/2027-02-01/1", { amountCents: 25100 });
+  await save(page, "sales/2027-01-30/1", { amountCents: 10000 });
+  await openSplit(page);
+  await expect(page.getByRole("listitem")).toContainText(["Liisa 100,00 €"]);
+  await expect(page.getByText("No sales entered for Minna")).toBeVisible();
+
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/shares/2027-01", async (route) => {
+    await answered;
+    await route.continue().catch(() => {});
+  });
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(page.getByRole("heading", { name: "January 2027" })).toBeVisible();
+  await expect(page.getByText("100,00 €")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(page.getByText("No sales in this month")).toBeVisible();
+  answer();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
+  await expect(page.getByText("No sales in this month")).toBeVisible();
+});
