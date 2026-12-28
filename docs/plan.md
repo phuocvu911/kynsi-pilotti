@@ -14,38 +14,54 @@ On 2026-12-28 Hoang shortened this from 8 weeks to 8 days, so version 1 is due o
 | --- | --- |
 | 1, Tue 29 Dec | Split percentages and VAT rates with start dates |
 | 2, Wed 30 Dec | Monthly split |
-| 3, Thu 31 Dec | Split checked against one past month; months can be closed |
+| 3, Thu 31 Dec | Split checked against the sample month; months can be closed |
 | 4, Fri 1 Jan | Rent invoices as PDF |
 | 5, Sat 2 Jan | Monthly VAT estimate; the app is online and the owner starts using it |
 | 6, Sun 3 Jan | Costs and profit |
 | 7, Mon 4 Jan | Inventory |
 | 8, Tue 5 Jan | Fixes from the owner's first days |
 
-Cut features rather than move the date: inventory first, then costs and profit. The check against a past month is never cut. Until it passes, the split is not used for real pay.
+Cut features rather than move the date: inventory first, then costs and profit. The check against a real month is never cut, but it doesn't hold up the build.
 
-Work that waits for an answer or a review is set aside, and the next task that doesn't depend on it starts. Tasks that share no files run at the same time.
+Work that waits for a review is set aside, and the next task that doesn't depend on it starts. Tasks that share no files run at the same time.
 
-## Open questions for the owner
+## Assumptions
 
-Each has the day its answer starts to hold up work. Where there is a default, build with it and correct it later.
+On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up the numbers, and look up the rules. So nothing here holds up the build, and none of these numbers is fixed in code. The owner can enter the real ones in the app at any time.
 
-1. Day 1: why not use Timma's salary reports and rent invoices? The answer could remove the split and invoices, so ask it first. Default: build both, because waiting would cost a day.
-2. Day 1: is one percentage per employee enough, or does a split change by treatment or after material costs? Default: one percentage.
-3. Day 2: do card and Timma fees come off before the split? Default: calculate the split before fees.
-4. Day 2: are shares rounded once a month or every day? The two can differ by a cent, so check it against their past month. Default: once a month.
-5. Day 3: can we have one past month of the owner's numbers to test against? No default.
-6. Day 3: when a closed month is corrected, do the original date's VAT rate and percentage apply? Default: yes.
-7. Day 4: what must a rent invoice show (business details, each renter's rent, due date, bank account), and must it be in Finnish? No default for the details.
-8. Day 6: which costs does the owner want to enter, and what do employer costs add to pay? No default.
+| Subject | We build with | Based on |
+| --- | --- | --- |
+| Split | One percentage per employee, from a start date. Samples use 40% to 60% | Made up |
+| Card and Timma fees | The split is calculated before fees | Made up |
+| Rounding | Shares are rounded once a month | Made up |
+| Correcting a closed month | The original date's VAT rate and percentage apply | Made up |
+| VAT on sales | 25.5% since 1 September 2024. The tax office's page names hairdressing, not nails | [Tax office: rates of VAT](https://vero.fi/en/businesses-and-corporations/taxes-and-charges/vat/rates-of-vat/) |
+| VAT on purchases | Not deducted in the VAT estimate | Made up |
+| Rent invoice | Issue date, running number, names and addresses of both, the salon's VAT number, what the rent is for and its period, amount without VAT, VAT rate, VAT and total. An invoice without VAT must say that it is exempt | [Tax office: VAT invoice requirements](https://www.vero.fi/en/detailed-guidance/guidance/48090/vat-invoice-requirements/) |
+| Invoice language | Finnish. The tax office accepts any language | Same page |
+| Due date and bank account | Shown on the invoice, 14 days | Made up |
+| VAT on chair rent | 25.5%, and the owner can turn it off for each renter | Uncertain, see below |
+| Chair rent | Samples use 500 € and 650 € a month without VAT | Made up. One salon advertises [650 € plus VAT](https://duunitori.fi/tyopaikat/ammatti/parturi-kampaamoalan-yrittaja) |
+| Employer costs on top of pay | 20% | See below |
+| Costs | Entered as on the receipt, with VAT and its rate. Profit uses the amount without VAT | Made up |
 
-## Open questions for the accountant
+**VAT on chair rent.** The tax office's [VAT guide](https://www.vero.fi/syventavat-vero-ohjeet/ohje-hakusivu/335806/arvonlisäverovelvollisen-opas/) says that renting out property is generally exempt, and we found nothing there about renting a chair. Salons advertise chair rent plus VAT. The accountant has to decide this before a real invoice is sent.
 
-Ask all of these by Thursday 31 December, before the public holiday and the weekend.
+**Employer costs.** The [2027 contributions](https://www.veronmaksajat.fi/neuvot/yritysverotus/henkilosto/tyonantajavelvoitteet-ja-ilmoittaminen/tyonantajamaksut-2027-2021/) are pension 24.4% on average, of which the employee pays 7.3, then health insurance 1.87%, unemployment 0.26%, group life about 0.06% and accident insurance 0.05 to 5%. That is about 19.3% plus accident insurance. Holiday pay is not included.
 
-1. Day 2: does the 25.5% standard VAT rate apply to the salon's sales? The split needs it too. Default: yes.
-2. Day 4: does chair rent carry VAT? No default.
-3. Day 5: does the VAT estimate deduct VAT on purchases? Default: no.
-4. Day 6: are costs entered with or without VAT when calculating profit? No default.
+## Sample data
+
+Sample workers, sales, percentages, rents and costs are for tests and demos. They have invented names, stay out of the migrations, and are loaded by a command of their own into a separate database. Real use starts with an empty one.
+
+The sample month's expected results are worked out separately from the code that is tested.
+
+## Before real use
+
+The sample month shows that the sums are right, not that they match how this owner pays people.
+
+1. Check one of the owner's real past months to the cent, outside the repository, before anyone is paid from the app. Settle the split, fees, rounding and correction assumptions with the owner at the same time.
+2. Ask why the owner doesn't use Timma's salary reports and rent invoices.
+3. Have the accountant confirm the VAT on nail services, chair rent and purchases, and the employer costs.
 
 ## Open question for Hoang
 
