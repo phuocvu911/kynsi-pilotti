@@ -43,7 +43,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 
 - [x] `feat(invoices)`: the API keeps the salon's and each renter's details
 - [x] `feat(invoices)`: the API makes a numbered invoice for a renter and month as a Finnish PDF, and cancels one with a credit note
-- [ ] `feat(invoices)`: phone-sized screens for the details and the invoices
+- [x] `feat(invoices)`: phone-sized screens for the details and the invoices
 
 ## VAT, day 5
 

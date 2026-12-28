@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   closeMonth,
@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { addMonths, formatDate, formatMonth, isClosed, today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { cardClass } from "@/lib/styles";
-import { cn } from "@/lib/utils";
+import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { ScreenHeading } from "@/ScreenHeading";
 
@@ -99,54 +99,29 @@ export function Split({
   const closed = isClosed(month, closedThrough);
   // Corrections are paid in the first open month.
   const correctionMonth = closedThrough && addMonths(closedThrough, 1);
-  const arrowClass = "size-12 shrink-0 rounded-xl border-input bg-card";
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>Split</ScreenHeading>
       <section aria-labelledby="split-month" className={cardClass}>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            aria-label="Previous month"
-            // Coming back before it arrives, the owner could enter it a second time.
-            disabled={sendingCorrection}
-            focusableWhenDisabled
-            className={cn(arrowClass, "aria-disabled:opacity-50")}
-            onClick={() => handleMonth(addMonths(month, -1))}
-          >
-            <ChevronLeft aria-hidden="true" className="size-5" />
-          </Button>
-          <div className="min-w-0 flex-1 text-center">
-            <h2
-              ref={headingRef}
-              id="split-month"
-              tabIndex={-1}
-              aria-live="polite"
-              className="text-lg font-medium outline-none"
-            >
-              {formatMonth(month)}
-            </h2>
-            {closed && (
-              <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-                <Lock aria-hidden="true" className="size-4" />
-                Closed
-              </p>
-            )}
-            {month === thisMonth && (
-              <p className="text-sm text-muted-foreground">So far this month</p>
-            )}
-          </div>
-          <Button
-            variant="outline"
-            aria-label="Next month"
-            disabled={month >= thisMonth || sendingCorrection}
-            focusableWhenDisabled
-            className={cn(arrowClass, "aria-disabled:opacity-50")}
-            onClick={() => handleMonth(addMonths(month, 1))}
-          >
-            <ChevronRight aria-hidden="true" className="size-5" />
-          </Button>
-        </div>
+        <MonthPicker
+          id="split-month"
+          month={month}
+          lastMonth={thisMonth}
+          // Coming back before it arrives, the owner could enter it a second time.
+          disabled={sendingCorrection}
+          headingRef={headingRef}
+          onChange={handleMonth}
+        >
+          {closed && (
+            <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+              <Lock aria-hidden="true" className="size-4" />
+              Closed
+            </p>
+          )}
+          {month === thisMonth && (
+            <p className="text-sm text-muted-foreground">So far this month</p>
+          )}
+        </MonthPicker>
         {loaded === "loading" && (
           <p role="status" className="text-muted-foreground">
             Loading…
