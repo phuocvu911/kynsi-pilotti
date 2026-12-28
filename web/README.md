@@ -16,6 +16,8 @@ vp build           # production build into dist/
 
 The dev server forwards `/api` to `http://localhost:8080`, path unchanged. `API_URL` changes the address.
 
+Add a shadcn/ui component with `vp dlx shadcn@4.24.1 add <name>`, then run `vp check --fix`.
+
 ## Browser test
 
 One run through the app in a phone-sized Chromium, against the real API and PostgreSQL. It starts both servers itself, and needs Go and the test database from `api/README.md`. It replaces the login in that database.
@@ -26,5 +28,3 @@ TEST_DATABASE_URL='postgres://kynsi:kynsi-local-only@localhost:5432/kynsi_test?s
 ```
 
 To use a Chromium browser you already have, skip the install and set `BROWSER_PATH` to its executable.
-
-Add a shadcn/ui component with `vp dlx shadcn@4.24.1 add <name>`, then run `vp check --fix`.
