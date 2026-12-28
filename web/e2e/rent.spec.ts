@@ -161,6 +161,25 @@ test("an invoice whose answer got lost is not made twice", async ({ page }) => {
   await expect(page.getByRole("alert")).toBeHidden();
 });
 
+test("an invoice made while another month is open is there afterwards", async ({ page }) => {
+  await saveDetails(page);
+  await openRent(page);
+  await expect(makeButton(page)).toBeVisible();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/invoices", async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.fallback();
+  });
+  await make(page);
+  await page.getByRole("button", { name: "Next month" }).click();
+  const made = page.waitForResponse((response) => response.request().method() === "POST");
+  answer();
+  await made;
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(invoices(page).getByRole("listitem")).toContainText(["Invoice 1001"]);
+});
+
 test("each month has its own invoices, up to the next one", async ({ page }) => {
   await saveDetails(page);
   await openRent(page);
