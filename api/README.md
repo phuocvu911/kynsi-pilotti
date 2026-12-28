@@ -72,6 +72,16 @@ Every other path under `/api/` answers 401 without a valid access token. Add new
 
 Amounts include VAT, up to €100,000. Saving again replaces the total. A chair renter has no sales here, so answers 404.
 
+## Split percentages
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/splits` | 200 with `{"splits": [{"workerId", "from", "basisPoints"}]}` |
+| `PUT /api/splits/2027-01-01/{workerId}` with `{"basisPoints"}` | 204, 400 if the day or percentage is invalid, or 404 if there is no such employee |
+| `DELETE /api/splits/2027-01-01/{workerId}` | 204, 400 if the day is invalid, or 404 if no percentage of that employee starts then |
+
+A percentage applies to sales without VAT, from its day until the employee's next one. It is written in basis points, hundredths of a percent: 5000 is 50%. Saving again for the same day replaces it.
+
 ## Schema
 
 Add a numbered file to `internal/db/migrations/`. Never edit one that has been merged.
