@@ -42,3 +42,49 @@ func TestOwnerSavesAndCorrectsADaysSales(t *testing.T) {
 	api.wantSales("2026-12-28", `{"sales":[{"workerId":1,"amountCents":12050},{"workerId":2,"amountCents":0}]}`)
 	api.wantSales("2026-12-29", `{"sales":[{"workerId":1,"amountCents":4550}]}`)
 }
+
+func TestSalesAreSavedOnlyForEmployees(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Anh", "chair_renter")
+
+	for name, workerID := range map[string]string{"chair renter": "1", "unknown worker": "2", "not a number": "Anh"} {
+		t.Run(name, func(t *testing.T) {
+			status, body := api.do(http.MethodPut, "/api/sales/2026-12-28/"+workerID, `{"amountCents":10000}`)
+			if status != http.StatusNotFound || body != `{"error":"there is no such employee"}` {
+				t.Errorf("save: got %d %s, want 404", status, body)
+			}
+		})
+	}
+	api.wantSales("2026-12-28", `{"sales":[]}`)
+}
+
+func TestInvalidSalesAreRefused(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+
+	for name, body := range map[string]string{
+		"not JSON":        `amountCents=1`,
+		"no amount":       `{}`,
+		"negative amount": `{"amountCents":-1}`,
+		"part of a cent":  `{"amountCents":0.5}`,
+		"over €100,000":   `{"amountCents":10000001}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if status, answer := api.do(http.MethodPut, "/api/sales/2026-12-28/1", body); status != http.StatusBadRequest {
+				t.Errorf("save: got %d %s, want 400", status, answer)
+			}
+		})
+	}
+	api.wantSales("2026-12-28", `{"sales":[]}`)
+
+	for _, day := range []string{"2026-02-30", "28.12.2026"} {
+		if status, body := api.do(http.MethodPut, "/api/sales/"+day+"/1", `{"amountCents":1}`); status != http.StatusBadRequest {
+			t.Errorf("save on %s: got %d %s, want 400", day, status, body)
+		}
+		if status, body := api.do(http.MethodGet, "/api/sales/"+day, ""); status != http.StatusBadRequest {
+			t.Errorf("list %s: got %d %s, want 400", day, status, body)
+		}
+	}
+}
