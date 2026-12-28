@@ -5,8 +5,8 @@ Each task is one branch, one PR and one review. Divide the next job when this on
 ## Project setup
 
 - [ ] `docs`: project overview files
-- [ ] `chore(api)`: Go server, linter, formatter and CI
-- [ ] `chore(web)`: Vite+ React app, linter, formatter and CI
+- [ ] `chore(api)`: Go server, linter, formatter and CI in `.github/workflows/api.yml`
+- [ ] `chore(web)`: Vite+ React app, linter, formatter and CI in `.github/workflows/web.yml`
 
 The API and web tasks share no files, so they can be written at the same time.
 
@@ -20,4 +20,6 @@ The API and web tasks share no files, so they can be written at the same time.
 - [ ] `feat(sales)`: phone-sized screen for entering a day's sales
 - [ ] `test`: one browser run from login to saved sales
 
-Putting it online is a separate job, because the EU host is not chosen yet.
+## Putting it online
+
+Divide this job once Hoang has chosen the EU host.
