@@ -224,14 +224,16 @@ export async function fetchClosedThrough(
 
 export async function closeMonth(
   month: string,
-  // The total the owner saw. The server refuses to close the month with another one.
-  totalShareCents: number,
+  // The shares the owner saw. The server refuses to close the month with other ones.
+  shares: Share[],
 ): Promise<"ok" | { closeFirst: string } | "refused" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/closed-months/${month}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ totalShareCents }),
+      body: JSON.stringify({
+        shares: shares.map(({ workerId, shareCents }) => ({ workerId, shareCents })),
+      }),
     });
     if (response.status === 204) return "ok";
     if (response.status === 409) {
