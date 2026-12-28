@@ -66,7 +66,7 @@ func saveSales(db *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			internalError(w, r, err)
+			changeError(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

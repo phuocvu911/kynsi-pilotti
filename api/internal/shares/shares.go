@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Share is one employee's sales and share for a month. An amount is nil when a number it needs is missing.
@@ -36,10 +35,15 @@ type sale struct {
 	Split       *int64
 }
 
+// Database is a pool or a transaction.
+type Database interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
 // ForMonth returns the shares of everyone with sales in the month that starts on first.
-func ForMonth(ctx context.Context, pool *pgxpool.Pool, first time.Time) ([]Share, error) {
+func ForMonth(ctx context.Context, db Database, first time.Time) ([]Share, error) {
 	// A failed query is reported by CollectRows.
-	rows, _ := pool.Query(ctx, `SELECT worker_id, to_char(day, 'YYYY-MM-DD'), amount_cents,
+	rows, _ := db.Query(ctx, `SELECT worker_id, to_char(day, 'YYYY-MM-DD'), amount_cents,
 			(SELECT basis_points FROM vat_rates WHERE start_date <= day ORDER BY start_date DESC LIMIT 1),
 			(SELECT basis_points FROM splits WHERE worker_id = sales.worker_id AND start_date <= day
 				ORDER BY start_date DESC LIMIT 1)
