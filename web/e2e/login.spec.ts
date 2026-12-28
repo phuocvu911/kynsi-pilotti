@@ -1,20 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { setOwner } from "./set-owner.ts";
+import { logIn, owner, startFresh } from "./test-app.ts";
 
-const email = "owner@example.com";
-const password = "only-for-browser-tests";
-
-test.beforeAll(() => setOwner(email, password));
+test.beforeEach(startFresh);
 
 test("the owner logs in, stays logged in after a reload, and logs out", async ({ page }) => {
-  await page.goto("/");
-  await page.getByLabel("Email").fill(email);
-  await page.getByRole("textbox", { name: "Password" }).fill(password);
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByText(`Logged in as ${email}`)).toBeVisible();
+  await logIn(page);
+  await expect(page.getByText(`Logged in as ${owner.email}`)).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText(`Logged in as ${email}`)).toBeVisible();
+  await expect(page.getByText(`Logged in as ${owner.email}`)).toBeVisible();
 
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page.getByText("You are logged out.")).toBeVisible();
@@ -24,10 +18,7 @@ test("the owner logs in, stays logged in after a reload, and logs out", async ({
 });
 
 test("a wrong password is refused", async ({ page }) => {
-  await page.goto("/");
-  await page.getByLabel("Email").fill(email);
-  await page.getByRole("textbox", { name: "Password" }).fill("not-the-password");
-  await page.getByRole("button", { name: "Log in" }).click();
+  await logIn(page, "not-the-password");
   await expect(page.getByRole("alert")).toHaveText("Wrong email or password.");
 
   await page.reload();

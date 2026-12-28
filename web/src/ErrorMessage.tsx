@@ -9,7 +9,7 @@ export function ErrorMessage({ id, children }: { id?: string; children: ReactNod
       className="flex gap-2.5 rounded-xl bg-destructive/8 px-3.5 py-3 font-medium text-destructive"
     >
       <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-      <span>{children}</span>
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </p>
   );
 }
