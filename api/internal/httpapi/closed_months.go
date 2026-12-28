@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -27,12 +28,18 @@ func closeMonth(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		err := months.Close(r.Context(), db, month, now())
+		var body struct{ Shares []months.SeenShare }
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body)
+		if err != nil || body.Shares == nil {
+			writeError(w, http.StatusBadRequest, "send shares as JSON, each with workerId and shareCents")
+			return
+		}
+		err = months.Close(r.Context(), db, month, now(), body.Shares)
 		if earlier, ok := errors.AsType[*months.EarlierOpenError](err); ok {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "closeFirst": earlier.Month})
 			return
 		}
-		if errors.Is(err, months.ErrNotOver) || errors.Is(err, months.ErrMissing) {
+		if errors.Is(err, months.ErrNotOver) || errors.Is(err, months.ErrMissing) || errors.Is(err, months.ErrChanged) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}

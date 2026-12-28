@@ -35,7 +35,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 ## Closed months, day 3
 
 - [x] `feat(splits)`: the API closes a month and refuses changes to it
-- [ ] `feat(splits)`: the owner closes a month on the split screen, and closed days are read-only
+- [x] `feat(splits)`: the owner closes a month on the split screen, and closed days are read-only
 - [x] `feat(splits)`: the API keeps corrections to a closed month, paid in the next one
 - [ ] `feat(splits)`: the owner enters a correction
 

@@ -1,8 +1,16 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
-import { fetchShares, fetchWorkers, type Share, type Worker } from "@/api";
+import { ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  closeMonth,
+  fetchClosedThrough,
+  fetchShares,
+  fetchWorkers,
+  type Share,
+  type Worker,
+} from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
-import { addMonths, formatDate, formatMonth, today } from "@/lib/day";
+import { addMonths, formatDate, formatMonth, isClosed, today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -19,21 +27,28 @@ export function Split({
   const thisMonth = today().slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
   const [loaded, setLoaded] = useState<
-    { shares: Share[]; workers: Worker[] } | "loading" | "failed"
+    { shares: Share[]; workers: Worker[]; closed: boolean } | "loading" | "failed"
   >("loading");
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void Promise.all([fetchShares(month, signal), fetchWorkers(signal)]).then(
-      ([shares, workers]) => {
-        if (signal.aborted) return;
-        if (shares === "loggedOut" || workers === "loggedOut") onLoginEnded();
-        else if (shares === "failed" || workers === "failed") setLoaded("failed");
-        else setLoaded({ shares, workers });
-      },
-    );
+    void Promise.all([
+      fetchShares(month, signal),
+      fetchWorkers(signal),
+      fetchClosedThrough(signal),
+    ]).then(([shares, workers, closedThrough]) => {
+      if (signal.aborted) return;
+      if (shares === "loggedOut" || workers === "loggedOut" || closedThrough === "loggedOut") {
+        onLoginEnded();
+      } else if (shares === "failed" || workers === "failed" || closedThrough === "failed") {
+        setLoaded("failed");
+      } else {
+        setLoaded({ shares, workers, closed: isClosed(month, closedThrough.month) });
+      }
+    });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -59,9 +74,21 @@ export function Split({
             <ChevronLeft aria-hidden="true" className="size-5" />
           </Button>
           <div className="min-w-0 flex-1 text-center">
-            <h2 id="split-month" aria-live="polite" className="text-lg font-medium">
+            <h2
+              ref={headingRef}
+              id="split-month"
+              tabIndex={-1}
+              aria-live="polite"
+              className="text-lg font-medium outline-none"
+            >
               {formatMonth(month)}
             </h2>
+            {typeof loaded === "object" && loaded.closed && (
+              <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+                <Lock aria-hidden="true" className="size-4" />
+                Closed
+              </p>
+            )}
             {month === thisMonth && (
               <p className="text-sm text-muted-foreground">So far this month</p>
             )}
@@ -102,7 +129,20 @@ export function Split({
           (loaded.shares.length === 0 ? (
             <p className="font-medium">No sales in this month</p>
           ) : (
-            <ShareList {...loaded} />
+            <>
+              <ShareList {...loaded} />
+              {!loaded.closed && month < thisMonth && (
+                <CloseMonth
+                  key={month}
+                  month={month}
+                  shares={loaded.shares}
+                  workers={loaded.workers}
+                  onClosed={() => headingRef.current?.focus()}
+                  onSent={() => setAttempt((previous) => previous + 1)}
+                  onLoginEnded={onLoginEnded}
+                />
+              )}
+            </>
           ))}
       </section>
     </>
@@ -121,14 +161,8 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
   const rows = shares
     .map((share) => ({ ...share, name: names.get(share.workerId) ?? "Unknown employee" }))
     .toSorted((a, b) => a.name.localeCompare(b.name, "fi"));
-  const withoutSales = workers.filter(
-    ({ id, kind }) => kind === "employee" && !shares.some(({ workerId }) => workerId === id),
-  );
-  // Each share is an amount to pay, so the total adds the rounded amounts.
-  const total = shares.reduce<number | null>(
-    (sum, { shareCents }) => (sum === null || shareCents === null ? null : sum + shareCents),
-    0,
-  );
+  const withoutSales = employeesWithoutSales(shares, workers);
+  const total = totalShares(shares);
   return (
     <>
       <ul role="list" className="-my-3 divide-y">
@@ -165,16 +199,97 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
           </li>
         ))}
       </ul>
-      {withoutSales.length > 0 && (
-        <p className="border-t pt-4 text-muted-foreground wrap-anywhere">
-          No sales entered for {withoutSales.map(({ name }) => name).join(", ")}
-        </p>
+      {withoutSales && (
+        <p className="border-t pt-4 text-muted-foreground wrap-anywhere">{withoutSales}</p>
       )}
       <p className="flex items-baseline justify-between gap-3 border-t pt-4">
         <span className="font-medium">Total shares</span>{" "}
         <span className="text-2xl font-semibold tabular-nums">
           {total === null ? unknown : formatEuros(total)}
         </span>
+      </p>
+    </>
+  );
+}
+
+// Each share is an amount to pay, so the total adds the rounded amounts. It is null while one is missing.
+function totalShares(shares: Share[]): number | null {
+  return shares.reduce<number | null>(
+    (sum, { shareCents }) => (sum === null || shareCents === null ? null : sum + shareCents),
+    0,
+  );
+}
+
+function employeesWithoutSales(shares: Share[], workers: Worker[]): string | null {
+  const names = workers
+    .filter(({ id, kind }) => kind === "employee" && !shares.some((s) => s.workerId === id))
+    .map(({ name }) => name);
+  return names.length === 0 ? null : `No sales entered for ${names.join(", ")}`;
+}
+
+function CloseMonth({
+  month,
+  shares,
+  workers,
+  onClosed,
+  onSent,
+  onLoginEnded,
+}: {
+  month: string;
+  shares: Share[];
+  workers: Worker[];
+  onClosed: () => void;
+  // The month may be closed, also when the answer got lost.
+  onSent: () => void;
+  onLoginEnded: () => void;
+}) {
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const total = totalShares(shares);
+  if (total === null) return null;
+  const name = formatMonth(month);
+
+  async function handleClick() {
+    if (sending || total === null) return;
+    const withoutSales = employeesWithoutSales(shares, workers);
+    const question = [
+      `Close ${name} with ${formatEuros(total)} in shares?`,
+      ...(withoutSales ? [`${withoutSales}.`] : []),
+      "Every month before it closes too. You can’t change the sales or percentages of a closed month, or open it again.",
+    ].join("\n\n");
+    if (!confirm(question)) return;
+    setSending(true);
+    setError(null);
+    const result = await closeMonth(month, shares);
+    setSending(false);
+    if (result === "loggedOut") {
+      onLoginEnded();
+      return;
+    }
+    if (typeof result === "object") setError(`Close ${formatMonth(result.closeFirst)} first.`);
+    if (result === "ok") onClosed();
+    if (result === "refused") setError("Not closed. Check the shares, then try again.");
+    if (result === "failed") {
+      setError(
+        "Could not confirm that the month is closed. Check your connection, then try again.",
+      );
+    }
+    onSent();
+  }
+
+  return (
+    <>
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <Button
+        disabled={sending}
+        focusableWhenDisabled
+        className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
+        onClick={() => void handleClick()}
+      >
+        {sending ? "Closing…" : `Close ${name}`}
+      </Button>
+      <p className="-mt-2 text-sm text-muted-foreground">
+        Close it once everyone is paid. Its sales and percentages can’t be changed after that.
       </p>
     </>
   );

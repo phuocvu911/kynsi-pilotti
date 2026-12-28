@@ -38,6 +38,11 @@ export function addMonths(month: string, months: number): string {
   return toDay(date).slice(0, 7);
 }
 
+// Every month up to closedThrough is closed. It is null when none is.
+export function isClosed(month: string, closedThrough: string | null): boolean {
+  return closedThrough !== null && month <= closedThrough;
+}
+
 export function formatMonth(month: string): string {
   return new Date(`${month}-01`).toLocaleDateString("en-GB", {
     month: "long",
