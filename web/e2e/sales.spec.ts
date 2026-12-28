@@ -98,3 +98,37 @@ test("a correction made during a slow save is the one that is kept", async ({ pa
   await page.reload();
   await expect(amount).toHaveValue("250,00");
 });
+
+test("the owner fills in a day that was missed", async ({ page }) => {
+  await addWorkers(page, { Minna: "employee" });
+  const amount = page.getByLabel("Minna");
+  await expect(page.getByRole("button", { name: "Next day" })).toBeDisabled();
+  await amount.fill("240,50");
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(page.getByText("Sunday 10 January")).toBeVisible();
+  await expect(amount).toHaveValue("");
+  await amount.fill("99");
+  await amount.blur();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect(page.getByText("Monday 11 January")).toBeVisible();
+  await expect(amount).toHaveValue("240,50");
+
+  await page.getByLabel("Day", { exact: true }).fill("2026-12-31");
+  await expect(page.getByText("Thursday 31 December 2026")).toBeVisible();
+  await expect(amount).toHaveValue("");
+});
+
+test("a save that fails after the owner moved on is still reported", async ({ page }) => {
+  await addWorkers(page, { Minna: "employee" });
+  await page.route("**/api/sales/*/*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.abort();
+  });
+  await page.getByLabel("Minna").fill("240,50");
+  await page.getByRole("link", { name: "Workers" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Not saved: Minna, Monday 11 January, 240,50 €",
+  );
+});
