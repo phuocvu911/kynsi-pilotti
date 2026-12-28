@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -38,8 +39,8 @@ func TestClosedMonthIsReadOnly(t *testing.T) {
 	api.saveSales("/api/sales/2027-01-31/1", `{"amountCents":10000}`)
 	api.wantAnswer(http.MethodGet, "/api/closed-months", "", http.StatusOK, `{"closedThrough":null}`)
 
-	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", "", http.StatusNoContent, "")
-	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", "", http.StatusNoContent, "")
+	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(3984), http.StatusNoContent, "")
+	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(3984), http.StatusNoContent, "")
 	api.wantAnswer(http.MethodGet, "/api/closed-months", "", http.StatusOK, `{"closedThrough":"2027-01"}`)
 
 	for _, path := range []string{"sales/2027-01-31/1", "sales/2027-01-02/1", "sales/2026-12-31/1"} {
@@ -63,18 +64,18 @@ func TestClosedMonthIsReadOnly(t *testing.T) {
 func TestMonthClosesOnlyAfterItIsOverInFinland(t *testing.T) {
 	t.Parallel()
 	before := newLoggedInAPI(t, at(t, "2027-01-31T21:59:59Z"))
-	before.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", "", http.StatusConflict,
+	before.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(0), http.StatusConflict,
 		`{"error":"the month is not over yet"}`)
-	before.wantAnswer(http.MethodPut, "/api/closed-months/2026-12", "", http.StatusNoContent, "")
+	before.wantAnswer(http.MethodPut, "/api/closed-months/2026-12", closing(0), http.StatusNoContent, "")
 
 	after := newLoggedInAPI(t, at(t, "2027-01-31T22:00:00Z"))
-	after.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", "", http.StatusNoContent, "")
+	after.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(0), http.StatusNoContent, "")
 
 	// Summer time.
 	before = newLoggedInAPI(t, at(t, "2027-07-31T20:59:59Z"))
-	before.wantStatus(http.MethodPut, "/api/closed-months/2027-07", http.StatusConflict)
+	before.wantStatusFor(http.MethodPut, "/api/closed-months/2027-07", closing(0), http.StatusConflict)
 	after = newLoggedInAPI(t, at(t, "2027-07-31T21:00:00Z"))
-	after.wantStatus(http.MethodPut, "/api/closed-months/2027-07", http.StatusNoContent)
+	after.wantStatusFor(http.MethodPut, "/api/closed-months/2027-07", closing(0), http.StatusNoContent)
 }
 
 func TestMonthWithAMissingNumberStaysOpen(t *testing.T) {
@@ -86,11 +87,11 @@ func TestMonthWithAMissingNumberStaysOpen(t *testing.T) {
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":10000}`)
 	api.saveSales("/api/sales/2027-01-04/2", `{"amountCents":10000}`)
 
-	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", "", http.StatusConflict,
+	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(0), http.StatusConflict,
 		`{"error":"a percentage or VAT rate is missing in the month"}`)
 	api.wantAnswer(http.MethodGet, "/api/closed-months", "", http.StatusOK, `{"closedThrough":null}`)
 	api.saveSplit("/api/splits/2027-01-01/2", `{"basisPoints":5000}`)
-	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", "", http.StatusNoContent, "")
+	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(7968), http.StatusNoContent, "")
 }
 
 func TestMonthsWithSalesCloseInOrder(t *testing.T) {
@@ -101,18 +102,18 @@ func TestMonthsWithSalesCloseInOrder(t *testing.T) {
 	api.saveSales("/api/sales/2026-10-31/1", `{"amountCents":10000}`)
 	api.saveSales("/api/sales/2026-11-30/1", `{"amountCents":10000}`)
 
-	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", "", http.StatusConflict,
+	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(0), http.StatusConflict,
 		`{"closeFirst":"2026-10","error":"an earlier month with sales is still open"}`)
-	api.wantStatus(http.MethodPut, "/api/closed-months/2026-10", http.StatusNoContent)
-	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", "", http.StatusConflict,
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2026-10", closing(3984), http.StatusNoContent)
+	api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(0), http.StatusConflict,
 		`{"closeFirst":"2026-11","error":"an earlier month with sales is still open"}`)
-	api.wantStatus(http.MethodPut, "/api/closed-months/2026-11", http.StatusNoContent)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2026-11", closing(3984), http.StatusNoContent)
 	// December had no sales, so it closes together with January.
-	api.wantStatus(http.MethodPut, "/api/closed-months/2027-01", http.StatusNoContent)
-	api.wantStatus(http.MethodPut, "/api/closed-months/2026-12", http.StatusNoContent)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(0), http.StatusNoContent)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2026-12", closing(0), http.StatusNoContent)
 	api.wantAnswer(http.MethodGet, "/api/closed-months", "", http.StatusOK, `{"closedThrough":"2027-01"}`)
 
-	api.wantStatus(http.MethodPut, "/api/closed-months/2027-13", http.StatusBadRequest)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-13", closing(0), http.StatusBadRequest)
 }
 
 // Otherwise the shares would change after the owner has seen them closed.
@@ -129,7 +130,7 @@ func TestClosingWaitsForASaveInProgress(t *testing.T) {
 		t.Fatalf("save sales: %v", err)
 	}
 
-	status := api.doWaiting(save, http.MethodPut, "/api/closed-months/2027-01", "")
+	status := api.doWaiting(save, http.MethodPut, "/api/closed-months/2027-01", closing(0))
 	if err := save.Commit(t.Context()); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
@@ -218,4 +219,29 @@ func TestDatabaseRefusesEveryChangeToAClosedDay(t *testing.T) {
 	if _, err := api.pool.Exec(t.Context(), "DELETE FROM sales WHERE day = '2027-02-04'"); err != nil {
 		t.Errorf("delete sales of an open month: %v", err)
 	}
+}
+
+// closing is the body that closes a month whose shares add up to cents.
+func closing(cents int64) string {
+	return fmt.Sprintf(`{"totalShareCents":%d}`, cents)
+}
+
+// A sale may have been saved after the owner saw the shares, and closing can't be undone.
+func TestMonthClosesOnlyWithTheSharesTheOwnerSaw(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-02-03T10:00:00+02:00"))
+	api.addWorker("Minna", "employee")
+	api.addWorker("Sofia", "employee")
+	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
+	api.saveSplit("/api/splits/2027-01-01/2", `{"basisPoints":5000}`)
+	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":10000}`)
+	api.saveSales("/api/sales/2027-01-04/2", `{"amountCents":25100}`)
+
+	for _, seen := range []int64{3984, 13983, 13985, 0} {
+		api.wantAnswer(http.MethodPut, "/api/closed-months/2027-01", closing(seen), http.StatusConflict,
+			`{"error":"the shares have changed"}`)
+	}
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", "{}", http.StatusBadRequest)
+	api.wantAnswer(http.MethodGet, "/api/closed-months", "", http.StatusOK, `{"closedThrough":null}`)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(13984), http.StatusNoContent)
 }
