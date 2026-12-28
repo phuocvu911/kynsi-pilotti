@@ -356,7 +356,7 @@ function CloseMonth({
     if (!confirm(question)) return;
     setSending(true);
     setError(null);
-    const result = await closeMonth(month, total);
+    const result = await closeMonth(month, shares);
     setSending(false);
     if (result === "loggedOut") {
       onLoginEnded();

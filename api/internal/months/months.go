@@ -36,9 +36,15 @@ func IsClosedDay(err error) bool {
 	return ok && pgErr.Code == "KP001"
 }
 
+// SeenShare is an employee's share as the owner saw it.
+type SeenShare struct {
+	WorkerID   int64
+	ShareCents int64
+}
+
 // Close closes the month that starts on first, and every month before it. Closing it again changes nothing.
-// totalShareCents is the total of the shares that the owner saw and agreed to.
-func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time, totalShareCents int64) error {
+// seen holds the shares that the owner saw and agreed to.
+func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time, seen []SeenShare) error {
 	if !isOver(first, now) {
 		return ErrNotOver
 	}
@@ -66,14 +72,19 @@ func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time, totalS
 		if err != nil {
 			return err
 		}
-		var total int64
+		seenCents := map[int64]int64{}
+		for _, share := range seen {
+			seenCents[share.WorkerID] = share.ShareCents
+		}
+		hasChanged := len(seen) != len(list)
 		for _, share := range list {
 			if share.ShareCents == nil {
 				return ErrMissing
 			}
-			total += *share.ShareCents
+			cents, isSeen := seenCents[share.WorkerID]
+			hasChanged = hasChanged || !isSeen || cents != *share.ShareCents
 		}
-		if total != totalShareCents {
+		if hasChanged {
 			return ErrChanged
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO closed_months (first_day) VALUES ($1)", first)

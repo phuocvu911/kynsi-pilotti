@@ -104,7 +104,7 @@ test("changes to a month closed meanwhile are refused", async ({ page }) => {
   expect(
     (
       await page.request.put("/api/closed-months/2026-11", {
-        data: { totalShareCents: 0 },
+        data: { shares: [] },
       })
     ).status(),
   ).toBe(204);
@@ -141,6 +141,22 @@ test("a month is not closed with other shares than the owner saw", async ({ page
   await closeButton(page).click();
   await expect(page.getByText("Closed", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "November 2026" })).toBeFocused();
+});
+
+test("a month is not closed when an amount moved to another employee", async ({ page }) => {
+  await page.request.post("/api/workers", { data: { name: "Sofia", kind: "employee" } });
+  await save(page, "splits/2026-11-01/1", { basisPoints: 5000 });
+  await save(page, "splits/2026-11-01/2", { basisPoints: 5000 });
+  await save(page, "sales/2026-11-30/1", { amountCents: 10000 });
+  await openNovember(page);
+  await expect(page.getByRole("listitem")).toContainText(["Minna 39,84 €"]);
+  await save(page, "sales/2026-11-30/1", { amountCents: 0 });
+  await save(page, "sales/2026-11-30/2", { amountCents: 10000 });
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await closeButton(page).click();
+  await expect(page.getByRole("alert")).toContainText("Not closed. Check the shares");
+  await expect(page.getByRole("listitem")).toContainText(["Minna 0,00 €", "Sofia 39,84 €"]);
 });
 
 test("a month whose closing never reached the server stays open", async ({ page }) => {

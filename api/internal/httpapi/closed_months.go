@@ -28,13 +28,13 @@ func closeMonth(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		var body struct{ TotalShareCents *int64 }
+		var body struct{ Shares []months.SeenShare }
 		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body)
-		if err != nil || body.TotalShareCents == nil {
-			writeError(w, http.StatusBadRequest, "send totalShareCents as JSON, in whole cents")
+		if err != nil || body.Shares == nil {
+			writeError(w, http.StatusBadRequest, "send shares as JSON, each with workerId and shareCents")
 			return
 		}
-		err = months.Close(r.Context(), db, month, now(), *body.TotalShareCents)
+		err = months.Close(r.Context(), db, month, now(), body.Shares)
 		if earlier, ok := errors.AsType[*months.EarlierOpenError](err); ok {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "closeFirst": earlier.Month})
 			return
