@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Address is who and where an invoice comes from or goes to.
@@ -144,10 +145,12 @@ func (a *Address) clean() error {
 		name  string
 		value *string
 	}{{"name", &a.Name}, {"street", &a.Street}, {"city", &a.City}} {
-		*field.value = strings.TrimSpace(*field.value)
+		// One way to write each letter, and normal spaces also in pasted text.
+		*field.value = strings.Join(strings.Fields(norm.NFC.String(*field.value)), " ")
 		if *field.value == "" || utf8.RuneCountInString(*field.value) > maxLength ||
-			strings.ContainsFunc(*field.value, func(r rune) bool { return !unicode.IsPrint(r) }) {
-			return &FieldError{field.name, "the " + field.name + " must be 1 to 100 visible characters"}
+			strings.ContainsFunc(*field.value, isUnwritable) ||
+			!strings.ContainsFunc(*field.value, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			return &FieldError{field.name, "write the " + field.name + " with Latin letters, in 1 to 100 characters"}
 		}
 	}
 	a.PostalCode = strings.TrimSpace(a.PostalCode)
@@ -161,9 +164,17 @@ func (a *Address) clean() error {
 	return nil
 }
 
+// isUnwritable reports whether the invoice's font may not have the character. Finnish and Vietnamese
+// names only need the Latin letters, which are below U+0250 and from U+1E00 to U+1EFF.
+func isUnwritable(r rune) bool {
+	isLatin := r < 0x0250 || r >= 0x1E00 && r <= 0x1EFF
+	isDashOrQuote := r >= 0x2010 && r <= 0x201F
+	return !unicode.IsPrint(r) || !isLatin && !isDashOrQuote
+}
+
 // isBusinessID checks the last digit, which catches typing mistakes.
 func isBusinessID(id string) bool {
-	if !businessIDPattern.MatchString(id) {
+	if !businessIDPattern.MatchString(id) || id == "0000000-0" {
 		return false
 	}
 	sum := 0
@@ -178,7 +189,7 @@ func isBusinessID(id string) bool {
 // isIBAN checks that the account, read as a number with its first four characters last and letters
 // as 10 to 35, leaves 1 when divided by 97.
 func isIBAN(iban string) bool {
-	if !ibanPattern.MatchString(iban) {
+	if !ibanPattern.MatchString(iban) || strings.HasPrefix(iban, "FI") && len(iban) != 18 {
 		return false
 	}
 	remainder := 0

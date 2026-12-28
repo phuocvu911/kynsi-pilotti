@@ -127,7 +127,7 @@ The id is a UUID that the app makes. Sending the same correction again answers 2
 | `GET /api/renters` | 200 with `{"renters": [{"workerId", "details"}]}`, every chair renter with `null` details until the owner enters them |
 | `PUT /api/renters/{workerId}` with `{"name", "businessId", "street", "postalCode", "city", "rentCents", "chargesVat"}` | 204, 400 with `{"error", "field"}` if one is invalid, or 404 if there is no such chair renter |
 
-`rentCents` is the rent for one month without VAT, and `chargesVat` says whether VAT is added to it. A renter's `businessId` can be empty. The check digits of business IDs and of the bank account are checked, but not whether they exist.
+`rentCents` is the rent for one month without VAT, and `chargesVat` says whether VAT is added to it. A renter's `businessId` can be empty. Names and addresses can only use Latin letters, because the invoice's font has no others. The check digits of business IDs and of the bank account are checked, but not whether they exist.
 
 ## Rent invoices
 
