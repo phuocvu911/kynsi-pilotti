@@ -36,6 +36,10 @@ func addWorker(db *pgxpool.Pool) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if errors.Is(err, workers.ErrNameTaken) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err != nil {
 			internalError(w, r, err)
 			return

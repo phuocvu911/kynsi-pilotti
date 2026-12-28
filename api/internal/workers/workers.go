@@ -34,6 +34,7 @@ const maxNameLength = 100
 var (
 	ErrInvalidName = errors.New("the name must be 1 to 100 characters long")
 	ErrInvalidKind = errors.New(`the kind must be "employee" or "chair_renter"`)
+	ErrNameTaken   = errors.New("there is already a worker with that name")
 )
 
 // Add saves a new worker.
@@ -46,8 +47,11 @@ func Add(ctx context.Context, pool *pgxpool.Pool, name string, kind Kind) (Worke
 	if kind != Employee && kind != ChairRenter {
 		return Worker{}, ErrInvalidKind
 	}
-	err := pool.QueryRow(ctx, "INSERT INTO workers (name, kind) VALUES ($1, $2) RETURNING id",
-		worker.Name, worker.Kind).Scan(&worker.ID)
+	err := pool.QueryRow(ctx, `INSERT INTO workers (name, kind) VALUES ($1, $2)
+		ON CONFLICT (lower(name)) DO NOTHING RETURNING id`, worker.Name, worker.Kind).Scan(&worker.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Worker{}, ErrNameTaken
+	}
 	return worker, err
 }
 
