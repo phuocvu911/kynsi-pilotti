@@ -4,9 +4,16 @@ import { Button } from "@/components/ui/button";
 import { LoggedIn } from "@/LoggedIn";
 import { LoginForm } from "@/LoginForm";
 
+// Why the login form is showing after the owner pressed something.
+const loginNotices = {
+  logIn: "The login did not stay active. Try again.",
+  logOut: "You are logged out.",
+};
+
 function App() {
   const [session, setSession] = useState<Session | { status: "loading" }>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [lastAction, setLastAction] = useState<"logIn" | "logOut" | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,13 +44,31 @@ function App() {
           Opening…
         </p>
       )}
-      {session.status === "loggedOut" && <LoginForm onLoggedIn={checkSession} />}
+      {session.status === "loggedOut" && (
+        <LoginForm
+          notice={lastAction && loginNotices[lastAction]}
+          onLoggedIn={() => {
+            setLastAction("logIn");
+            checkSession();
+          }}
+        />
+      )}
       {session.status === "loggedIn" && (
-        <LoggedIn email={session.email} onLoggedOut={() => setSession({ status: "loggedOut" })} />
+        <LoggedIn
+          email={session.email}
+          focusOnOpen={lastAction === "logIn"}
+          onLoggedOut={() => {
+            setLastAction("logOut");
+            setSession({ status: "loggedOut" });
+          }}
+        />
       )}
       {session.status === "failed" && (
         <div className="flex flex-col gap-5">
-          <p role="alert">Kynsi Pilotti can’t be reached. Check your connection.</p>
+          <p role="alert">
+            Kynsi Pilotti can’t be opened right now. Check your connection, or try again in a
+            moment.
+          </p>
           <Button className="h-12 w-full text-base" onClick={checkSession}>
             Try again
           </Button>

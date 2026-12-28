@@ -1,10 +1,24 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
 import { Button } from "@/components/ui/button";
 
-export function LoggedIn({ email, onLoggedOut }: { email: string; onLoggedOut: () => void }) {
+export function LoggedIn({
+  email,
+  focusOnOpen,
+  onLoggedOut,
+}: {
+  email: string;
+  focusOnOpen: boolean;
+  onLoggedOut: () => void;
+}) {
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const emailRef = useRef<HTMLParagraphElement>(null);
+
+  // Moves screen readers to the new view after logging in.
+  useEffect(() => {
+    if (focusOnOpen) emailRef.current?.focus();
+  }, [focusOnOpen]);
 
   async function handleLogOut() {
     setSending(true);
@@ -19,16 +33,19 @@ export function LoggedIn({ email, onLoggedOut }: { email: string; onLoggedOut: (
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-lg wrap-anywhere">{email}</p>
+      <p ref={emailRef} tabIndex={-1} className="text-lg wrap-anywhere outline-none">
+        Logged in as {email}
+      </p>
       {failed && (
         <p role="alert" className="font-medium text-destructive">
-          Could not log out. You are still logged in. Try again.
+          Could not confirm that you are logged out. Try again.
         </p>
       )}
       <Button
         variant="outline"
         disabled={sending}
-        className="h-12 w-full text-base"
+        focusableWhenDisabled
+        className="h-12 w-full text-base aria-disabled:opacity-50"
         onClick={() => void handleLogOut()}
       >
         {sending ? "Logging out…" : "Log out"}
