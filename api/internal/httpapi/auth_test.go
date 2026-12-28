@@ -40,6 +40,10 @@ func TestOwnerDataIsRefusedWithoutLogin(t *testing.T) {
 		{http.MethodGet, "/api/splits"},
 		{http.MethodPut, "/api/splits/2027-01-01/1"},
 		{http.MethodDelete, "/api/splits/2027-01-01/1"},
+		{http.MethodGet, "/api/shares/2027-01"},
+		{http.MethodGet, "/api/vat-rates"},
+		{http.MethodPut, "/api/vat-rates/2027-01-01"},
+		{http.MethodDelete, "/api/vat-rates/2027-01-01"},
 		{http.MethodGet, "/api/any-other-path"},
 	} {
 		if status, body := api.do(request[0], request[1], ""); status != http.StatusUnauthorized {

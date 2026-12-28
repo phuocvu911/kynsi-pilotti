@@ -42,6 +42,10 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	private.HandleFunc("GET /api/splits", listSplits(db))
 	private.HandleFunc("PUT /api/splits/{day}/{workerID}", saveSplit(db))
 	private.HandleFunc("DELETE /api/splits/{day}/{workerID}", deleteSplit(db))
+	private.HandleFunc("GET /api/shares/{month}", listShares(db))
+	private.HandleFunc("GET /api/vat-rates", listVATRates(db))
+	private.HandleFunc("PUT /api/vat-rates/{day}", saveVATRate(db))
+	private.HandleFunc("DELETE /api/vat-rates/{day}", deleteVATRate(db))
 	mux.Handle("/api/", requireOwner(config, private))
 	return http.NewCrossOriginProtection().Handler(mux)
 }

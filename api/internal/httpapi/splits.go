@@ -27,13 +27,11 @@ func saveSplit(db *pgxpool.Pool) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		var body struct{ BasisPoints *int64 }
-		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body)
-		if err != nil || body.BasisPoints == nil {
-			writeError(w, http.StatusBadRequest, "send basisPoints as JSON, in whole hundredths of a percent")
+		basisPoints, ok := basisPointsInBody(w, r)
+		if !ok {
 			return
 		}
-		answerSplitChange(w, r, splits.Save(r.Context(), db, workerID, from, *body.BasisPoints))
+		answerSplitChange(w, r, splits.Save(r.Context(), db, workerID, from, basisPoints))
 	}
 }
 
@@ -45,6 +43,17 @@ func deleteSplit(db *pgxpool.Pool) http.HandlerFunc {
 		}
 		answerSplitChange(w, r, splits.Delete(r.Context(), db, workerID, from))
 	}
+}
+
+// basisPointsInBody reads {"basisPoints"}. When it can't, it answers and returns false.
+func basisPointsInBody(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	var body struct{ BasisPoints *int64 }
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body)
+	if err != nil || body.BasisPoints == nil {
+		writeError(w, http.StatusBadRequest, "send basisPoints as JSON, in whole hundredths of a percent")
+		return 0, false
+	}
+	return *body.BasisPoints, true
 }
 
 func answerSplitChange(w http.ResponseWriter, r *http.Request, err error) {
