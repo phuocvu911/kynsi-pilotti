@@ -51,7 +51,7 @@ func TestClosedMonthIsReadOnly(t *testing.T) {
 	for _, path := range []string{"splits/2027-01-01/1", "vat-rates/2024-09-01"} {
 		api.wantAnswer(http.MethodDelete, "/api/"+path, "", http.StatusConflict, isClosed)
 	}
-	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":10000,"salesWithoutVatCents":7968,"shareCents":3984,"missing":null}]}`)
+	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":10000,"salesWithoutVatCents":7968,"correctionCents":0,"shareCents":3984,"missing":null}]}`)
 
 	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":10000}`)
 	api.saveSplit("/api/splits/2027-02-01/1", `{"basisPoints":6000}`)

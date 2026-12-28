@@ -34,8 +34,8 @@ func TestShareIsAPercentageOfSalesWithoutVAT(t *testing.T) {
 	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":25100}`)
 	api.saveSales("/api/sales/2027-03-01/1", `{"amountCents":77700}`)
 
-	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":10000,"salesWithoutVatCents":7968,"shareCents":3984,"missing":null}]}`)
-	api.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":25100,"salesWithoutVatCents":20000,"shareCents":10000,"missing":null}]}`)
+	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":10000,"salesWithoutVatCents":7968,"correctionCents":0,"shareCents":3984,"missing":null}]}`)
+	api.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":25100,"salesWithoutVatCents":20000,"correctionCents":0,"shareCents":10000,"missing":null}]}`)
 	api.wantShares("2026-12", `{"shares":[]}`)
 }
 
@@ -57,9 +57,9 @@ func TestSampleMonth(t *testing.T) {
 	}
 
 	api.wantShares("2026-12", `{"shares":[`+
-		`{"workerId":1,"salesCents":428107,"salesWithoutVatCents":341121,"shareCents":136448,"missing":null},`+
-		`{"workerId":2,"salesCents":516252,"salesWithoutVatCents":411356,"shareCents":215248,"missing":null},`+
-		`{"workerId":3,"salesCents":467156,"salesWithoutVatCents":372236,"shareCents":223342,"missing":null}]}`)
+		`{"workerId":1,"salesCents":428107,"salesWithoutVatCents":341121,"correctionCents":0,"shareCents":136448,"missing":null},`+
+		`{"workerId":2,"salesCents":516252,"salesWithoutVatCents":411356,"correctionCents":0,"shareCents":215248,"missing":null},`+
+		`{"workerId":3,"salesCents":467156,"salesWithoutVatCents":372236,"correctionCents":0,"shareCents":223342,"missing":null}]}`)
 }
 
 func TestHalfACentIsRoundedUp(t *testing.T) {
@@ -70,7 +70,7 @@ func TestHalfACentIsRoundedUp(t *testing.T) {
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":4001}`)
 
-	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":4001,"salesWithoutVatCents":4001,"shareCents":2001,"missing":null}]}`)
+	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":4001,"salesWithoutVatCents":4001,"correctionCents":0,"shareCents":2001,"missing":null}]}`)
 }
 
 func TestVATRateChangesFromADate(t *testing.T) {
@@ -82,7 +82,7 @@ func TestVATRateChangesFromADate(t *testing.T) {
 	api.saveVATRate("2027-01-16", `{"basisPoints":2500}`)
 	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-01-16/1", `{"amountCents":12500}`)
-	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"salesWithoutVatCents":20000,"shareCents":10000,"missing":null}]}`)
+	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"salesWithoutVatCents":20000,"correctionCents":0,"shareCents":10000,"missing":null}]}`)
 
 	const rates = `{"vatRates":[{"from":"2024-09-01","basisPoints":2550},{"from":"2027-01-16","basisPoints":2500}]}`
 	if status, body := api.do(http.MethodGet, "/api/vat-rates", ""); status != http.StatusOK || body != rates {
@@ -90,7 +90,7 @@ func TestVATRateChangesFromADate(t *testing.T) {
 	}
 	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-01-16", http.StatusNoContent)
 	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-01-16", http.StatusNotFound)
-	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"salesWithoutVatCents":19960,"shareCents":9980,"missing":null}]}`)
+	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"salesWithoutVatCents":19960,"correctionCents":0,"shareCents":9980,"missing":null}]}`)
 }
 
 func TestShareIsNotGuessedWhenANumberIsMissing(t *testing.T) {
@@ -101,12 +101,12 @@ func TestShareIsNotGuessedWhenANumberIsMissing(t *testing.T) {
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-01-05/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-01-06/1", `{"amountCents":12550}`)
-	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":37650,"salesWithoutVatCents":30000,"shareCents":null,`+
+	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":37650,"salesWithoutVatCents":30000,"correctionCents":0,"shareCents":null,`+
 		`"missing":{"what":"percentage","day":"2027-01-04"}}]}`)
 
 	api.saveSales("/api/sales/2024-08-30/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2024-08-31/1", `{"amountCents":12550}`)
-	api.wantShares("2024-08", `{"shares":[{"workerId":1,"salesCents":25100,"salesWithoutVatCents":null,"shareCents":null,`+
+	api.wantShares("2024-08", `{"shares":[{"workerId":1,"salesCents":25100,"salesWithoutVatCents":null,"correctionCents":0,"shareCents":null,`+
 		`"missing":{"what":"vatRate","day":"2024-08-30"}}]}`)
 }
 
