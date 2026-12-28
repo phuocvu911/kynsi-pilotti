@@ -54,7 +54,7 @@ Every other path under `/api/` answers 401 without a login. Add new routes to th
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/sales/2026-12-28` | 200 with `{"sales": [{"workerId", "amountCents"}]}`, only for employees with a saved total |
+| `GET /api/sales/2026-12-28` | 200 with `{"sales": [{"workerId", "amountCents"}]}`, only for employees with a saved total, or 400 if the day is invalid |
 | `PUT /api/sales/2026-12-28/{workerId}` with `{"amountCents"}` | 204, 400 if the day or amount is invalid, or 404 if there is no such employee |
 
 Amounts include VAT, up to €100,000. Saving again replaces the total. A chair renter has no sales here, so answers 404.

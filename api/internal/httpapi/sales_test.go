@@ -35,12 +35,12 @@ func TestOwnerSavesAndCorrectsADaysSales(t *testing.T) {
 
 	api.saveSales("/api/sales/2026-12-28/1", `{"amountCents":10000}`)
 	api.saveSales("/api/sales/2026-12-28/2", `{"amountCents":0}`)
-	api.saveSales("/api/sales/2026-12-29/1", `{"amountCents":4550}`)
+	api.saveSales("/api/sales/2026-12-29/1", `{"amountCents":10000000}`)
 	api.wantSales("2026-12-28", `{"sales":[{"workerId":1,"amountCents":10000},{"workerId":2,"amountCents":0}]}`)
 
 	api.saveSales("/api/sales/2026-12-28/1", `{"amountCents":12050}`)
 	api.wantSales("2026-12-28", `{"sales":[{"workerId":1,"amountCents":12050},{"workerId":2,"amountCents":0}]}`)
-	api.wantSales("2026-12-29", `{"sales":[{"workerId":1,"amountCents":4550}]}`)
+	api.wantSales("2026-12-29", `{"sales":[{"workerId":1,"amountCents":10000000}]}`)
 }
 
 func TestSalesAreSavedOnlyForEmployees(t *testing.T) {
