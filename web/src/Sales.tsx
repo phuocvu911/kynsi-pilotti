@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { fetchSales, fetchWorkers, type Worker } from "@/api";
+import { fetchClosedThrough, fetchSales, fetchWorkers, type Worker } from "@/api";
 import { Button } from "@/components/ui/button";
 import { DayPicker } from "@/DayPicker";
-import { today } from "@/lib/day";
+import { isClosed, today } from "@/lib/day";
 import { cardClass } from "@/lib/styles";
 import { SalesForm } from "@/SalesForm";
 import { ScreenHeading } from "@/ScreenHeading";
@@ -11,6 +11,7 @@ interface DaySales {
   employees: Worker[];
   // Saved cents by employee id.
   totals: Map<number, number>;
+  closed: boolean;
 }
 
 export function Sales({
@@ -31,14 +32,21 @@ export function Sales({
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void Promise.all([fetchWorkers(signal), fetchSales(day, signal)]).then(([workers, totals]) => {
+    void Promise.all([
+      fetchWorkers(signal),
+      fetchSales(day, signal),
+      fetchClosedThrough(signal),
+    ]).then(([workers, totals, closedThrough]) => {
       if (signal.aborted) return;
-      if (workers === "loggedOut" || totals === "loggedOut") onLoginEnded();
-      else if (workers === "failed" || totals === "failed") setSales("failed");
-      else {
+      if (workers === "loggedOut" || totals === "loggedOut" || closedThrough === "loggedOut") {
+        onLoginEnded();
+      } else if (workers === "failed" || totals === "failed" || closedThrough === "failed") {
+        setSales("failed");
+      } else {
         setSales({
           employees: workers.filter(({ kind }) => kind === "employee"),
           totals: new Map(totals.map(({ workerId, amountCents }) => [workerId, amountCents])),
+          closed: isClosed(day.slice(0, 7), closedThrough.month),
         });
       }
     });
@@ -97,6 +105,7 @@ export function Sales({
             day={day}
             employees={sales.employees}
             initialTotals={sales.totals}
+            closed={sales.closed}
             onUnsavedChange={onUnsavedChange}
             onLoginEnded={onLoginEnded}
           />

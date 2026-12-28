@@ -1,10 +1,11 @@
+import { Lock } from "lucide-react";
 import { useEffect, useState, type SubmitEvent } from "react";
 import { saveSales, type Worker } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatDay } from "@/lib/day";
+import { formatDay, formatMonth } from "@/lib/day";
 import { centsToInput, formatEuros, inputToCents } from "@/lib/money";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,7 @@ const errorMessages = {
   empty: "Not saved. Write 0 if there were no sales.",
   unreadable: "Not saved. Write it like 1310,50.",
   invalid: "Not saved. One day can’t be more than 100 000 €.",
+  closed: "Not saved. This month is closed.",
   failed: "Could not confirm that this is saved. Check your connection, then save again.",
 };
 type RowError = keyof typeof errorMessages;
@@ -22,12 +24,15 @@ export function SalesForm({
   day,
   employees,
   initialTotals,
+  closed,
   onUnsavedChange,
   onLoginEnded,
 }: {
   day: string;
   employees: Worker[];
   initialTotals: ReadonlyMap<number, number>;
+  // Its month is closed, so nothing can be changed.
+  closed: boolean;
   onUnsavedChange: (unsaved: boolean) => void;
   onLoginEnded: () => void;
 }) {
@@ -126,11 +131,11 @@ export function SalesForm({
                   <Input
                     id={`sales-${id}`}
                     value={text}
-                    readOnly={saving}
+                    readOnly={saving || closed}
                     inputMode="decimal"
                     autoComplete="off"
                     enterKeyHint="done"
-                    aria-invalid={error !== undefined && error !== "failed"}
+                    aria-invalid={error !== undefined && error !== "failed" && error !== "closed"}
                     aria-describedby={error && `sales-${id}-error`}
                     className={cn(inputClass, "pr-9 text-right text-lg tabular-nums md:text-lg")}
                     onChange={(event) => handleType(id, event.target.value)}
@@ -166,6 +171,19 @@ export function SalesForm({
             Log in again
           </Button>
         </>
+      ) : closed ? (
+        <div>
+          <p className="flex items-center gap-2 font-medium">
+            <Lock aria-hidden="true" className="size-5 shrink-0" />
+            {formatMonth(day.slice(0, 7))} is closed
+          </p>
+          <a
+            href="#split"
+            className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+          >
+            Correct it on the split screen
+          </a>
+        </div>
       ) : (
         <Button
           type="submit"

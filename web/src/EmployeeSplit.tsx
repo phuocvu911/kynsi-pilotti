@@ -14,6 +14,8 @@ const errorMessages = {
   percentage: "Not saved. Enter a percentage from 0 to 100, like 50 or 55,5.",
   from: "Not saved. Choose the day it starts, in 2000 or later.",
   saving: "Could not confirm that this is saved. Check your connection, then save again.",
+  closedSaving: "Not saved. That day is in a closed month.",
+  closedRemoving: "Not removed. That day is in a closed month.",
   removing: "Could not confirm that this is removed. Check your connection, then try again.",
 };
 
@@ -89,7 +91,7 @@ function SplitForm({
     return () => onUnsavedChange(false);
   }, [unsaved, onUnsavedChange]);
 
-  async function send(change: () => Promise<"ok" | "loggedOut" | "failed">) {
+  async function send(change: () => Promise<"ok" | "closed" | "loggedOut" | "failed">) {
     onSendingChange(true);
     setDone(null);
     setError(null);
@@ -123,7 +125,8 @@ function SplitForm({
     if (result === "ok") {
       setPercentage("");
       setDone("Saved");
-    } else if (result === "failed") setError("saving");
+    } else if (result === "closed") setError("closedSaving");
+    else if (result === "failed") setError("saving");
   }
 
   async function handleRemove(split: Split) {
@@ -136,7 +139,8 @@ function SplitForm({
       setDone("Removed");
       // The button that had the focus is gone.
       statusRef.current?.focus();
-    } else if (result === "failed") setError("removing");
+    } else if (result === "closed") setError("closedRemoving");
+    else if (result === "failed") setError("removing");
   }
 
   return (
