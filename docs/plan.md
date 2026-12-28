@@ -2,14 +2,18 @@
 
 Condensed from the plan Hoang approved on 2026-12-28: https://claude.ai/artifact/Tv7KAakaZycwvfbgodo4oQ
 
+## The salon
+
+3 to 6 workers, some employees and some chair renters.
+
 ## Build order
 
 Login and daily sales entry come first, because everything else needs them.
 
 | Week | Result |
 | --- | --- |
-| 1 | Login and daily sales entry work online |
-| 2 | Employees, percentages and the monthly split |
+| 1 | Login, workers and daily sales entry work online |
+| 2 | Percentages and the monthly split |
 | 3 | Split matches one past month; months can be closed |
 | 4 | Rent invoices as PDF |
 | 5 | Monthly VAT estimate; owner starts using the tool |
@@ -26,7 +30,18 @@ Cut features rather than move the date. Inventory waits first.
 3. Do card and Timma fees come off before the split? Until answered, calculate the split before fees.
 4. Can we have one past month of the owner's numbers to test against?
 
-For the accountant: does the 25.5% standard VAT rate apply to the salon's sales?
+5. Are shares rounded once a month or every day? The two can differ by a cent, so check it against their past month.
+6. When a closed month is corrected, do the original date's VAT rate and percentage apply?
+
+## Open questions for the accountant
+
+1. Does the 25.5% standard VAT rate apply to the salon's sales?
+2. Does the VAT estimate deduct VAT on purchases, and does chair rent carry VAT?
+3. Are costs entered with or without VAT when calculating profit?
+
+## Open question for Hoang
+
+1. Which EU host should it run on? Needed before anything goes online.
 
 ## Rules
 
