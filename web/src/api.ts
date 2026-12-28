@@ -1,4 +1,4 @@
-// The session is an HttpOnly cookie that the browser sends by itself; nothing is stored here.
+import { changeLogin, fetchPrivate, setLoggedIn } from "@/login";
 
 export type Session =
   | { status: "loggedIn"; email: string }
@@ -7,7 +7,7 @@ export type Session =
 
 export async function fetchSession(signal: AbortSignal): Promise<Session> {
   try {
-    const response = await fetch("/api/me", { signal });
+    const response = await fetchPrivate("/api/me", { signal });
     if (response.status === 401) return { status: "loggedOut" };
     if (response.status !== 200) return { status: "failed" };
     const body = (await response.json()) as { email?: unknown } | null;
@@ -23,13 +23,17 @@ export async function logIn(
   password: string,
 ): Promise<"ok" | "wrongCredentials" | "failed"> {
   try {
-    const response = await fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+    const status = await changeLogin(async () => {
+      const response = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (response.status === 204) setLoggedIn(true);
+      return response.status;
     });
-    if (response.status === 204) return "ok";
-    return response.status === 401 ? "wrongCredentials" : "failed";
+    if (status === 204) return "ok";
+    return status === 401 ? "wrongCredentials" : "failed";
   } catch {
     return "failed";
   }
@@ -37,8 +41,12 @@ export async function logIn(
 
 export async function logOut(): Promise<"ok" | "failed"> {
   try {
-    const response = await fetch("/api/logout", { method: "POST" });
-    return response.status === 204 ? "ok" : "failed";
+    const status = await changeLogin(async () => {
+      const response = await fetch("/api/logout", { method: "POST" });
+      if (response.status === 204) setLoggedIn(false);
+      return response.status;
+    });
+    return status === 204 ? "ok" : "failed";
   } catch {
     return "failed";
   }
@@ -56,7 +64,7 @@ export async function fetchWorkers(
   signal: AbortSignal,
 ): Promise<Worker[] | "loggedOut" | "failed"> {
   try {
-    const response = await fetch("/api/workers", { signal });
+    const response = await fetchPrivate("/api/workers", { signal });
     if (response.status === 401) return "loggedOut";
     if (response.status !== 200) return "failed";
     return ((await response.json()) as { workers: Worker[] }).workers;
@@ -70,7 +78,7 @@ export async function addWorker(
   kind: WorkerKind,
 ): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
   try {
-    const response = await fetch("/api/workers", {
+    const response = await fetchPrivate("/api/workers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, kind }),
