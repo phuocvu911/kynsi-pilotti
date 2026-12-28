@@ -24,7 +24,8 @@ func Refresh(ctx context.Context, pool *pgxpool.Pool, now time.Time, token strin
 	next := newRefreshToken()
 	ended := false
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		// Locking the login makes its refreshes take turns, so the next statement sees the last one.
+		// Locking the login makes its refreshes take turns. Otherwise one that is under way could
+		// outlive the login, or deadlock with the delete below.
 		var loginID int64
 		err := tx.QueryRow(ctx, `SELECT logins.id FROM logins JOIN refresh_tokens ON login_id = logins.id
 			WHERE token_hash = $1 AND expires_at > $2 FOR UPDATE OF logins`, hashToken(token), now).Scan(&loginID)

@@ -147,6 +147,29 @@ func TestRefreshTokenUsedTwiceAtOnceEndsTheLogin(t *testing.T) {
 	}
 }
 
+func TestUsedRefreshTokenEndsTheLoginDuringARefresh(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	for range 30 {
+		victim, thief := api.newBrowser(), api.newBrowser()
+		victim.login(ownerEmail, ownerPassword)
+		thief.setCookie(victim.cookie("refresh_token"))
+		victim.wantStatus(http.MethodPost, "/api/refresh", http.StatusNoContent)
+
+		var running sync.WaitGroup
+		running.Go(func() { thief.wantStatus(http.MethodPost, "/api/refresh", http.StatusUnauthorized) })
+		running.Go(func() {
+			// Allowed if it arrives before the thief's.
+			if status, body := victim.do(http.MethodPost, "/api/refresh", ""); status != http.StatusNoContent && status != http.StatusUnauthorized {
+				t.Errorf("refresh: got %d %s, want 204 or 401", status, body)
+			}
+		})
+		running.Wait()
+
+		victim.wantStatus(http.MethodPost, "/api/refresh", http.StatusUnauthorized)
+	}
+}
+
 func TestRefreshTokenLasts30DaysFromTheLastRefresh(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2027, time.January, 1, 9, 0, 0, 0, time.UTC)
