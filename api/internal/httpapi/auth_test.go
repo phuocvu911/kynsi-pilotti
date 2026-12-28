@@ -42,6 +42,8 @@ func TestOwnerDataIsRefusedWithoutLogin(t *testing.T) {
 		{http.MethodDelete, "/api/splits/2027-01-01/1"},
 		{http.MethodGet, "/api/shares/2027-01"},
 		{http.MethodGet, "/api/vat-rates"},
+		{http.MethodGet, "/api/closed-months"},
+		{http.MethodPut, "/api/closed-months/2027-01"},
 		{http.MethodPut, "/api/vat-rates/2027-01-01"},
 		{http.MethodDelete, "/api/vat-rates/2027-01-01"},
 		{http.MethodGet, "/api/any-other-path"},
