@@ -89,9 +89,9 @@ A percentage applies to sales without VAT, from its day until the employee's nex
 | `GET /api/vat-rates` | 200 with `{"vatRates": [{"from", "basisPoints"}]}` |
 | `PUT /api/vat-rates/2027-01-01` with `{"basisPoints"}` | 204, or 400 if the day or rate is invalid |
 | `DELETE /api/vat-rates/2027-01-01` | 204, 400 if the day is invalid, or 404 if no rate starts then |
-| `GET /api/shares/2027-01` | 200 with `{"shares": [{"workerId", "salesCents", "salesWithoutVatCents", "shareCents", "missing"}]}`, or 400 if the month is invalid |
+| `GET /api/shares/2027-01` | 200 with `{"shares": [{"workerId", "salesCents", "correctionCents", "salesWithoutVatCents", "shareCents", "missing"}]}`, or 400 if the month is invalid |
 
-Each day's sales use the VAT rate and percentage of that day. The fractions are added up exactly, and each result is rounded once, half a cent up. Only employees with sales in the month are listed.
+Each day's sales use the VAT rate and percentage of that day. The fractions are added up exactly, and each result is rounded once, half a cent up. Only employees with sales or corrections in the month are listed. `salesWithoutVatCents` and `shareCents` include the corrections.
 
 When a day with sales has no percentage or VAT rate, the share is `null` and `missing` says which: `{"what": "percentage" or "vatRate", "day"}`.
 
@@ -105,6 +105,18 @@ When a day with sales has no percentage or VAT rate, the share is `null` and `mi
 Closing a month also closes every month before it. A month can't be closed before it is over in Finland, while one of its shares misses a number, or while an earlier month with sales is open. In the last case `closeFirst` names that month. A month can't be opened again.
 
 Sales, percentages and VAT rates that start or fall in a closed month can't be saved or deleted, and answer 409. The database refuses them itself, with triggers.
+
+## Corrections
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/corrections/2027-02` | 200 with `{"corrections": [{"id", "workerId", "day", "amountCents"}]}`, those paid in that month, or 400 if the month is invalid |
+| `PUT /api/corrections/{id}` with `{"workerId", "day", "amountCents"}` | 204, 400 if a value is invalid, 404 if there is no such employee, or 409 if it can't be corrected |
+| `DELETE /api/corrections/{id}` | 204, 404 if there is none, or 409 if it is in a closed month |
+
+A correction adds `amountCents`, including VAT, to an employee's sales on a day in a closed month. A negative amount takes sales back, but never more than was sold that day. The VAT rate and percentage of that day apply, and the share is paid in the month after the newest closed one.
+
+The id is a UUID that the app makes. Sending the same id again replaces the correction, so nothing is paid twice after a lost answer.
 
 ## Schema
 

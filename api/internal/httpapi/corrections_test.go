@@ -116,3 +116,17 @@ func TestCorrectionIsLockedOnceItsMonthIsClosed(t *testing.T) {
 	late.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":0,"correctionCents":2510,"salesWithoutVatCents":2000,"shareCents":1000,"missing":null}]}`)
 	late.wantShares("2027-03", `{"shares":[{"workerId":1,"salesCents":0,"correctionCents":1255,"salesWithoutVatCents":1000,"shareCents":500,"missing":null}]}`)
 }
+
+func TestHalfACentTakenBackIsRoundedUpToo(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-03-03T10:00:00+02:00"))
+	api.addWorker("Minna", "employee")
+	api.saveVATRate("2027-01-01", `{"basisPoints":0}`)
+	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
+	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":4001}`)
+	api.wantStatus(http.MethodPut, "/api/closed-months/2027-01", http.StatusNoContent)
+	api.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-04","amountCents":-4001}`)
+
+	// -20.005 is rounded to -20.00.
+	api.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":0,"correctionCents":-4001,"salesWithoutVatCents":-4001,"shareCents":-2000,"missing":null}]}`)
+}

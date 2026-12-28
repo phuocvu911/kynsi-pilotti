@@ -16,8 +16,8 @@ type Total struct {
 	AmountCents int64 `json:"amountCents"`
 }
 
-// maxAmountCents catches typing mistakes. No nail salon sells for €100,000 a day.
-const maxAmountCents = 100_000_00
+// MaxAmountCents catches typing mistakes. No nail salon sells for €100,000 a day.
+const MaxAmountCents = 100_000_00
 
 // Reasons a total is refused.
 var (
@@ -28,7 +28,7 @@ var (
 // Save stores an employee's total for a day, replacing an earlier one.
 // Chair renters are refused, because their sales are not the salon's.
 func Save(ctx context.Context, pool *pgxpool.Pool, day time.Time, total Total) error {
-	if total.AmountCents < 0 || total.AmountCents > maxAmountCents {
+	if total.AmountCents < 0 || total.AmountCents > MaxAmountCents {
 		return ErrInvalidAmount
 	}
 	tag, err := pool.Exec(ctx, `INSERT INTO sales (day, worker_id, amount_cents)
