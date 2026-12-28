@@ -14,6 +14,8 @@ A private tool for the owner of one nail salon in Finland. It replaces work the 
 
 Write every feature and bug fix with the `/mattpocock-skills:tdd` skill. If it is not installed, stop and tell Hoang.
 
+Design every frontend screen or UI change with the `/ui-ux-pro-max` skill, within the stack above. A worker agent given UI work loads it too. If it is not installed, stop and tell Hoang.
+
 Tests go only at seams Hoang has confirmed. For a new seam, propose it with what it catches and what it misses, wait for the answer, then record it here.
 
 **Agreed seams:**
