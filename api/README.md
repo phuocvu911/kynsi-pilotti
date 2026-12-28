@@ -100,9 +100,9 @@ When a day with sales has no percentage or VAT rate, the share is `null` and `mi
 | Request | Answer |
 | --- | --- |
 | `GET /api/closed-months` | 200 with `{"closedThrough"}`, the newest closed month such as `"2027-01"`, or `null` |
-| `PUT /api/closed-months/2027-01` | 204, also if it is closed already, 400 if the month is invalid, or 409 if it can't be closed |
+| `PUT /api/closed-months/2027-01` with `{"totalShareCents"}` | 204, also if it is closed already, 400 if a value is invalid, or 409 if it can't be closed |
 
-Closing a month also closes every month before it. A month can't be closed before it is over in Finland, while one of its shares misses a number, or while an earlier month with sales is open. In the last case `closeFirst` names that month. A month can't be opened again.
+Closing a month also closes every month before it. `totalShareCents` is the total of the shares that the owner saw. If it is not the total any more, the month stays open and the answer is 409. A month can't be closed before it is over in Finland, while one of its shares misses a number, or while an earlier month with sales is open. In the last case `closeFirst` names that month. A month can't be opened again.
 
 Sales, percentages and VAT rates that start or fall in a closed month can't be saved or deleted, and answer 409. The database refuses them itself, with triggers.
 

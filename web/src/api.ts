@@ -224,13 +224,19 @@ export async function fetchClosedThrough(
 
 export async function closeMonth(
   month: string,
-): Promise<"ok" | { closeFirst: string } | "loggedOut" | "failed"> {
+  // The total the owner saw. The server refuses to close the month with another one.
+  totalShareCents: number,
+): Promise<"ok" | { closeFirst: string } | "refused" | "loggedOut" | "failed"> {
   try {
-    const response = await fetchPrivate(`/api/closed-months/${month}`, { method: "PUT" });
+    const response = await fetchPrivate(`/api/closed-months/${month}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ totalShareCents }),
+    });
     if (response.status === 204) return "ok";
     if (response.status === 409) {
       const { closeFirst } = (await response.json()) as { closeFirst?: string };
-      return closeFirst === undefined ? "failed" : { closeFirst };
+      return closeFirst === undefined ? "refused" : { closeFirst };
     }
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {

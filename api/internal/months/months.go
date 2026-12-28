@@ -19,6 +19,7 @@ import (
 var (
 	ErrNotOver = errors.New("the month is not over yet")
 	ErrMissing = errors.New("a percentage or VAT rate is missing in the month")
+	ErrChanged = errors.New("the shares have changed")
 )
 
 // EarlierOpenError is returned when an earlier month with sales has to be closed first.
@@ -36,7 +37,8 @@ func IsClosedDay(err error) bool {
 }
 
 // Close closes the month that starts on first, and every month before it. Closing it again changes nothing.
-func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time) error {
+// totalShareCents is the total of the shares that the owner saw and agreed to.
+func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time, totalShareCents int64) error {
 	if !isOver(first, now) {
 		return ErrNotOver
 	}
@@ -64,10 +66,15 @@ func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time) error 
 		if err != nil {
 			return err
 		}
+		var total int64
 		for _, share := range list {
-			if share.Missing != nil {
+			if share.ShareCents == nil {
 				return ErrMissing
 			}
+			total += *share.ShareCents
+		}
+		if total != totalShareCents {
+			return ErrChanged
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO closed_months (first_day) VALUES ($1)", first)
 		return err

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Lock } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   closeMonth,
   fetchClosedThrough,
@@ -29,6 +29,7 @@ export function Split({
   const [loaded, setLoaded] = useState<
     { shares: Share[]; workers: Worker[]; closed: boolean } | "loading" | "failed"
   >("loading");
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -73,7 +74,13 @@ export function Split({
             <ChevronLeft aria-hidden="true" className="size-5" />
           </Button>
           <div className="min-w-0 flex-1 text-center">
-            <h2 id="split-month" aria-live="polite" className="text-lg font-medium">
+            <h2
+              ref={headingRef}
+              id="split-month"
+              tabIndex={-1}
+              aria-live="polite"
+              className="text-lg font-medium outline-none"
+            >
               {formatMonth(month)}
             </h2>
             {typeof loaded === "object" && loaded.closed && (
@@ -129,6 +136,8 @@ export function Split({
                   key={month}
                   month={month}
                   shares={loaded.shares}
+                  workers={loaded.workers}
+                  onClosed={() => headingRef.current?.focus()}
                   onSent={() => setAttempt((previous) => previous + 1)}
                   onLoginEnded={onLoginEnded}
                 />
@@ -152,9 +161,7 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
   const rows = shares
     .map((share) => ({ ...share, name: names.get(share.workerId) ?? "Unknown employee" }))
     .toSorted((a, b) => a.name.localeCompare(b.name, "fi"));
-  const withoutSales = workers.filter(
-    ({ id, kind }) => kind === "employee" && !shares.some(({ workerId }) => workerId === id),
-  );
+  const withoutSales = employeesWithoutSales(shares, workers);
   const total = totalShares(shares);
   return (
     <>
@@ -192,10 +199,8 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
           </li>
         ))}
       </ul>
-      {withoutSales.length > 0 && (
-        <p className="border-t pt-4 text-muted-foreground wrap-anywhere">
-          No sales entered for {withoutSales.map(({ name }) => name).join(", ")}
-        </p>
+      {withoutSales && (
+        <p className="border-t pt-4 text-muted-foreground wrap-anywhere">{withoutSales}</p>
       )}
       <p className="flex items-baseline justify-between gap-3 border-t pt-4">
         <span className="font-medium">Total shares</span>{" "}
@@ -215,14 +220,25 @@ function totalShares(shares: Share[]): number | null {
   );
 }
 
+function employeesWithoutSales(shares: Share[], workers: Worker[]): string | null {
+  const names = workers
+    .filter(({ id, kind }) => kind === "employee" && !shares.some((s) => s.workerId === id))
+    .map(({ name }) => name);
+  return names.length === 0 ? null : `No sales entered for ${names.join(", ")}`;
+}
+
 function CloseMonth({
   month,
   shares,
+  workers,
+  onClosed,
   onSent,
   onLoginEnded,
 }: {
   month: string;
   shares: Share[];
+  workers: Worker[];
+  onClosed: () => void;
   // The month may be closed, also when the answer got lost.
   onSent: () => void;
   onLoginEnded: () => void;
@@ -235,17 +251,24 @@ function CloseMonth({
 
   async function handleClick() {
     if (sending || total === null) return;
-    const question = `Close ${name} with ${formatEuros(total)} in shares? You can’t change its sales or percentages after this, or open it again.`;
+    const withoutSales = employeesWithoutSales(shares, workers);
+    const question = [
+      `Close ${name} with ${formatEuros(total)} in shares?`,
+      ...(withoutSales ? [`${withoutSales}.`] : []),
+      "Every month before it closes too. You can’t change the sales or percentages of a closed month, or open it again.",
+    ].join("\n\n");
     if (!confirm(question)) return;
     setSending(true);
     setError(null);
-    const result = await closeMonth(month);
+    const result = await closeMonth(month, total);
     setSending(false);
     if (result === "loggedOut") {
       onLoginEnded();
       return;
     }
     if (typeof result === "object") setError(`Close ${formatMonth(result.closeFirst)} first.`);
+    if (result === "ok") onClosed();
+    if (result === "refused") setError("Not closed. Check the shares, then try again.");
     if (result === "failed") {
       setError(
         "Could not confirm that the month is closed. Check your connection, then try again.",
