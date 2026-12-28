@@ -19,11 +19,31 @@ docker compose -f ../compose.yaml exec postgres createdb -U kynsi kynsi_test
 ## Run
 
 ```sh
-DATABASE_URL='postgres://kynsi:kynsi-local-only@localhost:5432/kynsi?sslmode=disable' go run ./cmd/server
+export DATABASE_URL='postgres://kynsi:kynsi-local-only@localhost:5432/kynsi?sslmode=disable'
+go run ./cmd/set-owner -email owner@example.com   # asks for a password
+ALLOW_HTTP_COOKIES=true go run ./cmd/server
 curl http://localhost:8080/healthz
 ```
 
-`PORT` changes the port from 8080.
+Both commands bring the database schema up to date first.
+
+- `PORT` changes the port from 8080.
+- `ALLOW_HTTP_COOKIES=true` lets login work without HTTPS. Use it only for local development.
+- `set-owner` also replaces a forgotten password. It ends every session.
+
+## Login
+
+| Request | Answer |
+| --- | --- |
+| `POST /api/login` with `{"email", "password"}` | 204 and a session cookie for 30 days, or 401 |
+| `POST /api/logout` | 204 |
+| `GET /api/me` | 200 with `{"email"}`, or 401 |
+
+Every other path under `/api/` answers 401 without a login. Add new routes to the private mux in `internal/httpapi/httpapi.go`.
+
+## Schema
+
+Add a numbered file to `internal/db/migrations/`. Never edit one that has been merged.
 
 ## Test
 
