@@ -5,16 +5,12 @@ import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cardClass } from "@/lib/styles";
+import { cardClass, inputClass } from "@/lib/styles";
 
 const errorMessages = {
   wrongCredentials: "Wrong email or password.",
   failed: "Could not log in right now. Check your connection, or try again in a moment.",
 };
-
-// md:text-base undoes shadcn's smaller desktop text: under 16px iOS zooms on focus.
-const inputClass =
-  "h-12 rounded-xl bg-card px-3.5 aria-invalid:not-focus-visible:ring-0 aria-invalid:focus-visible:ring-destructive/45 md:text-base";
 
 export function LoginForm({
   notice,
