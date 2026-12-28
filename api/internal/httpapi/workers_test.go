@@ -26,7 +26,24 @@ func TestOwnerAddsAndListsWorkers(t *testing.T) {
 	status, body = api.do(http.MethodGet, "/api/workers", "")
 	want := `{"workers":[{"id":2,"name":"anh","kind":"chair_renter"},{"id":1,"name":"Minna","kind":"employee"}]}`
 	if status != http.StatusOK || body != want {
-		t.Errorf("list: got %d %s, want 200 with both in alphabetical order: %s", status, body, want)
+		t.Errorf("list: got %d %s, want 200 with both: %s", status, body, want)
+	}
+}
+
+func TestWorkersAreListedInFinnishAlphabeticalOrder(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	for _, name := range []string{"Äiti", "Zoe", "anh", "Minna"} {
+		if status, body := api.do(http.MethodPost, "/api/workers", `{"name":"`+name+`","kind":"employee"}`); status != http.StatusCreated {
+			t.Fatalf("add %s: got %d %s, want 201", name, status, body)
+		}
+	}
+
+	_, body := api.do(http.MethodGet, "/api/workers", "")
+	want := `{"workers":[{"id":3,"name":"anh","kind":"employee"},{"id":4,"name":"Minna","kind":"employee"},` +
+		`{"id":2,"name":"Zoe","kind":"employee"},{"id":1,"name":"Äiti","kind":"employee"}]}`
+	if body != want {
+		t.Errorf("list: got %s, want %s", body, want)
 	}
 }
 
@@ -40,6 +57,7 @@ func TestInvalidWorkerIsRefused(t *testing.T) {
 		"blank name":        `{"name":"  ","kind":"employee"}`,
 		"101-letter name":   `{"name":"` + strings.Repeat("ä", 101) + `","kind":"employee"}`,
 		"control character": `{"name":"Min\u0000na","kind":"employee"}`,
+		"invisible name":    `{"name":"\u200b","kind":"employee"}`,
 		"no kind":           `{"name":"Minna"}`,
 		"unknown kind":      `{"name":"Minna","kind":"manager"}`,
 	} {
@@ -57,15 +75,17 @@ func TestInvalidWorkerIsRefused(t *testing.T) {
 func TestSecondWorkerWithTheSameNameIsRefused(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
-	if status, body := api.do(http.MethodPost, "/api/workers", `{"name":"Minna","kind":"employee"}`); status != http.StatusCreated {
+	if status, body := api.do(http.MethodPost, "/api/workers", `{"name":"Äiti","kind":"employee"}`); status != http.StatusCreated {
 		t.Fatalf("add the first: got %d %s, want 201", status, body)
 	}
 
-	status, body := api.do(http.MethodPost, "/api/workers", `{"name":"minna","kind":"chair_renter"}`)
-	if status != http.StatusConflict || body != `{"error":"there is already a worker with that name"}` {
-		t.Errorf("add the second: got %d %s, want 409", status, body)
+	for _, name := range []string{"Äiti", "äiti"} {
+		status, body := api.do(http.MethodPost, "/api/workers", `{"name":"`+name+`","kind":"chair_renter"}`)
+		if status != http.StatusConflict || body != `{"error":"there is already a worker with that name"}` {
+			t.Errorf("add %s again: got %d %s, want 409", name, status, body)
+		}
 	}
-	if _, body := api.do(http.MethodGet, "/api/workers", ""); body != `{"workers":[{"id":1,"name":"Minna","kind":"employee"}]}` {
+	if _, body := api.do(http.MethodGet, "/api/workers", ""); body != `{"workers":[{"id":1,"name":"Äiti","kind":"employee"}]}` {
 		t.Errorf("list afterwards: got %s, want only the first", body)
 	}
 }
