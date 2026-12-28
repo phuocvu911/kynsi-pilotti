@@ -222,6 +222,9 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
     devDependencies:
+      '@playwright/test':
+        specifier: ^1.66.1
+        version: 1.66.1
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@24.19.5)(jiti@2.7.0))
@@ -248,7 +251,7 @@ importers:
         version: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@24.19.5)(jiti@2.7.0)'
       vite-plus:
         specifier: 'catalog:'
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1)
 
 packages:
 
@@ -736,6 +739,11 @@ packages:
   '@oxlint/plugins@1.99.0':
     resolution: {integrity: sha512-CjStYF1dca8eRftFH/oCDUCYSBOngmO191mve1OuDX4uPQKiHOHaG9zIeip1DTedkzXDyPfrQT5YuqLU0aalZw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
+
+  '@playwright/test@1.66.1':
+    resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
@@ -1856,6 +1864,16 @@ packages:
     resolution: {integrity: sha512-nDywThFk1i4BQK4twPQ6TA4RT8bDY96yeuCVBWL3ePARCiEKDRSrNGbFIgUJpLp+XeIR65v8ra7WuJOFUBtkMA==}
     engines: {node: '>=8'}
 
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   pngjs@7.0.0:
     resolution: {integrity: sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow==}
     engines: {node: '>=14.19.0'}
@@ -2645,6 +2663,10 @@ snapshots:
     optional: true
 
   '@oxlint/plugins@1.99.0': {}
+
+  '@playwright/test@1.66.1':
+    dependencies:
+      playwright: 1.66.1
 
   '@polka/url@1.0.0-next.29': {}
 
@@ -3456,7 +3478,7 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
 
-  oxfmt@0.84.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)):
+  oxfmt@0.84.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1)):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -3479,9 +3501,9 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.84.0
       '@oxfmt/binding-win32-ia32-msvc': 0.84.0
       '@oxfmt/binding-win32-x64-msvc': 0.84.0
-      vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)
+      vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1)
 
-  oxlint@1.99.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)):
+  oxlint@1.99.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1)):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.99.0
       '@oxlint/binding-android-arm64': 1.99.0
@@ -3502,7 +3524,7 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.99.0
       '@oxlint/binding-win32-ia32-msvc': 1.99.0
       '@oxlint/binding-win32-x64-msvc': 1.99.0
-      vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)
+      vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1)
 
   p-limit@2.3.0:
     dependencies:
@@ -3535,6 +3557,12 @@ snapshots:
   pkg-up@3.1.0:
     dependencies:
       find-up: 3.0.0
+
+  playwright-core@1.66.1: {}
+
+  playwright@1.66.1:
+    dependencies:
+      playwright-core: 1.66.1
 
   pngjs@7.0.0: {}
 
@@ -3781,7 +3809,7 @@ snapshots:
 
   validate-npm-package-name@7.0.2: {}
 
-  vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0):
+  vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1):
     dependencies:
       '@oxc-project/runtime': 0.163.0
       '@oxc-project/types': 0.163.0
@@ -3793,8 +3821,8 @@ snapshots:
       '@vitest/snapshot': 5.1.2
       '@vitest/spy': 5.1.2
       '@vitest/utils': 5.1.2
-      oxfmt: 0.84.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0))
-      oxlint: 1.99.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0))
+      oxfmt: 0.84.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1))
+      oxlint: 1.99.0(vite-plus@1.12.0(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1))
       tsrs: 7.1.0
       vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@24.19.5)(jiti@2.7.0)'
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@24.19.5)(jiti@2.7.0))
@@ -3807,6 +3835,7 @@ snapshots:
       '@voidzero-dev/vite-plus-linux-x64-musl': 1.12.0
       '@voidzero-dev/vite-plus-win32-arm64-msvc': 1.12.0
       '@voidzero-dev/vite-plus-win32-x64-msvc': 1.12.0
+      playwright: 1.66.1
     transitivePeerDependencies:
       - '@arethetypeswrong/core'
       - '@astrojs/compiler-rs'

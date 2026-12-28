@@ -35,7 +35,7 @@ export default defineConfig({
   server: {
     proxy: {
       // Keeps the original Host, which the API compares with Origin to refuse other websites.
-      "/api": { target: "http://localhost:8080", changeOrigin: false },
+      "/api": { target: process.env.API_URL ?? "http://localhost:8080", changeOrigin: false },
     },
   },
 });
