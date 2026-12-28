@@ -111,7 +111,7 @@ test("a correction whose answer got lost is not paid twice", async ({ page }) =>
   await expect(shares(page).getByRole("listitem")).toContainText(["Minna 10,00 €"]);
 });
 
-test("a changed amount after a lost answer does not add a second correction", async ({ page }) => {
+test("a correction whose answer got lost is shown as saved", async ({ page }) => {
   await openButton(page).click();
   await fill(page);
   await page.route(
@@ -127,6 +127,26 @@ test("a changed amount after a lost answer does not add a second correction", as
   await expect(page.getByRole("status")).toHaveText("Saved");
   await expect(page.getByLabel("Amount with VAT")).toHaveValue("");
   await expect(corrections(page).getByRole("listitem")).toHaveCount(1);
+});
+
+test("an amount changed after a lost answer is not saved next to the first", async ({ page }) => {
+  await openButton(page).click();
+  await fill(page);
+  let offline = true;
+  await page.route("**/api/**", async (route) => {
+    if (!offline) return route.fallback();
+    if (route.request().method() === "PUT") await route.fetch();
+    return route.abort();
+  });
+  await saveButton(page).click();
+  await expect(page.getByText("Could not confirm that this is saved")).toBeVisible();
+  offline = false;
+  await page.getByLabel("Amount with VAT").fill("30");
+  await saveButton(page).click();
+  await expect(page.getByRole("alert")).toContainText("Your first try had arrived after all");
+  await expect(page.getByLabel("Amount with VAT")).toHaveValue("30");
+  await expect(corrections(page).getByRole("listitem")).toHaveCount(1);
+  await expect(corrections(page)).toContainText("25,10 €");
 });
 
 test("leaving asks before a typed correction is lost", async ({ page }) => {

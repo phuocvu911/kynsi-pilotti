@@ -3,6 +3,7 @@ import { fetchSplits, fetchWorkers, type Split, type Worker } from "@/api";
 import { AddWorkerForm } from "@/AddWorkerForm";
 import { Button } from "@/components/ui/button";
 import { cardClass } from "@/lib/styles";
+import { OutdatedWarning } from "@/OutdatedWarning";
 import { ScreenHeading } from "@/ScreenHeading";
 import { WorkerList } from "@/WorkerList";
 
@@ -74,20 +75,7 @@ export function Workers({
               </Button>
             </>
           )}
-          {typeof loaded === "object" && outdated && (
-            <div className="flex items-center justify-between gap-3">
-              <p role="alert" className="font-medium">
-                This list may be out of date.
-              </p>
-              <Button
-                variant="outline"
-                className="h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base"
-                onClick={load}
-              >
-                Try again
-              </Button>
-            </div>
-          )}
+          {typeof loaded === "object" && outdated && <OutdatedWarning onRetry={load} />}
           {typeof loaded === "object" && (
             <WorkerList
               {...loaded}
