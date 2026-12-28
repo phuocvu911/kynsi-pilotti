@@ -41,11 +41,11 @@ On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up
 | Invoice language | Finnish. The tax office accepts any language | Same page |
 | Due date and bank account | Shown on the invoice, 14 days | Made up |
 | VAT on chair rent | 25.5%, and the owner can turn it off for each renter | Uncertain, see below |
-| Chair rent | Samples use 500 € and 650 € a month without VAT | Made up. One salon advertises [650 € plus VAT](https://duunitori.fi/tyopaikat/ammatti/parturi-kampaamoalan-yrittaja) |
+| Chair rent | Samples use 500 € and 650 € a month without VAT | Made up |
 | Employer costs on top of pay | 20% | See below |
-| Costs | Entered as on the receipt, with VAT and its rate. Profit uses the amount without VAT | Made up |
+| Costs | The owner types any cost, with a name of their own. It is entered as on the receipt, with VAT and its rate. Profit uses the amount without VAT | Made up |
 
-**VAT on chair rent.** The tax office's [VAT guide](https://www.vero.fi/syventavat-vero-ohjeet/ohje-hakusivu/335806/arvonlisäverovelvollisen-opas/) says that renting out property is generally exempt, and we found nothing there about renting a chair. Salons advertise chair rent plus VAT. The accountant has to decide this before a real invoice is sent.
+**VAT on chair rent.** The tax office's [VAT guide](https://www.vero.fi/syventavat-vero-ohjeet/ohje-hakusivu/335806/arvonlisäverovelvollisen-opas/) says that renting out property is generally exempt, and we found nothing there about renting a chair. Job ads from some salons quote chair rent plus VAT. The accountant has to decide this before a real invoice is sent.
 
 **Employer costs.** The [2027 contributions](https://www.veronmaksajat.fi/neuvot/yritysverotus/henkilosto/tyonantajavelvoitteet-ja-ilmoittaminen/tyonantajamaksut-2027-2021/) are pension 24.4% on average, of which the employee pays 7.3, then health insurance 1.87%, unemployment 0.26%, group life about 0.06% and accident insurance 0.05 to 5%. That is about 19.3% plus accident insurance. Holiday pay is not included.
 
@@ -61,7 +61,8 @@ The sample month shows that the sums are right, not that they match how this own
 
 1. Check one of the owner's real past months to the cent, outside the repository, before anyone is paid from the app. Settle the split, fees, rounding and correction assumptions with the owner at the same time.
 2. Ask why the owner doesn't use Timma's salary reports and rent invoices.
-3. Have the accountant confirm the VAT on nail services, chair rent and purchases, and the employer costs.
+3. Enter the salon's business details, bank account and each renter's real rent before a real invoice is sent.
+4. Have the accountant confirm the VAT on nail services, chair rent and purchases, and the employer costs.
 
 ## Open question for Hoang
 
@@ -71,7 +72,7 @@ The sample month shows that the sums are right, not that they match how this own
 
 - **Profit**: sales without VAT plus chair rent, minus employee pay with employer costs, supplies when bought, and other costs the owner types in. It is an estimate, not bookkeeping.
 - **VAT**: a monthly estimate only.
-- **Rent invoices**: one PDF per chair renter per month. They may need Finnish.
+- **Rent invoices**: one PDF per chair renter per month. They are in Finnish.
 - **Proof**: the split must match one past month of the owner's numbers to the cent before it is used for real pay.
 
 ## Not in version 1
