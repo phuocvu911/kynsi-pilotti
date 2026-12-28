@@ -1,0 +1,37 @@
+# kynsi-pilotti
+
+A private tool for the owner of one nail salon in Finland. It replaces work the owner does by hand (employee splits, rent invoices, VAT), then adds profit and inventory. Bookings stay in Timma, a separate product.
+
+- Read `docs/plan.md` before starting a feature: scope, build order, and questions the owner has not answered.
+- Read `GLOSSARY.md` before naming anything in code, tests or the UI.
+
+## Stack
+
+Go backend, React with TypeScript, PostgreSQL, Tailwind CSS, shadcn/ui.
+
+## How code is written
+
+Write every feature and bug fix with the `/mattpocock-skills:tdd` skill. If it is not installed, stop and tell Hoang.
+
+Tests go only at seams Hoang has confirmed. For a new seam, propose it with what it catches and what it misses, wait for the answer, then record it here.
+
+**Agreed seams:** none yet.
+
+Backend tests that need a database use real PostgreSQL. Expected money values are literals from `docs/plan.md` or from the owner's own numbers.
+
+## Money
+
+- Store and calculate amounts as integer euro cents. Use exact arithmetic for VAT and percentages, and round only the final amount.
+- Sales are entered including VAT. Remove VAT first, then apply the split percentage.
+- Worked example, 25.5% VAT and a 50% split: €100.00 with VAT, €79.68 without, €39.84 share.
+- VAT rates and split percentages have start dates, so a change leaves earlier months as they were.
+- A closed month is read-only. Its corrections are entered in the next month.
+- A chair renter's sales are never salon revenue; only their rent is.
+
+## Product limits
+
+- One owner login and one salon.
+- Store no customer data. Employee pay is personal data: keep it out of logs, fixtures and commits, and use invented names in tests.
+- Host everything in the EU.
+- Design for a phone first, in English. Entering a day's sales should take under a minute.
+- When a task depends on an open question in `docs/plan.md`, ask Hoang.
