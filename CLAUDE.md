@@ -23,7 +23,7 @@ Tests go only at seams Hoang has confirmed. For a new seam, propose it with what
 
 React components have no tests of their own while they hold little logic.
 
-Backend tests that need a database use real PostgreSQL. Expected money values are literals from `docs/plan.md` or from the owner's own numbers.
+Backend tests that need a database use real PostgreSQL. Expected money values are literals from the worked example under Money, or ones Hoang supplies. The owner's real month is checked outside the repository, so no real pay is committed.
 
 ## Git workflow
 
@@ -40,7 +40,7 @@ Title PRs and commits `<type>[optional scope]: <description>`, for example `feat
 - **test**: Adding missing tests or correcting existing tests
 - **chore**: Changes to the build process or auxiliary tools and libraries such as documentation generation
 
-CI must pass before Hoang reviews.
+Run the lint, format, build and test commands locally before opening a PR. CI runs them again on every pushed branch, and must pass before Hoang reviews.
 
 When tasks touch separate files, act as orchestrator: give each to a Sonnet worker agent and check the results yourself. Brief every worker with the goal, the files it owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
 
@@ -48,11 +48,11 @@ When a task is finished, have a separate agent review its diff with the `/engine
 
 ## Money
 
-- Store and calculate amounts as integer euro cents. Use exact arithmetic for VAT and percentages, and round only the final amount.
+- Store and calculate amounts as integer euro cents. Use exact arithmetic for VAT and percentages. Round only an amount that is shown or paid, and never calculate from a rounded one. Whether shares round per day or per month is open in `docs/plan.md`.
 - Sales are entered including VAT. Remove VAT first, then apply the split percentage.
 - Worked example, 25.5% VAT and a 50% split: €100.00 with VAT, €79.68 without, €39.84 share.
 - VAT rates and split percentages have start dates, so a change leaves earlier months as they were.
-- A closed month is read-only. Its corrections are entered in the next month.
+- A closed month is read-only. Its corrections are entered in the next month, as entries of their own.
 - A chair renter's sales are never salon revenue; only their rent is.
 
 ## Product limits
@@ -61,4 +61,4 @@ When a task is finished, have a separate agent review its diff with the `/engine
 - Store no customer data. Employee pay is personal data: keep it out of logs, fixtures and commits, and use invented names in tests.
 - Host everything in the EU.
 - Design for a phone first, in English. Entering a day's sales should take under a minute.
-- When a task depends on an open question in `docs/plan.md`, ask Hoang.
+- When a task depends on an open question in `docs/plan.md`, use the default given there, or ask Hoang if there is none.
