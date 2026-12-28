@@ -53,6 +53,8 @@ Who merges depends on what the PR touches:
 - **The database (a migration or a query) or payments (including splits, invoices and VAT)**: Hoang reviews and merges it. Give Hoang the PR and the review result.
 - **Anything else**: merge it yourself once the review has passed and CI is green on that commit, then tell Hoang what was merged.
 
+After a successful merge, the PR's branch is deleted. GitHub does that by itself; delete the local copy too. If another open PR is based on that branch, point it at `main` before merging.
+
 ## Money
 
 - Store and calculate amounts as integer euro cents. Use exact arithmetic for VAT and percentages. Round only an amount that is shown or paid, and never calculate from a rounded one. Whether shares round per day or per month is open in `docs/plan.md`.
