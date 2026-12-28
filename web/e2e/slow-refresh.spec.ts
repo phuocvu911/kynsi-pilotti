@@ -25,7 +25,8 @@ test.afterAll(() => {
   slowNetwork.close();
 });
 
-const firstScreen = (page: Page) => page.getByRole("heading", { name: "Sales" });
+// The text shows once every request of the first screen has been answered.
+const firstScreen = (page: Page) => page.getByText("No employees yet");
 
 test.beforeEach(async ({ page }) => {
   await startFresh();

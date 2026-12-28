@@ -3,7 +3,8 @@ import { logIn, startFresh } from "./test-app.ts";
 
 test.beforeEach(startFresh);
 
-const firstScreen = (page: Page) => page.getByRole("heading", { name: "Sales" });
+// The text shows once every request of the first screen has been answered.
+const firstScreen = (page: Page) => page.getByText("No employees yet");
 
 // Does what the browser does when the 15 minutes are over.
 const accessRunsOut = (page: Page) => page.context().clearCookies({ name: "access_token" });
