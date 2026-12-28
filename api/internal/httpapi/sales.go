@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -11,11 +12,13 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sales"
 )
 
+const invalidDay = "write the day as YYYY-MM-DD"
+
 func listSales(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		day, err := time.Parse(time.DateOnly, r.PathValue("day"))
 		if err != nil {
-			internalError(w, r, err)
+			writeError(w, http.StatusBadRequest, invalidDay)
 			return
 		}
 		list, err := sales.List(r.Context(), db, day)
@@ -31,20 +34,30 @@ func saveSales(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		day, err := time.Parse(time.DateOnly, r.PathValue("day"))
 		if err != nil {
-			internalError(w, r, err)
+			writeError(w, http.StatusBadRequest, invalidDay)
 			return
 		}
 		workerID, err := strconv.ParseInt(r.PathValue("workerID"), 10, 64)
 		if err != nil {
-			internalError(w, r, err)
+			writeError(w, http.StatusNotFound, sales.ErrNoEmployee.Error())
 			return
 		}
-		var body struct{ AmountCents int64 }
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
-			internalError(w, r, err)
+		var body struct{ AmountCents *int64 }
+		err = json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body)
+		if err != nil || body.AmountCents == nil {
+			writeError(w, http.StatusBadRequest, "send amountCents as JSON, in whole cents")
 			return
 		}
-		if err := sales.Save(r.Context(), db, day, sales.Total{WorkerID: workerID, AmountCents: body.AmountCents}); err != nil {
+		err = sales.Save(r.Context(), db, day, sales.Total{WorkerID: workerID, AmountCents: *body.AmountCents})
+		if errors.Is(err, sales.ErrInvalidAmount) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if errors.Is(err, sales.ErrNoEmployee) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		if err != nil {
 			internalError(w, r, err)
 			return
 		}

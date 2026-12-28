@@ -3,6 +3,7 @@ package sales
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,11 +16,28 @@ type Total struct {
 	AmountCents int64 `json:"amountCents"`
 }
 
+// maxAmountCents catches typing mistakes. No nail salon sells for €100,000 a day.
+const maxAmountCents = 100_000_00
+
+// Reasons a total is refused.
+var (
+	ErrInvalidAmount = errors.New("the amount must be 0 to 10000000 cents")
+	ErrNoEmployee    = errors.New("there is no such employee")
+)
+
 // Save stores an employee's total for a day, replacing an earlier one.
+// Chair renters are refused, because their sales are not the salon's.
 func Save(ctx context.Context, pool *pgxpool.Pool, day time.Time, total Total) error {
-	_, err := pool.Exec(ctx, `INSERT INTO sales (day, worker_id, amount_cents) VALUES ($1, $2, $3)
+	if total.AmountCents < 0 || total.AmountCents > maxAmountCents {
+		return ErrInvalidAmount
+	}
+	tag, err := pool.Exec(ctx, `INSERT INTO sales (day, worker_id, amount_cents)
+		SELECT $1, id, $3 FROM workers WHERE id = $2 AND kind = 'employee'
 		ON CONFLICT (day, worker_id) DO UPDATE SET amount_cents = excluded.amount_cents`,
 		day, total.WorkerID, total.AmountCents)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNoEmployee
+	}
 	return err
 }
 
