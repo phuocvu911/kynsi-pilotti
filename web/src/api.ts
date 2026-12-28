@@ -1,28 +1,4 @@
-// The login is two HttpOnly cookies that the browser sends by itself; nothing is stored here.
-// See "Login" in api/README.md.
-
-// Lets one tab at a time change the login cookies. A refresh token works once, so two tabs that
-// send the same one look like theft, and the server ends the login.
-function withLoginLock<T>(change: () => Promise<T>): Promise<T> {
-  return navigator.locks.request("login", change) as Promise<T>;
-}
-
-async function refreshLogin(): Promise<boolean> {
-  return withLoginLock(async () => {
-    // keepalive finishes the request when the page is closed, so the browser gets the new token.
-    const response = await fetch("/api/refresh", { method: "POST", keepalive: true });
-    if (response.status !== 204 && response.status !== 401) throw new Error("refresh failed");
-    return response.status === 204;
-  });
-}
-
-// Fetches from a path that needs a login. When the access token has run out, it refreshes the
-// login and tries once more.
-async function fetchPrivate(path: string, options?: RequestInit): Promise<Response> {
-  const response = await fetch(path, options);
-  if (response.status !== 401 || !(await refreshLogin())) return response;
-  return fetch(path, options);
-}
+import { changeLogin, fetchPrivate, setLoggedIn } from "@/login";
 
 export type Session =
   | { status: "loggedIn"; email: string }
@@ -47,13 +23,17 @@ export async function logIn(
   password: string,
 ): Promise<"ok" | "wrongCredentials" | "failed"> {
   try {
-    const response = await fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+    const status = await changeLogin(async () => {
+      const response = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (response.status === 204) setLoggedIn(true);
+      return response.status;
     });
-    if (response.status === 204) return "ok";
-    return response.status === 401 ? "wrongCredentials" : "failed";
+    if (status === 204) return "ok";
+    return status === 401 ? "wrongCredentials" : "failed";
   } catch {
     return "failed";
   }
@@ -61,8 +41,12 @@ export async function logIn(
 
 export async function logOut(): Promise<"ok" | "failed"> {
   try {
-    const response = await withLoginLock(() => fetch("/api/logout", { method: "POST" }));
-    return response.status === 204 ? "ok" : "failed";
+    const status = await changeLogin(async () => {
+      const response = await fetch("/api/logout", { method: "POST" });
+      if (response.status === 204) setLoggedIn(false);
+      return response.status;
+    });
+    return status === 204 ? "ok" : "failed";
   } catch {
     return "failed";
   }
