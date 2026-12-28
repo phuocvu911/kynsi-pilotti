@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/db"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/httpapi"
 )
 
@@ -38,16 +39,18 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// The pool connects lazily, so the server starts even while the database is down.
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
 		return fmt.Errorf("parse DATABASE_URL: %w", err)
 	}
 	defer pool.Close()
+	if err := db.Migrate(ctx, pool); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort("", port),
-		Handler:           httpapi.New(pool),
+		Handler:           httpapi.New(pool, httpapi.Config{AllowHTTPCookies: os.Getenv("ALLOW_HTTP_COOKIES") == "true"}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

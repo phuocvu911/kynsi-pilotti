@@ -11,11 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// Config changes how the API runs. The zero value is right for production.
+type Config struct {
+	// Now replaces the clock.
+	Now func() time.Time
+	// AllowHTTPCookies lets the session cookie travel over plain HTTP, for local development.
+	AllowHTTPCookies bool
+}
+
 // New returns the API handler backed by db.
-func New(db *pgxpool.Pool) http.Handler {
+func New(db *pgxpool.Pool, config Config) http.Handler {
+	if config.Now == nil {
+		config.Now = time.Now
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz(db))
-	return mux
+	mux.HandleFunc("POST /api/login", login(db, config))
+	mux.HandleFunc("POST /api/logout", logout(db, config))
+
+	// Everything else under /api needs a login.
+	private := http.NewServeMux()
+	private.HandleFunc("GET /api/me", me(db))
+	mux.Handle("/api/", requireOwner(db, config, private))
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 func healthz(db *pgxpool.Pool) http.HandlerFunc {
