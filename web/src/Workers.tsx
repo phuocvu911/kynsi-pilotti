@@ -20,6 +20,8 @@ export function Workers({
   const [loaded, setLoaded] = useState<
     { workers: Worker[]; splits: Split[] } | "loading" | "failed"
   >("loading");
+  // The list on screen could not be loaded again after a change.
+  const [outdated, setOutdated] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -28,8 +30,14 @@ export function Workers({
       ([workers, splits]) => {
         if (controller.signal.aborted) return;
         if (workers === "loggedOut" || splits === "loggedOut") onLoginEnded();
-        else if (workers === "failed" || splits === "failed") setLoaded("failed");
-        else setLoaded({ workers, splits });
+        else if (workers === "failed" || splits === "failed") {
+          // Keeps a list that is already shown, because its form may hold something unsaved.
+          setLoaded((previous) => (previous === "loading" ? "failed" : previous));
+          setOutdated(true);
+        } else {
+          setLoaded({ workers, splits });
+          setOutdated(false);
+        }
       },
     );
     return () => controller.abort();
@@ -65,6 +73,20 @@ export function Workers({
                 Try again
               </Button>
             </>
+          )}
+          {typeof loaded === "object" && outdated && (
+            <div className="flex items-center justify-between gap-3">
+              <p role="alert" className="font-medium">
+                This list may be out of date.
+              </p>
+              <Button
+                variant="outline"
+                className="h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base"
+                onClick={load}
+              >
+                Try again
+              </Button>
+            </div>
           )}
           {typeof loaded === "object" && (
             <WorkerList
