@@ -12,6 +12,8 @@ test("the owner stays logged in when the 15 minutes are over", async ({ page }) 
   await logIn(page);
   await expect(firstScreen(page)).toBeVisible();
 
+  await page.getByRole("link", { name: "Workers" }).click();
+  await expect(page.getByText("No workers yet")).toBeVisible();
   await accessRunsOut(page);
   await page.getByLabel("Name").fill("Minna");
   await page.getByRole("radio", { name: "Employee" }).check();
