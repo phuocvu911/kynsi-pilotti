@@ -20,7 +20,7 @@ Add a shadcn/ui component with `vp dlx shadcn@4.24.1 add <name>`, then run `vp c
 
 ## Browser test
 
-One run through the app in a phone-sized Chromium, against the real API and PostgreSQL. It starts both servers itself, and needs Go and the test database from `api/README.md`. It replaces the login in that database, so it refuses one whose name does not end in `_test`.
+One run through the app in a phone-sized Chromium, against the real API and PostgreSQL. It starts both servers itself, and needs Go and the test database from `api/README.md`. It empties that database, so it refuses one whose name does not end in `_test`.
 
 ```sh
 vp exec playwright install chromium   # once
