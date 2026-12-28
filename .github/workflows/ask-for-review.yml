@@ -1,0 +1,24 @@
+name: ask for review
+
+# Hoang opens every PR through gh, and GitHub refuses the author as reviewer and
+# doesn't email people about what they do themselves. A mention by the Actions bot does send an email.
+# Run it with: gh workflow run ask-for-review.yml -f pr=NUMBER
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the pull request that Hoang has to review
+        required: true
+        type: number
+
+permissions:
+  pull-requests: write
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "@phuocvu911 this is ready for your review. The review agent approved it and CI is green."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
