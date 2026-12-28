@@ -42,11 +42,16 @@ Title PRs and commits `<type>[optional scope]: <description>`, for example `feat
 - **test**: Adding missing tests or correcting existing tests
 - **chore**: Changes to the build process or auxiliary tools and libraries such as documentation generation
 
-Run the lint, format, build and test commands locally before opening a PR. CI runs them again on every pushed branch, and must pass before Hoang reviews.
+Run the lint, format, build and test commands locally before opening a PR. CI runs them again on every pushed branch, and must pass before a PR is merged.
 
 When tasks touch separate files, act as orchestrator: give each to a Sonnet worker agent and check the results yourself. Brief every worker with the goal, the files it owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
 
-When a task is finished, have a separate agent review its diff with the `/engineering:code-review` skill. Fix the real problems, then give Hoang the diff and the review result. Hoang accepts a task before it is merged into `main`, by writing "lgtm" on the PR or in the project chat. You may then merge it, unless it touches the database (a migration or a query) or payments (including splits, invoices and VAT): Hoang merges those. An lgtm covers the commits it was written on, so ask again after pushing more. An lgtm from an agent never counts.
+When a task is finished, have a separate agent review its diff with the `/engineering:code-review` skill, and fix the real problems. The review passes when the agent has seen the PR's latest commit and has no must-fix problem left, so send later fixes back to it.
+
+Who merges depends on what the PR touches:
+
+- **The database (a migration or a query) or payments (including splits, invoices and VAT)**: Hoang reviews and merges it. Give Hoang the PR and the review result.
+- **Anything else**: merge it yourself once the review has passed and CI is green on that commit, then tell Hoang what was merged.
 
 ## Money
 
