@@ -69,22 +69,94 @@ func TestCorrectionCanTakeSalesBack(t *testing.T) {
 	const tooMuch = `{"error":"the corrections take back more than was sold that day"}`
 	api.wantAnswer(http.MethodPut, correction2, `{"workerId":1,"day":"2027-01-04","amountCents":-7491}`, http.StatusConflict, tooMuch)
 	api.saveCorrection(correction2, `{"workerId":1,"day":"2027-01-04","amountCents":-7490}`)
-	// Saving the same one again replaces it, so it doesn't count twice.
 	api.saveCorrection(correction2, `{"workerId":1,"day":"2027-01-04","amountCents":-7490}`)
-	api.wantAnswer(http.MethodPut, correction1, `{"workerId":1,"day":"2027-01-04","amountCents":-2511}`, http.StatusConflict, tooMuch)
+	api.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":0,"correctionCents":-10000,"salesWithoutVatCents":-7968,"shareCents":-3984,"missing":null}]}`)
+}
+
+func TestLimitHoldsWhenACorrectionIsDeleted(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithClosedJanuary(t)
+	api.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-04","amountCents":5000}`)
+	api.saveCorrection(correction2, `{"workerId":1,"day":"2027-01-04","amountCents":-15000}`)
+	api.wantAnswer(http.MethodDelete, correction1, "", http.StatusConflict,
+		`{"error":"the corrections take back more than was sold that day"}`)
+	api.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":0,"correctionCents":-10000,"salesWithoutVatCents":-7968,"shareCents":-3984,"missing":null}]}`)
+	api.wantStatus(http.MethodDelete, correction2, http.StatusNoContent)
+	api.wantStatus(http.MethodDelete, correction1, http.StatusNoContent)
+}
+
+// Another day's or employee's corrections must not make room for taking more back.
+func TestLimitIsForOneEmployeeAndDay(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithClosedJanuary(t)
+	api.addWorker("Sofia", "employee")
+	api.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-05","amountCents":5000}`)
+	api.wantStatusFor(http.MethodPut, correction2, `{"workerId":1,"day":"2027-01-04","amountCents":-10001}`, http.StatusConflict)
+	api.wantStatusFor(http.MethodPut, correction2, `{"workerId":1,"day":"2027-01-05","amountCents":-5001}`, http.StatusConflict)
+	api.wantStatusFor(http.MethodPut, correction2, `{"workerId":1,"day":"2027-01-05","amountCents":-5000}`, http.StatusNoContent)
+}
+
+func TestSavedCorrectionCannotBeReplaced(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithClosedJanuary(t)
+	api.addWorker("Sofia", "employee")
+	api.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-04","amountCents":2510}`)
+	for _, body := range []string{
+		`{"workerId":1,"day":"2027-01-04","amountCents":2511}`,
+		`{"workerId":1,"day":"2027-01-05","amountCents":2510}`,
+		`{"workerId":3,"day":"2027-01-04","amountCents":2510}`,
+	} {
+		api.wantAnswer(http.MethodPut, correction1, body, http.StatusConflict, `{"error":"another correction has that id"}`)
+	}
+	// Two equal corrections with their own ids both count.
+	api.saveCorrection(correction2, `{"workerId":1,"day":"2027-01-04","amountCents":2510}`)
+	api.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":0,"correctionCents":5020,"salesWithoutVatCents":4000,"shareCents":2000,"missing":null}]}`)
+}
+
+func TestCorrectionsTakeTurns(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithClosedJanuary(t)
+	other, err := api.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = other.Rollback(t.Context()) }()
+	for _, query := range []string{
+		"LOCK TABLE closed_months IN SHARE ROW EXCLUSIVE MODE",
+		"INSERT INTO corrections VALUES ('0b0e8a5c-5d0f-4c8e-9a51-0d6f0c0a0002', 1, '2027-01-04', -10000, '2027-02-01')",
+	} {
+		if _, err := other.Exec(t.Context(), query); err != nil {
+			t.Fatalf("save the other correction: %v", err)
+		}
+	}
+	status := api.doWaiting(other, http.MethodPut, correction1, `{"workerId":1,"day":"2027-01-04","amountCents":-10000}`)
+	if err := other.Commit(t.Context()); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if got := <-status; got != http.StatusConflict {
+		t.Errorf("take the sales back twice: got %d, want 409", got)
+	}
+}
+
+func (a *testAPI) wantStatusFor(method, path, body string, want int) {
+	a.t.Helper()
+	if status, answer := a.do(method, path, body); status != want {
+		a.t.Errorf("%s %s %s: got %d %s, want %d", method, path, body, status, answer, want)
+	}
 }
 
 func TestCorrectionsThatMakeNoSenseAreRefused(t *testing.T) {
 	t.Parallel()
 	api := newAPIWithClosedJanuary(t)
 	for body, want := range map[string]int{
-		`{"workerId":1,"day":"2027-01-04","amountCents":0}`:         http.StatusBadRequest,
-		`{"workerId":1,"day":"2027-01-04","amountCents":10000001}`:  http.StatusBadRequest,
-		`{"workerId":1,"day":"2027-01-04","amountCents":-10000001}`: http.StatusBadRequest,
-		`{"workerId":1,"day":"2027-01-32","amountCents":100}`:       http.StatusBadRequest,
-		`{"workerId":1,"day":"2027-01-04"}`:                         http.StatusBadRequest,
-		`{"workerId":2,"day":"2027-01-04","amountCents":100}`:       http.StatusNotFound,
-		`{"workerId":3,"day":"2027-01-04","amountCents":100}`:       http.StatusNotFound,
+		`{"workerId":1,"day":"2027-01-04","amountCents":0}`:                    http.StatusBadRequest,
+		`{"workerId":1,"day":"2027-01-04","amountCents":10000001}`:             http.StatusBadRequest,
+		`{"workerId":1,"day":"2027-01-04","amountCents":-10000001}`:            http.StatusBadRequest,
+		`{"workerId":1,"day":"2027-01-04","amountCents":-9223372036854775808}`: http.StatusBadRequest,
+		`{"workerId":1,"day":"2027-01-32","amountCents":100}`:                  http.StatusBadRequest,
+		`{"workerId":1,"day":"2027-01-04"}`:                                    http.StatusBadRequest,
+		`{"workerId":2,"day":"2027-01-04","amountCents":100}`:                  http.StatusNotFound,
+		`{"workerId":3,"day":"2027-01-04","amountCents":100}`:                  http.StatusNotFound,
 		// February is open, so its sales can be changed themselves.
 		`{"workerId":1,"day":"2027-02-01","amountCents":100}`: http.StatusConflict,
 		// It has no percentage, and a closed month can't get one any more.
@@ -111,7 +183,8 @@ func TestCorrectionIsLockedOnceItsMonthIsClosed(t *testing.T) {
 	late.wantStatus(http.MethodPut, "/api/closed-months/2027-02", http.StatusNoContent)
 
 	late.wantAnswer(http.MethodDelete, correction1, "", http.StatusConflict, isClosed)
-	late.wantAnswer(http.MethodPut, correction1, `{"workerId":1,"day":"2027-01-04","amountCents":1}`, http.StatusConflict, isClosed)
+	// Sent again after a lost answer. A refusal would make the owner enter it a second time.
+	late.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-04","amountCents":2510}`)
 	late.saveCorrection(correction2, `{"workerId":1,"day":"2027-01-04","amountCents":1255}`)
 	late.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":0,"correctionCents":2510,"salesWithoutVatCents":2000,"shareCents":1000,"missing":null}]}`)
 	late.wantShares("2027-03", `{"shares":[{"workerId":1,"salesCents":0,"correctionCents":1255,"salesWithoutVatCents":1000,"shareCents":500,"missing":null}]}`)
