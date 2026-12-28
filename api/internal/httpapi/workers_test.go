@@ -53,3 +53,19 @@ func TestInvalidWorkerIsRefused(t *testing.T) {
 		t.Errorf("list afterwards: got %s, want nobody saved", body)
 	}
 }
+
+func TestSecondWorkerWithTheSameNameIsRefused(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	if status, body := api.do(http.MethodPost, "/api/workers", `{"name":"Minna","kind":"employee"}`); status != http.StatusCreated {
+		t.Fatalf("add the first: got %d %s, want 201", status, body)
+	}
+
+	status, body := api.do(http.MethodPost, "/api/workers", `{"name":"minna","kind":"chair_renter"}`)
+	if status != http.StatusConflict || body != `{"error":"there is already a worker with that name"}` {
+		t.Errorf("add the second: got %d %s, want 409", status, body)
+	}
+	if _, body := api.do(http.MethodGet, "/api/workers", ""); body != `{"workers":[{"id":1,"name":"Minna","kind":"employee"}]}` {
+		t.Errorf("list afterwards: got %s, want only the first", body)
+	}
+}
