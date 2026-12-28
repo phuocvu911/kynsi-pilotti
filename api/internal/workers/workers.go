@@ -32,7 +32,7 @@ const maxNameLength = 100
 
 // Reasons a worker is refused.
 var (
-	ErrInvalidName = errors.New("the name must be 1 to 100 characters long")
+	ErrInvalidName = errors.New("the name must be 1 to 100 visible characters")
 	ErrInvalidKind = errors.New(`the kind must be "employee" or "chair_renter"`)
 	ErrNameTaken   = errors.New("there is already a worker with that name")
 )
@@ -41,7 +41,7 @@ var (
 func Add(ctx context.Context, pool *pgxpool.Pool, name string, kind Kind) (Worker, error) {
 	worker := Worker{Name: strings.TrimSpace(name), Kind: kind}
 	if worker.Name == "" || utf8.RuneCountInString(worker.Name) > maxNameLength ||
-		strings.ContainsFunc(worker.Name, unicode.IsControl) {
+		strings.ContainsFunc(worker.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return Worker{}, ErrInvalidName
 	}
 	if kind != Employee && kind != ChairRenter {
@@ -58,6 +58,6 @@ func Add(ctx context.Context, pool *pgxpool.Pool, name string, kind Kind) (Worke
 // List returns every worker in alphabetical order.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Worker, error) {
 	// A failed query is reported by CollectRows.
-	rows, _ := pool.Query(ctx, "SELECT id, name, kind FROM workers ORDER BY lower(name), id")
+	rows, _ := pool.Query(ctx, "SELECT id, name, kind FROM workers ORDER BY lower(name)")
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Worker])
 }

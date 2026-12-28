@@ -1,6 +1,7 @@
 CREATE TABLE workers (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name text NOT NULL,
+    -- Finnish order and capital letters, whatever locale the database was created with.
+    name text COLLATE "fi-x-icu" NOT NULL,
     kind text NOT NULL CHECK (kind IN ('employee', 'chair_renter'))
 );
 
