@@ -29,16 +29,18 @@ Work that waits for an answer or a review is set aside, and the next task that d
 
 Each has the day its answer starts to hold up work. Where there is a default, build with it and correct it later.
 
-1. Day 1: is one percentage per employee enough, or does a split change by treatment or after material costs? Default: one percentage.
-2. Day 2: why not use Timma's salary reports and rent invoices? The answer could remove the split and invoices. Default: build both.
+1. Day 1: why not use Timma's salary reports and rent invoices? The answer could remove the split and invoices, so ask it first. Default: build both, because waiting would cost a day.
+2. Day 1: is one percentage per employee enough, or does a split change by treatment or after material costs? Default: one percentage.
 3. Day 2: do card and Timma fees come off before the split? Default: calculate the split before fees.
-4. Day 3: can we have one past month of the owner's numbers to test against? No default.
-5. Day 3: are shares rounded once a month or every day? The two can differ by a cent, so check it against their past month. Default: once a month.
+4. Day 2: are shares rounded once a month or every day? The two can differ by a cent, so check it against their past month. Default: once a month.
+5. Day 3: can we have one past month of the owner's numbers to test against? No default.
 6. Day 3: when a closed month is corrected, do the original date's VAT rate and percentage apply? Default: yes.
 7. Day 4: what must a rent invoice show (business details, each renter's rent, due date, bank account), and must it be in Finnish? No default for the details.
 8. Day 6: which costs does the owner want to enter, and what do employer costs add to pay? No default.
 
 ## Open questions for the accountant
+
+Ask all of these by Thursday 31 December, before the public holiday and the weekend.
 
 1. Day 2: does the 25.5% standard VAT rate apply to the salon's sales? The split needs it too. Default: yes.
 2. Day 4: does chair rent carry VAT? No default.
