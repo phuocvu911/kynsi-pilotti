@@ -40,3 +40,61 @@ test("the owner enters today's sales for each employee", async ({ page }) => {
   await expect(page.getByLabel("Minna")).toHaveValue("1310,00");
   await expect(page.getByText("1 550,50 €")).toBeVisible();
 });
+
+test("an amount that can't be read is not saved", async ({ page }) => {
+  await addWorkers(page, { Minna: "employee" });
+  const amount = page.getByLabel("Minna");
+  await amount.fill("240,50");
+  await amount.blur();
+  await expect(page.getByText("Saved")).toBeVisible();
+
+  await amount.fill("1.310");
+  await amount.blur();
+  await expect(page.getByRole("alert")).toContainText("Write it like 1310,50");
+  await amount.fill("100000,01");
+  await amount.blur();
+  await expect(page.getByRole("alert")).toContainText("can’t be more than 100 000 €");
+  await amount.fill("");
+  await amount.blur();
+  await expect(page.getByRole("alert")).toContainText("Write 0");
+
+  await page.reload();
+  await expect(amount).toHaveValue("240,50");
+  await amount.fill("0");
+  await amount.blur();
+  await expect(page.getByText("Saved")).toBeVisible();
+});
+
+test("an amount that did not reach the server can be sent again", async ({ page }) => {
+  await addWorkers(page, { Minna: "employee" });
+  await page.route("**/api/sales/*/*", (route) => route.abort(), { times: 1 });
+  await page.getByLabel("Minna").fill("240,50");
+  await page.getByLabel("Minna").blur();
+  await expect(page.getByRole("alert")).toContainText("Not saved");
+
+  await page.getByRole("button", { name: "Save again" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Minna")).toHaveValue("240,50");
+});
+
+test("a correction made during a slow save is the one that is kept", async ({ page }) => {
+  await addWorkers(page, { Minna: "employee" });
+  await page.route(
+    "**/api/sales/*/*",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const amount = page.getByLabel("Minna");
+  await amount.fill("240,50");
+  await amount.blur();
+  await amount.fill("250");
+  await amount.blur();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(amount).toHaveValue("250,00");
+});
