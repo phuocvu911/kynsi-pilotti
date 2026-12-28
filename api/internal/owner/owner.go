@@ -63,9 +63,18 @@ func Login(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, passwo
 		return "", err
 	}
 	token := rand.Text()
-	_, err = pool.Exec(ctx, "INSERT INTO sessions (token_hash, expires_at) VALUES ($1, $2)",
-		hashToken(token), now.Add(SessionLength))
-	return token, err
+	// The login may have been replaced while the password was being compared. FOR SHARE waits for
+	// a replacement in progress, so no session outlives it.
+	tag, err := pool.Exec(ctx, `INSERT INTO sessions (token_hash, expires_at)
+		SELECT $1, $2 FROM owner WHERE password_hash = $3 FOR SHARE`,
+		hashToken(token), now.Add(SessionLength), hash)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", ErrWrongLogin
+	}
+	return token, nil
 }
 
 // Logout ends the session that token belongs to, if there is one.

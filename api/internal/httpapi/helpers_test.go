@@ -21,15 +21,16 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/owner"
 )
 
-// api is a running server with its own empty database schema and one browser.
-type api struct {
-	t      *testing.T
-	pool   *pgxpool.Pool
-	url    string
-	client *http.Client
+// testAPI is a running server with its own empty database schema and one browser.
+type testAPI struct {
+	t         *testing.T
+	pool      *pgxpool.Pool
+	url       string
+	transport http.RoundTripper
+	client    *http.Client
 }
 
-func newAPI(t *testing.T, options ...func(*httpapi.Config)) *api {
+func newAPI(t *testing.T, options ...func(*httpapi.Config)) *testAPI {
 	t.Helper()
 	pool := newDatabase(t)
 	var config httpapi.Config
@@ -38,13 +39,20 @@ func newAPI(t *testing.T, options ...func(*httpapi.Config)) *api {
 	}
 	server := httptest.NewTLSServer(httpapi.New(pool, config))
 	t.Cleanup(server.Close)
-	browser := server.Client()
+	first := &testAPI{t: t, pool: pool, url: server.URL, transport: server.Client().Transport}
+	return first.newBrowser()
+}
+
+// newBrowser returns the same server seen from another browser, without a login.
+func (a *testAPI) newBrowser() *testAPI {
+	a.t.Helper()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
-		t.Fatalf("create cookie jar: %v", err)
+		a.t.Fatalf("create cookie jar: %v", err)
 	}
-	browser.Jar = jar
-	return &api{t: t, pool: pool, url: server.URL, client: browser}
+	other := *a
+	other.client = &http.Client{Transport: a.transport, Jar: jar}
+	return &other
 }
 
 func newDatabase(t *testing.T) *pgxpool.Pool {
@@ -80,14 +88,14 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func (a *api) setOwner(email, password string) {
+func (a *testAPI) setOwner(email, password string) {
 	a.t.Helper()
 	if err := owner.Set(a.t.Context(), a.pool, email, password); err != nil {
 		a.t.Fatalf("set owner: %v", err)
 	}
 }
 
-func (a *api) login(email, password string) (int, string) {
+func (a *testAPI) login(email, password string) (int, string) {
 	a.t.Helper()
 	body, err := json.Marshal(map[string]string{"email": email, "password": password})
 	if err != nil {
@@ -96,7 +104,7 @@ func (a *api) login(email, password string) (int, string) {
 	return a.do(http.MethodPost, "/api/login", string(body))
 }
 
-func (a *api) do(method, path, body string) (int, string) {
+func (a *testAPI) do(method, path, body string) (int, string) {
 	a.t.Helper()
 	req, err := http.NewRequestWithContext(a.t.Context(), method, a.url+path, strings.NewReader(body))
 	if err != nil {
@@ -114,7 +122,7 @@ func (a *api) do(method, path, body string) (int, string) {
 	return res.StatusCode, strings.TrimSpace(string(text))
 }
 
-func (a *api) sessionCookie() *http.Cookie {
+func (a *testAPI) sessionCookie() *http.Cookie {
 	for _, cookie := range a.client.Jar.Cookies(a.parsedURL()) {
 		if cookie.Name == "session" {
 			return cookie
@@ -123,11 +131,11 @@ func (a *api) sessionCookie() *http.Cookie {
 	return nil
 }
 
-func (a *api) setCookie(cookie *http.Cookie) {
+func (a *testAPI) setCookie(cookie *http.Cookie) {
 	a.client.Jar.SetCookies(a.parsedURL(), []*http.Cookie{cookie})
 }
 
-func (a *api) parsedURL() *url.URL {
+func (a *testAPI) parsedURL() *url.URL {
 	a.t.Helper()
 	parsed, err := url.Parse(a.url)
 	if err != nil {

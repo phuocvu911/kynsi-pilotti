@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,8 +35,10 @@ func TestOwnerDataIsRefusedWithoutLogin(t *testing.T) {
 	api := newAPI(t)
 	api.setOwner(ownerEmail, ownerPassword)
 
-	if status, body := api.do(http.MethodGet, "/api/me", ""); status != http.StatusUnauthorized {
-		t.Errorf("GET /api/me: got %d %s, want 401", status, body)
+	for _, path := range []string{"/api/me", "/api/any-other-path"} {
+		if status, body := api.do(http.MethodGet, path, ""); status != http.StatusUnauthorized {
+			t.Errorf("GET %s: got %d %s, want 401", path, status, body)
+		}
 	}
 }
 
@@ -121,6 +124,29 @@ func TestReplacingTheLoginEndsOldSessions(t *testing.T) {
 	}
 	if status, _ := api.login(ownerEmail, "a brand new password"); status != http.StatusNoContent {
 		t.Errorf("login with the new password: got %d, want 204", status)
+	}
+}
+
+func TestReplacingTheLoginEndsSessionsStartedMeanwhile(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	api.setOwner(ownerEmail, ownerPassword)
+
+	var browsers []*testAPI
+	var running sync.WaitGroup
+	running.Go(func() { api.setOwner(ownerEmail, "a brand new password") })
+	for range 12 {
+		browser := api.newBrowser()
+		browsers = append(browsers, browser)
+		running.Go(func() { browser.login(ownerEmail, ownerPassword) })
+		time.Sleep(5 * time.Millisecond)
+	}
+	running.Wait()
+
+	for i, browser := range browsers {
+		if status, _ := browser.do(http.MethodGet, "/api/me", ""); status != http.StatusUnauthorized {
+			t.Errorf("login %d with the old password still works: got %d, want 401", i, status)
+		}
 	}
 }
 
@@ -211,6 +237,9 @@ func TestSessionCookieIsHiddenFromScriptsAndPlainHTTP(t *testing.T) {
 			if !cookies[0].HttpOnly || cookies[0].Secure != test.wantSecure {
 				t.Errorf("got HttpOnly=%t Secure=%t, want HttpOnly=true Secure=%t",
 					cookies[0].HttpOnly, cookies[0].Secure, test.wantSecure)
+			}
+			if cookies[0].SameSite != http.SameSiteLaxMode || cookies[0].MaxAge != 2_592_000 {
+				t.Errorf("got SameSite=%d Max-Age=%d, want Lax and 30 days", cookies[0].SameSite, cookies[0].MaxAge)
 			}
 		})
 	}
