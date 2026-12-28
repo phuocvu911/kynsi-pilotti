@@ -108,13 +108,26 @@ export function Rent({
 
   const load = () => setAttempt((previous) => previous + 1);
 
+  // Shows what was saved at once, so that the form can't put older details back.
+  function handleDetailsSent(form: number | "business", saved: Business | Renter | null) {
+    setLoaded((previous) => {
+      if (!saved || typeof previous !== "object") return previous;
+      if ("iban" in saved) return { ...previous, business: saved };
+      const renters = previous.renters.map((renter) =>
+        renter.id === form ? { ...renter, details: saved } : renter,
+      );
+      return { ...previous, renters };
+    });
+    load();
+  }
+
   const detailsProps = (form: number | "business") => ({
     open: openForm === form,
     onToggle: () => {
       if (confirmLeaving()) setOpenForm(openForm === form ? null : form);
     },
     onSaved: () => setOpenForm(null),
-    onSent: load,
+    onSent: (saved: Business | Renter | null) => handleDetailsSent(form, saved),
     onUnsavedChange,
     onLoginEnded,
   });
@@ -396,7 +409,7 @@ function Invoices({
   }
 
   async function handleOpen(number: number) {
-    setError(null);
+    if (unconfirmed === null) setError(null);
     // Safari only allows a new tab right after the tap, so it opens before the login is checked.
     const tab = window.open("", "_blank");
     // Opening the file can't refresh the login by itself.

@@ -62,8 +62,8 @@ export function BillingForm({
   details: Business | Renter | null;
   onUnsavedChange: (unsaved: boolean) => void;
   onSaved: () => void;
-  // The server may have changed the details, also when its answer got lost.
-  onSent: () => void;
+  // Gets the details once they are saved. The server may also have saved them when its answer got lost.
+  onSent: (saved: Business | Renter | null) => void;
   onLoginEnded: () => void;
 }) {
   const isRenter = workerId !== undefined;
@@ -104,12 +104,13 @@ export function BillingForm({
     }
     setSending(true);
     setError(null);
-    const result = isRenter
-      ? await saveRenter(workerId, { ...address, rentCents: rentCents ?? 0, chargesVat })
-      : await saveBusiness({ ...address, iban });
+    const business = { ...address, iban: iban.replaceAll(/\s/g, "").toUpperCase() };
+    const renter = { ...address, rentCents: rentCents ?? 0, chargesVat };
+    const result = isRenter ? await saveRenter(workerId, renter) : await saveBusiness(business);
+    const saved = result === "ok" ? (isRenter ? renter : business) : null;
     // The owner has left the form meanwhile.
     if (!formRef.current) {
-      onSent();
+      onSent(saved);
       return;
     }
     setSending(false);
@@ -127,7 +128,7 @@ export function BillingForm({
         text: "Could not confirm that this is saved. Check your connection, then save again.",
       });
     }
-    onSent();
+    onSent(saved);
   }
 
   return (
