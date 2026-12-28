@@ -1,8 +1,11 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { logIn } from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cardClass } from "@/lib/styles";
 
 const errorMessages = {
   wrongCredentials: "Wrong email or password.",
@@ -10,7 +13,8 @@ const errorMessages = {
 };
 
 // md:text-base undoes shadcn's smaller desktop text: under 16px iOS zooms on focus.
-const inputClass = "h-12 bg-card px-3 md:text-base";
+const inputClass =
+  "h-12 rounded-xl bg-card px-3.5 aria-invalid:not-focus-visible:ring-0 aria-invalid:focus-visible:ring-destructive/45 md:text-base";
 
 export function LoginForm({
   notice,
@@ -21,6 +25,7 @@ export function LoginForm({
 }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<keyof typeof errorMessages | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
 
@@ -49,7 +54,7 @@ export function LoginForm({
   }
 
   return (
-    <form className="flex flex-col gap-5" onSubmit={(event) => void handleSubmit(event)}>
+    <form className={cardClass} onSubmit={(event) => void handleSubmit(event)}>
       {notice && !error && (
         <p ref={noticeRef} tabIndex={-1} className="outline-none">
           {notice}
@@ -67,6 +72,8 @@ export function LoginForm({
           autoComplete="username"
           enterKeyHint="next"
           required
+          aria-invalid={error === "wrongCredentials"}
+          aria-describedby={error ? "login-error" : undefined}
           className={inputClass}
         />
       </div>
@@ -74,27 +81,43 @@ export function LoginForm({
         <Label htmlFor="password" className="text-base">
           Password
         </Label>
-        <Input
-          ref={passwordRef}
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          enterKeyHint="go"
-          required
-          className={inputClass}
-        />
+        <div className="relative">
+          <Input
+            ref={passwordRef}
+            id="password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            required
+            aria-invalid={error === "wrongCredentials"}
+            aria-describedby={error ? "login-error" : undefined}
+            className={`${inputClass} pr-13`}
+          />
+          <button
+            type="button"
+            aria-label="Show password"
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((shown) => !shown)}
+            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-xl text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {showPassword ? (
+              <EyeOff aria-hidden="true" className="size-5" />
+            ) : (
+              <Eye aria-hidden="true" className="size-5" />
+            )}
+          </button>
+        </div>
       </div>
-      {error && (
-        <p role="alert" className="font-medium text-destructive">
-          {errorMessages[error]}
-        </p>
-      )}
+      {error && <ErrorMessage id="login-error">{errorMessages[error]}</ErrorMessage>}
       <Button
         type="submit"
         disabled={sending}
         focusableWhenDisabled
-        className="h-12 w-full text-base aria-disabled:opacity-50"
+        className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
       >
         {sending ? "Logging in…" : "Log in"}
       </Button>

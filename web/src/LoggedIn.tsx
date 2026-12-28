@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
+import { cardClass } from "@/lib/styles";
 
 export function LoggedIn({
   email,
@@ -32,20 +34,17 @@ export function LoggedIn({
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <p ref={emailRef} tabIndex={-1} className="text-lg wrap-anywhere outline-none">
-        Logged in as {email}
+    <div className={cardClass}>
+      <p ref={emailRef} tabIndex={-1} className="flex flex-col gap-1 outline-none">
+        <span className="text-sm text-muted-foreground">Logged in as</span>{" "}
+        <span className="text-lg font-medium wrap-anywhere">{email}</span>
       </p>
-      {failed && (
-        <p role="alert" className="font-medium text-destructive">
-          Could not confirm that you are logged out. Try again.
-        </p>
-      )}
+      {failed && <ErrorMessage>Could not confirm that you are logged out. Try again.</ErrorMessage>}
       <Button
         variant="outline"
         disabled={sending}
         focusableWhenDisabled
-        className="h-12 w-full text-base aria-disabled:opacity-50"
+        className="h-12 w-full border-input bg-card rounded-xl text-base aria-disabled:opacity-50"
         onClick={() => void handleLogOut()}
       >
         {sending ? "Logging out…" : "Log out"}

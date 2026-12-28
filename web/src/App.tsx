@@ -3,6 +3,8 @@ import { fetchSession, type Session } from "@/api";
 import { Button } from "@/components/ui/button";
 import { LoggedIn } from "@/LoggedIn";
 import { LoginForm } from "@/LoginForm";
+import { NailRow } from "@/NailRow";
+import { cardClass } from "@/lib/styles";
 
 // Why the login form is showing after the owner pressed something.
 const loginNotices = {
@@ -29,18 +31,14 @@ function App() {
   }
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-sm flex-col px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <header className="mb-8">
-        {/* A polished almond nail, the one decoration. */}
-        <div
-          aria-hidden="true"
-          className="relative mb-4 h-14 w-10 rounded-[50%_50%_45%_45%/62%_62%_30%_30%] bg-primary after:absolute after:top-3 after:left-2 after:h-6 after:w-1.5 after:rounded-full after:bg-primary-foreground/45"
-        />
-        <h1 className="font-heading text-3xl font-bold tracking-tight">Kynsi Pilotti</h1>
+    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:justify-center">
+      <header className="mb-8 flex flex-col items-center gap-5 text-center">
+        <NailRow />
+        <h1 className="font-heading text-4xl font-semibold">Kynsi Pilotti</h1>
       </header>
 
       {session.status === "loading" && (
-        <p role="status" className="text-muted-foreground">
+        <p role="status" className="text-center text-muted-foreground">
           Opening…
         </p>
       )}
@@ -64,12 +62,12 @@ function App() {
         />
       )}
       {session.status === "failed" && (
-        <div className="flex flex-col gap-5">
+        <div className={cardClass}>
           <p role="alert">
             Kynsi Pilotti can’t be opened right now. Check your connection, or try again in a
             moment.
           </p>
-          <Button className="h-12 w-full text-base" onClick={checkSession}>
+          <Button className="h-12 w-full rounded-xl text-base" onClick={checkSession}>
             Try again
           </Button>
         </div>
