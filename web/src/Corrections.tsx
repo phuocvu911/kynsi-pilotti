@@ -12,6 +12,11 @@ import { cn } from "@/lib/utils";
 
 const maxCents = 10_000_000;
 
+const nothingTyped = { workerId: "", day: "", takesBack: false, amount: "" };
+
+const firstTryArrived =
+  "Not saved. Your first try had arrived after all. Check the list before you save another.";
+
 type Field = "employee" | "day" | "amount";
 
 // The corrections paid in a month. New ones go in the first open month.
@@ -22,6 +27,7 @@ export function Corrections({
   canChange,
   open,
   onToggle,
+  onSendingChange,
   onUnsavedChange,
   onSent,
   onLoginEnded,
@@ -32,7 +38,9 @@ export function Corrections({
   closedThrough: string;
   canChange: boolean;
   open: boolean;
-  onToggle: () => void;
+  // Returns false when the owner chose to keep the form open.
+  onToggle: () => boolean;
+  onSendingChange: (sending: boolean) => void;
   onUnsavedChange: (unsaved: boolean) => void;
   // The server may have changed the corrections, also when its answer got lost.
   onSent: () => void;
@@ -40,7 +48,9 @@ export function Corrections({
 }) {
   // Stays the same until the correction is saved, so that sending it again can't pay it twice.
   const [id, setId] = useState(() => crypto.randomUUID());
-  const [amount, setAmount] = useState("");
+  const [typed, setTyped] = useState(nothingTyped);
+  // A removal that got no answer.
+  const [removing, setRemoving] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<"Saved" | "Removed" | null>(null);
   const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
@@ -48,7 +58,9 @@ export function Corrections({
   const dayRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
-  const unsaved = open && (sending || amount.trim() !== "");
+  const unsaved = open && (sending || typed.amount.trim() !== "");
+  const typedCents = inputToCents(typed.amount);
+  const amountCents = typedCents !== null && typed.takesBack ? -typedCents : typedCents;
   const lastDay = addDays(`${addMonths(closedThrough, 1)}-01`, -1);
   const names = new Map(workers.map((worker) => [worker.id, worker.name]));
 
@@ -58,20 +70,43 @@ export function Corrections({
   }, [unsaved, onUnsavedChange]);
 
   // The answer got lost, but the list shows that the correction arrived.
-  if (!sending && corrections.some((correction) => correction.id === id)) handleSaved();
+  const arrived = sending ? undefined : corrections.find((correction) => correction.id === id);
+  if (arrived) {
+    const isTyped =
+      arrived.workerId === Number(typed.workerId) &&
+      arrived.day === typed.day &&
+      arrived.amountCents === amountCents;
+    if (isTyped || typed.amount.trim() === "") handleSaved();
+    else handleFirstTryArrived();
+  }
+  if (!sending && removing && !corrections.some((correction) => correction.id === removing)) {
+    setRemoving(null);
+    setError(null);
+    setDone("Removed");
+  }
+
+  // The owner has changed the form since the try that arrived, so what is typed is a new correction.
+  function handleFirstTryArrived() {
+    setId(crypto.randomUUID());
+    setDone(null);
+    setError({ text: firstTryArrived });
+  }
 
   function handleSaved() {
     setId(crypto.randomUUID());
-    setAmount("");
+    setTyped((previous) => ({ ...previous, amount: "" }));
     setError(null);
     setDone("Saved");
   }
 
   async function send<Result>(change: () => Promise<Result | "loggedOut">) {
     setSending(true);
+    onSendingChange(true);
+    setRemoving(null);
     setDone(null);
     setError(null);
     const result = await change();
+    onSendingChange(false);
     // The owner has left the month meanwhile.
     if (!statusRef.current) return "left";
     setSending(false);
@@ -83,9 +118,8 @@ export function Corrections({
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    const workerId = Number(employeeRef.current?.value);
-    const day = dayRef.current?.value ?? "";
-    const cents = inputToCents(amount);
+    const workerId = Number(typed.workerId);
+    const { day } = typed;
     setDone(null);
     if (workerId === 0) {
       setError({ field: "employee", text: "Not saved. Choose the employee." });
@@ -101,7 +135,7 @@ export function Corrections({
       dayRef.current?.focus();
       return;
     }
-    if (cents === null || cents === 0 || cents > maxCents) {
+    if (amountCents === null || amountCents === 0 || Math.abs(amountCents) > maxCents) {
       setError({
         field: "amount",
         text: "Not saved. Enter an amount like 25,10, and at most 100 000 €.",
@@ -109,17 +143,10 @@ export function Corrections({
       amountRef.current?.focus();
       return;
     }
-    const takesBack = new FormData(event.currentTarget).get("direction") === "takeBack";
-    const result = await send(() =>
-      saveCorrection({ id, workerId, day, amountCents: takesBack ? -cents : cents }),
-    );
+    const result = await send(() => saveCorrection({ id, workerId, day, amountCents }));
     if (result === "ok") handleSaved();
-    else if (result === "alreadySaved") {
-      setId(crypto.randomUUID());
-      setError({
-        text: "Not saved. Your first try had arrived after all. Check the list before you save another.",
-      });
-    } else if (result === "failed") {
+    else if (result === "alreadySaved") handleFirstTryArrived();
+    else if (result === "failed") {
       setError({
         text: "Could not confirm that this is saved. Check your connection, then save again.",
       });
@@ -127,13 +154,18 @@ export function Corrections({
   }
 
   async function handleRemove(correction: Correction, what: string) {
-    if (sending || !confirm(`Remove the correction for ${what}?`)) return;
+    if (
+      sending ||
+      !confirm(`Remove the correction for ${what}, ${formatEuros(correction.amountCents)}?`)
+    )
+      return;
     const result = await send(() => removeCorrection(correction.id));
     if (result === "ok") {
       setDone("Removed");
       // The button that had the focus is gone.
       statusRef.current?.focus();
     } else if (result === "failed") {
+      setRemoving(correction.id);
       setError({
         text: "Could not confirm that this is removed. Check your connection, then try again.",
       });
@@ -188,7 +220,9 @@ export function Corrections({
           disabled={sending}
           focusableWhenDisabled
           className="h-12 w-full rounded-xl border-input bg-card text-base aria-disabled:opacity-50"
-          onClick={onToggle}
+          onClick={() => {
+            if (onToggle()) setTyped(nothingTyped);
+          }}
         >
           {open ? "Close the form" : "Correct a closed month"}
         </Button>
@@ -205,7 +239,8 @@ export function Corrections({
             <select
               ref={employeeRef}
               id="correction-employee"
-              defaultValue=""
+              value={typed.workerId}
+              onChange={(event) => setTyped({ ...typed, workerId: event.target.value })}
               disabled={sending}
               className={cn(
                 inputClass,
@@ -230,6 +265,8 @@ export function Corrections({
               id="correction-day"
               type="date"
               max={lastDay}
+              value={typed.day}
+              onChange={(event) => setTyped({ ...typed, day: event.target.value })}
               readOnly={sending}
               className={cn(inputClass, "min-w-0")}
               {...describedBy("day")}
@@ -238,18 +275,18 @@ export function Corrections({
           <fieldset disabled={sending} className="flex gap-1 rounded-2xl bg-secondary p-1">
             <legend className="sr-only">Add or take back sales</legend>
             {[
-              { value: "add", label: "Add" },
-              { value: "takeBack", label: "Take back" },
-            ].map(({ value, label }) => (
+              { takesBack: false, label: "Add" },
+              { takesBack: true, label: "Take back" },
+            ].map(({ takesBack, label }) => (
               <label
-                key={value}
+                key={label}
                 className="relative flex min-h-11 flex-1 items-center justify-center rounded-xl font-medium text-secondary-foreground has-checked:bg-card has-checked:shadow-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/80"
               >
                 <input
                   type="radio"
                   name="direction"
-                  value={value}
-                  defaultChecked={value === "add"}
+                  checked={typed.takesBack === takesBack}
+                  onChange={() => setTyped({ ...typed, takesBack })}
                   className="absolute inset-0 size-full cursor-pointer opacity-0"
                 />
                 {label}
@@ -262,8 +299,8 @@ export function Corrections({
               <Input
                 ref={amountRef}
                 id="correction-amount"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
+                value={typed.amount}
+                onChange={(event) => setTyped({ ...typed, amount: event.target.value })}
                 readOnly={sending}
                 inputMode="decimal"
                 autoComplete="off"

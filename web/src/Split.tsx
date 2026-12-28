@@ -46,6 +46,7 @@ export function Split({
   // What is on screen could not be loaded again after a change.
   const [outdated, setOutdated] = useState(false);
   const [correcting, setCorrecting] = useState(false);
+  const [sendingCorrection, setSendingCorrection] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -107,7 +108,10 @@ export function Split({
           <Button
             variant="outline"
             aria-label="Previous month"
-            className={arrowClass}
+            // Coming back before it arrives, the owner could enter it a second time.
+            disabled={sendingCorrection}
+            focusableWhenDisabled
+            className={cn(arrowClass, "aria-disabled:opacity-50")}
             onClick={() => handleMonth(addMonths(month, -1))}
           >
             <ChevronLeft aria-hidden="true" className="size-5" />
@@ -135,7 +139,7 @@ export function Split({
           <Button
             variant="outline"
             aria-label="Next month"
-            disabled={month >= thisMonth}
+            disabled={month >= thisMonth || sendingCorrection}
             focusableWhenDisabled
             className={cn(arrowClass, "aria-disabled:opacity-50")}
             onClick={() => handleMonth(addMonths(month, 1))}
@@ -206,8 +210,11 @@ export function Split({
               canChange={month === correctionMonth}
               open={correcting && month === correctionMonth}
               onToggle={() => {
-                if (confirmLeaving()) setCorrecting((previous) => !previous);
+                if (!confirmLeaving()) return false;
+                setCorrecting((previous) => !previous);
+                return true;
               }}
+              onSendingChange={setSendingCorrection}
               onUnsavedChange={onUnsavedChange}
               onSent={load}
               onLoginEnded={onLoginEnded}

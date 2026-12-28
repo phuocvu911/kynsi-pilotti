@@ -173,7 +173,7 @@ test("an amount changed while the first try turns up is kept, and not called sav
   connection = "fine";
   await page.getByRole("button", { name: "Try again" }).click();
 
-  await expect(page.getByRole("alert")).toContainText("Your first try had arrived after all");
+  await expect(page.getByText("Your first try had arrived after all")).toBeVisible();
   await expect(page.getByRole("status")).toBeEmpty();
   await expect(page.getByLabel("Amount with VAT")).toHaveValue("30");
   await expect(corrections(page).getByRole("listitem")).toHaveCount(1);
