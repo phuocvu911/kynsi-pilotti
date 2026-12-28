@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,6 +32,10 @@ func addWorker(db *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		worker, err := workers.Add(r.Context(), db, body.Name, body.Kind)
+		if errors.Is(err, workers.ErrInvalidName) || errors.Is(err, workers.ErrInvalidKind) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		if err != nil {
 			internalError(w, r, err)
 			return

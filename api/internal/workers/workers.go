@@ -3,7 +3,10 @@ package workers
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,9 +28,24 @@ type Worker struct {
 	Kind Kind   `json:"kind"`
 }
 
+const maxNameLength = 100
+
+// Reasons a worker is refused.
+var (
+	ErrInvalidName = errors.New("the name must be 1 to 100 characters long")
+	ErrInvalidKind = errors.New(`the kind must be "employee" or "chair_renter"`)
+)
+
 // Add saves a new worker.
 func Add(ctx context.Context, pool *pgxpool.Pool, name string, kind Kind) (Worker, error) {
 	worker := Worker{Name: strings.TrimSpace(name), Kind: kind}
+	if worker.Name == "" || utf8.RuneCountInString(worker.Name) > maxNameLength ||
+		strings.ContainsFunc(worker.Name, unicode.IsControl) {
+		return Worker{}, ErrInvalidName
+	}
+	if kind != Employee && kind != ChairRenter {
+		return Worker{}, ErrInvalidKind
+	}
 	err := pool.QueryRow(ctx, "INSERT INTO workers (name, kind) VALUES ($1, $2) RETURNING id",
 		worker.Name, worker.Kind).Scan(&worker.ID)
 	return worker, err
