@@ -172,10 +172,18 @@ export function SalesForm({
           </Button>
         </>
       ) : closed ? (
-        <p className="flex items-center gap-2 font-medium">
-          <Lock aria-hidden="true" className="size-5 shrink-0" />
-          {formatMonth(day.slice(0, 7))} is closed
-        </p>
+        <div>
+          <p className="flex items-center gap-2 font-medium">
+            <Lock aria-hidden="true" className="size-5 shrink-0" />
+            {formatMonth(day.slice(0, 7))} is closed
+          </p>
+          <a
+            href="#split"
+            className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+          >
+            Correct it on the split screen
+          </a>
+        </div>
       ) : (
         <Button
           type="submit"
