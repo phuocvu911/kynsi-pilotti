@@ -108,7 +108,10 @@ export function BillingForm({
       ? await saveRenter(workerId, { ...address, rentCents: rentCents ?? 0, chargesVat })
       : await saveBusiness({ ...address, iban });
     // The owner has left the form meanwhile.
-    if (!formRef.current) return;
+    if (!formRef.current) {
+      onSent();
+      return;
+    }
     setSending(false);
     if (result === "loggedOut") {
       onLoginEnded();

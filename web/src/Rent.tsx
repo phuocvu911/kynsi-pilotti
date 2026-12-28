@@ -355,7 +355,10 @@ function Invoices({
     setDone(null);
     const result = await change();
     // The owner has left the month meanwhile.
-    if (!statusRef.current) return;
+    if (!statusRef.current) {
+      onSent();
+      return;
+    }
     setSending(false);
     if (result === "loggedOut") {
       onLoginEnded();
@@ -408,7 +411,7 @@ function Invoices({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <>
       {invoices.length > 0 && (
         <ul role="list" aria-label={`Invoices for ${renter.name}`} className="flex flex-col gap-3">
           {invoices.map((invoice) => {
@@ -467,7 +470,7 @@ function Invoices({
       >
         {done}
       </p>
-    </div>
+    </>
   );
 }
 
