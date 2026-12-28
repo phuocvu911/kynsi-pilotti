@@ -19,6 +19,23 @@ Tests go only at seams Hoang has confirmed. For a new seam, propose it with what
 
 Backend tests that need a database use real PostgreSQL. Expected money values are literals from `docs/plan.md` or from the owner's own numbers.
 
+## Git workflow
+
+Divide every job into tasks small enough for a person to review in one sitting, listed in `docs/tasks.md`. Each task gets its own branch and one PR, built from small commits that each hold one change.
+
+Title PRs and commits `<type>[optional scope]: <description>`, for example `feat(sales): save a day's total per employee`. Allowed types:
+
+- **feat**: A new feature
+- **fix**: A bug fix
+- **docs**: Documentation only changes
+- **style**: Changes that do not affect the meaning of the code (white-space, formatting, etc)
+- **refactor**: A code change that neither fixes a bug nor adds a feature
+- **perf**: A code change that improves performance
+- **test**: Adding missing tests or correcting existing tests
+- **chore**: Changes to the build process or auxiliary tools and libraries such as documentation generation
+
+When a task is finished, have a separate agent review its diff with the `/engineering:code-review` skill. Fix the real problems, then give Hoang the diff and the review result. Hoang accepts a task before it is merged into `main`.
+
 ## Money
 
 - Store and calculate amounts as integer euro cents. Use exact arithmetic for VAT and percentages, and round only the final amount.
