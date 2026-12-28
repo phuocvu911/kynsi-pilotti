@@ -34,7 +34,8 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api": "http://localhost:8080",
+      // Keeps the original Host, which the API compares with Origin to refuse other websites.
+      "/api": { target: "http://localhost:8080", changeOrigin: false },
     },
   },
 });
