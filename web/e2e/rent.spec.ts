@@ -180,6 +180,53 @@ test("an invoice made while another month is open is there afterwards", async ({
   await expect(invoices(page).getByRole("listitem")).toContainText(["Invoice 1001"]);
 });
 
+test("a saved rent stays when the list can't be loaded again", async ({ page }) => {
+  await saveDetails(page);
+  await openRent(page);
+  await page.getByRole("button", { name: "Change details for Anh" }).click();
+  await page.route("**/api/**", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.fallback(),
+  );
+  await page.getByLabel("Rent for a month, without VAT").fill("400");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("This list may be out of date.")).toBeVisible();
+  await expect(page.getByText("400,00 € and VAT")).toBeVisible();
+
+  await page.getByRole("button", { name: "Change details for Anh" }).click();
+  await page.getByLabel("City").fill("Turku");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByLabel("City")).toBeHidden();
+  const { renters } = await (await page.request.get("/api/renters")).json();
+  expect(renters[0].details).toMatchObject({ city: "Turku", rentCents: 40000 });
+});
+
+test("a saved bank account stays when the list can't be loaded again", async ({ page }) => {
+  await saveDetails(page);
+  await openRent(page);
+  await page.getByRole("button", { name: "Change business details" }).click();
+  await page.route("**/api/**", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.fallback(),
+  );
+  await page.getByLabel("Bank account (IBAN)").fill("fi37 1590 3000 0007 76");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("FI37 1590 3000 0007 76")).toBeVisible();
+});
+
+test("an invoice that never reached the server is not called made", async ({ page }) => {
+  await saveDetails(page);
+  await openRent(page);
+  await expect(makeButton(page)).toBeVisible();
+  await page.route("**/api/invoices", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  const reloaded = page.waitForResponse("**/api/invoices");
+  await make(page);
+  await reloaded;
+  await expect(page.getByText("Could not confirm that the invoice is made")).toBeVisible();
+  await expect(page.getByText("Invoice made")).toBeHidden();
+  await expect(makeButton(page)).toBeVisible();
+});
+
 test("each month has its own invoices, up to the next one", async ({ page }) => {
   await saveDetails(page);
   await openRent(page);
