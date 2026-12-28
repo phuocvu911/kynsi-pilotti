@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { fetchSales, fetchWorkers, type Worker } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatDay, today } from "@/lib/day";
+import { DayPicker } from "@/DayPicker";
+import { today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { cardClass } from "@/lib/styles";
 import { SalesRow } from "@/SalesRow";
 import { ScreenHeading } from "@/ScreenHeading";
 
 interface DaySales {
+  day: string;
   employees: Worker[];
   // Saved cents by employee id.
   totals: Map<number, number>;
@@ -15,12 +17,14 @@ interface DaySales {
 
 export function Sales({
   focusOnOpen,
+  onLateFailure,
   onLoginEnded,
 }: {
   focusOnOpen: boolean;
+  onLateFailure: (message: string) => void;
   onLoginEnded: () => void;
 }) {
-  const [day] = useState(today);
+  const [day, setDay] = useState(today);
   const [sales, setSales] = useState<DaySales | "loading" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
 
@@ -33,6 +37,7 @@ export function Sales({
       else if (workers === "failed" || totals === "failed") setSales("failed");
       else {
         setSales({
+          day,
           employees: workers.filter(({ kind }) => kind === "employee"),
           totals: new Map(totals.map(({ workerId, amountCents }) => [workerId, amountCents])),
         });
@@ -43,9 +48,15 @@ export function Sales({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [day, attempt]);
 
-  function handleSaved(workerId: number, amountCents: number) {
+  function handleDay(next: string) {
+    setDay(next);
+    setSales("loading");
+  }
+
+  function handleSaved(savedDay: string, workerId: number, amountCents: number) {
     setSales((previous) =>
-      typeof previous === "string"
+      // The owner may have moved to another day meanwhile.
+      typeof previous === "string" || previous.day !== savedDay
         ? previous
         : { ...previous, totals: new Map(previous.totals).set(workerId, amountCents) },
     );
@@ -55,9 +66,7 @@ export function Sales({
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>Sales</ScreenHeading>
       <section aria-labelledby="sales-day" className={cardClass}>
-        <h2 id="sales-day" className="text-lg font-medium">
-          {formatDay(day)}
-        </h2>
+        <DayPicker headingId="sales-day" day={day} onChange={handleDay} />
         {sales === "loading" && (
           <p role="status" className="text-muted-foreground">
             Loading…
@@ -99,11 +108,12 @@ export function Sales({
             <ul role="list" className="flex flex-col gap-4">
               {sales.employees.map((employee) => (
                 <SalesRow
-                  key={employee.id}
+                  key={`${day}-${employee.id}`}
                   day={day}
                   employee={employee}
                   savedCents={sales.totals.get(employee.id)}
-                  onSaved={(cents) => handleSaved(employee.id, cents)}
+                  onSaved={(cents) => handleSaved(day, employee.id, cents)}
+                  onLateFailure={onLateFailure}
                   onLoginEnded={onLoginEnded}
                 />
               ))}

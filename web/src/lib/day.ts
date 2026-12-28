@@ -16,6 +16,8 @@ export function formatDay(day: string): string {
     weekday: "long",
     day: "numeric",
     month: "long",
+    // Only when it is not this year.
+    year: day.slice(0, 4) === today().slice(0, 4) ? undefined : "numeric",
     timeZone: "UTC",
   });
 }

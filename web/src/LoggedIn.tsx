@@ -40,6 +40,7 @@ export function LoggedIn({
   const [openedHash] = useState(hash);
   const current = isScreen(hash) ? hash : "#sales";
   const { Screen } = screens[current];
+  const [lateFailure, setLateFailure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -68,7 +69,23 @@ export function LoggedIn({
           </a>
         ))}
       </nav>
-      <Screen focusOnOpen={focusOnOpen || hash !== openedHash} onLoginEnded={onLoginEnded} />
+      {lateFailure && (
+        <div className="mb-5 flex flex-col gap-2">
+          <ErrorMessage>{lateFailure} Go back to that day and enter it again.</ErrorMessage>
+          <Button
+            variant="outline"
+            className="h-12 w-full rounded-xl border-input bg-card text-base"
+            onClick={() => setLateFailure(null)}
+          >
+            OK
+          </Button>
+        </div>
+      )}
+      <Screen
+        focusOnOpen={focusOnOpen || hash !== openedHash}
+        onLateFailure={setLateFailure}
+        onLoginEnded={onLoginEnded}
+      />
       <footer className="mt-10 flex flex-col gap-4 text-center">
         <p className="text-sm text-muted-foreground wrap-anywhere">Logged in as {email}</p>
         {failed && (

@@ -1,18 +1,19 @@
 import { Check } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { saveSales, type Worker } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { centsToInput, inputToCents } from "@/lib/money";
+import { formatDay } from "@/lib/day";
+import { centsToInput, formatEuros, inputToCents } from "@/lib/money";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
 const errorMessages = {
-  empty: "Write 0 if there were no sales. The saved amount has not changed.",
-  unreadable: "This is not an amount. Write it like 1310,50. The saved amount has not changed.",
-  invalid: "One day can’t be more than 100 000 €. The saved amount has not changed.",
+  empty: "Not saved. Write 0 if there were no sales.",
+  unreadable: "Not saved. Write it like 1310,50.",
+  invalid: "Not saved. One day can’t be more than 100 000 €.",
   failed: "Not saved. Check your connection.",
 };
 
@@ -22,12 +23,15 @@ export function SalesRow({
   employee,
   savedCents,
   onSaved,
+  onLateFailure,
   onLoginEnded,
 }: {
   day: string;
   employee: Worker;
   savedCents: number | undefined;
   onSaved: (cents: number) => void;
+  // Reports a failed save when this row is no longer there to show it.
+  onLateFailure: (message: string) => void;
   onLoginEnded: () => void;
 }) {
   const [text, setText] = useState(savedCents === undefined ? "" : centsToInput(savedCents));
@@ -40,6 +44,13 @@ export function SalesRow({
   const sentCents = useRef(savedCents);
   const lastSave = useRef<Promise<void>>(Promise.resolve());
   const saves = useRef(0);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
   const id = `sales-${employee.id}`;
 
   function handleBlur() {
@@ -59,6 +70,10 @@ export function SalesRow({
       const result = await saveSales(day, { workerId: employee.id, amountCents: cents });
       if (result === "loggedOut") {
         onLoginEnded();
+        return;
+      }
+      if (closed.current && result !== "ok") {
+        onLateFailure(`Not saved: ${employee.name}, ${formatDay(day)}, ${formatEuros(cents)}.`);
         return;
       }
       if (result === "ok") {

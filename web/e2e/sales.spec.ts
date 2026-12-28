@@ -116,7 +116,7 @@ test("the owner fills in a day that was missed", async ({ page }) => {
   await expect(amount).toHaveValue("240,50");
 
   await page.getByLabel("Day", { exact: true }).fill("2026-12-31");
-  await expect(page.getByText("Thursday 31 December 2026")).toBeVisible();
+  await expect(page.getByText("Thursday, 31 December 2026")).toBeVisible();
   await expect(amount).toHaveValue("");
 });
 
