@@ -22,4 +22,4 @@ The API and web tasks share no files, so they can be written at the same time.
 
 ## Putting it online
 
-Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address.
+Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers.

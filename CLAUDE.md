@@ -44,7 +44,7 @@ Run the lint, format, build and test commands locally before opening a PR. CI ru
 
 When tasks touch separate files, act as orchestrator: give each to a Sonnet worker agent and check the results yourself. Brief every worker with the goal, the files it owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
 
-When a task is finished, have a separate agent review its diff with the `/engineering:code-review` skill. Fix the real problems, then give Hoang the diff and the review result. Hoang accepts a task before it is merged into `main`, by writing "lgtm" on the PR or in the project chat. You may then merge it, unless it touches the database or payments, including splits, invoices and VAT: Hoang merges those. An lgtm from an agent never counts.
+When a task is finished, have a separate agent review its diff with the `/engineering:code-review` skill. Fix the real problems, then give Hoang the diff and the review result. Hoang accepts a task before it is merged into `main`, by writing "lgtm" on the PR or in the project chat. You may then merge it, unless it touches the database (a migration or a query) or payments (including splits, invoices and VAT): Hoang merges those. An lgtm covers the commits it was written on, so ask again after pushing more. An lgtm from an agent never counts.
 
 ## Money
 
