@@ -310,3 +310,126 @@ export async function removeCorrection(
     return "failed";
   }
 }
+
+// The salon, as its invoices show it.
+export interface Business {
+  name: string;
+  businessId: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  iban: string;
+}
+
+// A chair renter, as their invoices show them. The rent is for a month, without VAT.
+export interface Renter extends Omit<Business, "iban"> {
+  rentCents: number;
+  chargesVat: boolean;
+}
+
+export async function fetchBusiness(
+  signal: AbortSignal,
+): Promise<{ business: Business | null } | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/business", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return (await response.json()) as { business: Business | null };
+  } catch {
+    return "failed";
+  }
+}
+
+export async function fetchRenters(
+  signal: AbortSignal,
+): Promise<{ workerId: number; details: Renter | null }[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/renters", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { renters: { workerId: number; details: Renter | null }[] })
+      .renters;
+  } catch {
+    return "failed";
+  }
+}
+
+export const saveBusiness = (business: Business) => saveDetails("/api/business", business);
+
+export const saveRenter = (workerId: number, renter: Renter) =>
+  saveDetails(`/api/renters/${workerId}`, renter);
+
+async function saveDetails(
+  path: string,
+  details: Business | Renter,
+): Promise<"ok" | { field: string } | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(path, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(details),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) {
+      const { field } = (await response.json()) as { field?: string };
+      return field ? { field } : "failed";
+    }
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// An invoice, or a credit note that cancels one.
+export interface Invoice {
+  number: number;
+  workerId: number;
+  month: string;
+  dueOn: string | null;
+  totalCents: number;
+  // The invoice that this credit note cancels.
+  credits: number | null;
+  // The credit note that cancels this invoice.
+  creditedBy: number | null;
+}
+
+export async function fetchInvoices(
+  signal: AbortSignal,
+): Promise<Invoice[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/invoices", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { invoices: Invoice[] }).invoices;
+  } catch {
+    return "failed";
+  }
+}
+
+// Makes the renter's invoice for a month. When there is one already, the server makes no other.
+export const makeInvoice = (workerId: number, month: string) =>
+  sendInvoiceChange("/api/invoices", { workerId, month });
+
+// Cancels an invoice with a credit note. When it is cancelled already, the server makes no other.
+export const cancelInvoice = (number: number) =>
+  sendInvoiceChange(`/api/invoices/${number}/credit`);
+
+async function sendInvoiceChange(
+  path: string,
+  body?: object,
+): Promise<"ok" | { refused: string } | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+    if (response.ok) return "ok";
+    if (response.status === 409) {
+      return { refused: ((await response.json()) as { error: string }).error };
+    }
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}

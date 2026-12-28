@@ -146,6 +146,8 @@ test("a wrong invoice is cancelled, and the month is billed again", async ({ pag
 test("an invoice whose answer got lost is not made twice", async ({ page }) => {
   await saveDetails(page);
   await openRent(page);
+  // The route is for the POST, so the list has to be there first.
+  await expect(makeButton(page)).toBeVisible();
   await page.route(
     "**/api/invoices",
     async (route) => {
@@ -154,8 +156,6 @@ test("an invoice whose answer got lost is not made twice", async ({ page }) => {
     },
     { times: 1 },
   );
-  // The route is for the POST, so the list has to be there first.
-  await expect(makeButton(page)).toBeVisible();
   await make(page);
   await expect(invoices(page).getByRole("listitem")).toHaveCount(1);
   await expect(page.getByRole("alert")).toBeHidden();
