@@ -54,8 +54,12 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 	}
 
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return err
+	}
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- server.ListenAndServe() }()
+	go func() { serveErr <- server.Serve(listener) }()
 	slog.Info("listening", "port", port)
 
 	select {
