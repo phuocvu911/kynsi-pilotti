@@ -19,7 +19,7 @@ func newAPIWithClosedJanuary(t *testing.T) *testAPI {
 	api.saveSplit("/api/splits/2027-01-04/1", `{"basisPoints":5000}`)
 	api.saveSplit("/api/splits/2027-02-01/1", `{"basisPoints":6000}`)
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":10000}`)
-	api.wantStatus(http.MethodPut, "/api/closed-months/2027-01", http.StatusNoContent)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(3984), http.StatusNoContent)
 	return api
 }
 
@@ -178,9 +178,9 @@ func TestCorrectionIsLockedOnceItsMonthIsClosed(t *testing.T) {
 
 	// February has no sales of its own, but its correction still has to be paid.
 	late := newLoggedInAPISharing(t, api, "2027-04-03T10:00:00+03:00")
-	late.wantAnswer(http.MethodPut, "/api/closed-months/2027-03", "", http.StatusConflict,
+	late.wantAnswer(http.MethodPut, "/api/closed-months/2027-03", closing(), http.StatusConflict,
 		`{"closeFirst":"2027-02","error":"an earlier month with sales is still open"}`)
-	late.wantStatus(http.MethodPut, "/api/closed-months/2027-02", http.StatusNoContent)
+	late.wantStatusFor(http.MethodPut, "/api/closed-months/2027-02", closing(1000), http.StatusNoContent)
 
 	late.wantAnswer(http.MethodDelete, correction1, "", http.StatusConflict, isClosed)
 	// Sent again after a lost answer. A refusal would make the owner enter it a second time.
@@ -197,7 +197,7 @@ func TestHalfACentTakenBackIsRoundedUpToo(t *testing.T) {
 	api.saveVATRate("2027-01-01", `{"basisPoints":0}`)
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":4001}`)
-	api.wantStatus(http.MethodPut, "/api/closed-months/2027-01", http.StatusNoContent)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(2001), http.StatusNoContent)
 	api.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-04","amountCents":-4001}`)
 
 	// -20.005 is rounded to -20.00.

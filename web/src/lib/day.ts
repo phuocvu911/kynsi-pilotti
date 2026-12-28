@@ -31,6 +31,26 @@ export function formatDate(day: string): string {
   });
 }
 
+// A month is written as YYYY-MM.
+export function addMonths(month: string, months: number): string {
+  const date = new Date(`${month}-01`);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return toDay(date).slice(0, 7);
+}
+
+// Every month up to closedThrough is closed. It is null when none is.
+export function isClosed(month: string, closedThrough: string | null): boolean {
+  return closedThrough !== null && month <= closedThrough;
+}
+
+export function formatMonth(month: string): string {
+  return new Date(`${month}-01`).toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function toDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }

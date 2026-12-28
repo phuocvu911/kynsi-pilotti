@@ -19,6 +19,7 @@ import (
 var (
 	ErrNotOver = errors.New("the month is not over yet")
 	ErrMissing = errors.New("a percentage or VAT rate is missing in the month")
+	ErrChanged = errors.New("the shares have changed")
 )
 
 // EarlierOpenError is returned when an earlier month with sales has to be closed first.
@@ -35,8 +36,15 @@ func IsClosedDay(err error) bool {
 	return ok && pgErr.Code == "KP001"
 }
 
+// SeenShare is an employee's share as the owner saw it.
+type SeenShare struct {
+	WorkerID   int64
+	ShareCents int64
+}
+
 // Close closes the month that starts on first, and every month before it. Closing it again changes nothing.
-func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time) error {
+// seen holds the shares that the owner saw and agreed to.
+func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time, seen []SeenShare) error {
 	if !isOver(first, now) {
 		return ErrNotOver
 	}
@@ -64,10 +72,20 @@ func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time) error 
 		if err != nil {
 			return err
 		}
+		seenCents := map[int64]int64{}
+		for _, share := range seen {
+			seenCents[share.WorkerID] = share.ShareCents
+		}
+		hasChanged := len(seen) != len(list)
 		for _, share := range list {
-			if share.Missing != nil {
+			if share.ShareCents == nil {
 				return ErrMissing
 			}
+			cents, isSeen := seenCents[share.WorkerID]
+			hasChanged = hasChanged || !isSeen || cents != *share.ShareCents
+		}
+		if hasChanged {
+			return ErrChanged
 		}
 		_, err = tx.Exec(ctx, "INSERT INTO closed_months (first_day) VALUES ($1)", first)
 		return err

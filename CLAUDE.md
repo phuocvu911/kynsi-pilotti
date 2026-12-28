@@ -4,6 +4,7 @@ A private tool for the owner of one nail salon in Finland. It replaces work the 
 
 - Read `docs/plan.md` before starting a feature: scope, build order, and the assumptions made for the owner.
 - Read `GLOSSARY.md` before naming anything in code, tests or the UI.
+- The skills named here are in `.claude/skills/`. Its README lists their sources and licenses.
 
 ## Stack
 
@@ -12,9 +13,9 @@ A private tool for the owner of one nail salon in Finland. It replaces work the 
 
 ## How code is written
 
-Write every feature and bug fix with the `/mattpocock-skills:tdd` skill. If it is not installed, stop and tell Hoang. Commit each failing test before the code that makes it pass, so the history shows it.
+Write every feature and bug fix with the `/tdd` skill. Commit each failing test before the code that makes it pass, so the history shows it.
 
-Design every frontend screen or UI change with the `/ui-ux-pro-max` skill, within the stack above. A worker agent given UI work loads it too. If it is not installed, stop and tell Hoang.
+Design every frontend screen or UI change with the `/ui-ux-pro-max` skill, within the stack above. A worker agent given UI work loads it too.
 
 Tests go only at seams Hoang has confirmed. For a new seam, propose it with what it catches and what it misses, wait for the answer, then record it here.
 
@@ -46,7 +47,7 @@ Run the lint, format, build and test commands locally before opening a PR. CI ru
 
 When tasks touch separate files, act as orchestrator: give each to a Sonnet worker agent and check the results yourself. Brief every worker with the goal, the files it owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
 
-When a task is finished, have a separate agent review its diff with the `/engineering:code-review` skill, and fix the real problems. The review passes when the agent has seen the PR's latest commit and has no must-fix problem left, so send later fixes back to it.
+When a task is finished, have a separate agent review its diff with the `/engineering-code-review` skill, and fix the real problems. The review passes when the agent has seen the PR's latest commit and has no must-fix problem left, so send later fixes back to it.
 
 Who merges depends on what the PR touches:
 

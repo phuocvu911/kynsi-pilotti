@@ -115,7 +115,7 @@ export async function fetchSales(
 export async function saveSales(
   day: string,
   { workerId, amountCents }: Total,
-): Promise<"ok" | "invalid" | "loggedOut" | "failed"> {
+): Promise<"ok" | "invalid" | "closed" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/sales/${day}/${workerId}`, {
       method: "PUT",
@@ -124,6 +124,7 @@ export async function saveSales(
     });
     if (response.status === 204) return "ok";
     if (response.status === 400) return "invalid";
+    if (response.status === 409) return "closed";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
     return "failed";
@@ -152,7 +153,7 @@ export async function saveSplit({
   workerId,
   from,
   basisPoints,
-}: Split): Promise<"ok" | "loggedOut" | "failed"> {
+}: Split): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, {
       method: "PUT",
@@ -160,6 +161,7 @@ export async function saveSplit({
       body: JSON.stringify({ basisPoints }),
     });
     if (response.status === 204) return "ok";
+    if (response.status === 409) return "closed";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
     return "failed";
@@ -169,11 +171,75 @@ export async function saveSplit({
 export async function removeSplit({
   workerId,
   from,
-}: Split): Promise<"ok" | "loggedOut" | "failed"> {
+}: Split): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, { method: "DELETE" });
     // 404 means that it is already gone.
     if (response.status === 204 || response.status === 404) return "ok";
+    if (response.status === 409) return "closed";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// An employee's sales and share for a month. An amount is null when a number it needs is missing.
+export interface Share {
+  workerId: number;
+  salesCents: number;
+  salesWithoutVatCents: number | null;
+  shareCents: number | null;
+  missing: { what: "percentage" | "vatRate"; day: string } | null;
+}
+
+// The month is written as YYYY-MM.
+export async function fetchShares(
+  month: string,
+  signal: AbortSignal,
+): Promise<Share[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/shares/${month}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { shares: Share[] }).shares;
+  } catch {
+    return "failed";
+  }
+}
+
+// The newest closed month as YYYY-MM. Every month before it is closed too.
+export async function fetchClosedThrough(
+  signal: AbortSignal,
+): Promise<{ month: string | null } | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/closed-months", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    const body = (await response.json()) as { closedThrough: string | null };
+    return { month: body.closedThrough };
+  } catch {
+    return "failed";
+  }
+}
+
+export async function closeMonth(
+  month: string,
+  // The shares the owner saw. The server refuses to close the month with other ones.
+  shares: Share[],
+): Promise<"ok" | { closeFirst: string } | "refused" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/closed-months/${month}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shares: shares.map(({ workerId, shareCents }) => ({ workerId, shareCents })),
+      }),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 409) {
+      const { closeFirst } = (await response.json()) as { closeFirst?: string };
+      return closeFirst === undefined ? "refused" : { closeFirst };
+    }
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
     return "failed";
