@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
@@ -11,18 +11,50 @@ const screens = {
   "#workers": { label: "Workers", Screen: Workers },
 };
 
-function isScreen(hash: string): hash is keyof typeof screens {
-  return Object.hasOwn(screens, hash);
+type ScreenHash = keyof typeof screens;
+
+function screenInAddress(): ScreenHash {
+  return Object.hasOwn(screens, location.hash) ? (location.hash as ScreenHash) : "#sales";
 }
 
-function useHash(): string {
-  const [hash, setHash] = useState(location.hash);
+// Asks before anything typed but not saved is lost.
+function useUnsaved() {
+  const unsaved = useRef(false);
   useEffect(() => {
-    const update = () => setHash(location.hash);
+    // For reloading and closing the page. The browser asks in its own words.
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsaved.current) event.preventDefault();
+    };
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, []);
+  return {
+    onUnsavedChange: useCallback((next: boolean) => {
+      unsaved.current = next;
+    }, []),
+    confirmLeaving: useCallback(
+      () => !unsaved.current || confirm("Some amounts are not saved. Leave without saving them?"),
+      [],
+    ),
+  };
+}
+
+function useScreen(confirmLeaving: () => boolean) {
+  const [{ current, moved }, setScreen] = useState(() => ({
+    current: screenInAddress(),
+    moved: false,
+  }));
+  useEffect(() => {
+    const update = () => {
+      const next = screenInAddress();
+      if (next === current) return;
+      if (confirmLeaving()) setScreen({ current: next, moved: true });
+      else location.hash = current;
+    };
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);
-  }, []);
-  return hash;
+  }, [current, confirmLeaving]);
+  return { current, moved };
 }
 
 export function LoggedIn({
@@ -36,15 +68,14 @@ export function LoggedIn({
   onLoggedOut: () => void;
   onLoginEnded: () => void;
 }) {
-  const hash = useHash();
-  const [openedHash] = useState(hash);
-  const current = isScreen(hash) ? hash : "#sales";
+  const { onUnsavedChange, confirmLeaving } = useUnsaved();
+  const { current, moved } = useScreen(confirmLeaving);
   const { Screen } = screens[current];
-  const [lateFailure, setLateFailure] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
 
   async function handleLogOut() {
+    if (!confirmLeaving()) return;
     setSending(true);
     setFailed(false);
     if ((await logOut()) === "ok") {
@@ -69,21 +100,10 @@ export function LoggedIn({
           </a>
         ))}
       </nav>
-      {lateFailure && (
-        <div className="mb-5 flex flex-col gap-2">
-          <ErrorMessage>{lateFailure} Go back to that day and enter it again.</ErrorMessage>
-          <Button
-            variant="outline"
-            className="h-12 w-full rounded-xl border-input bg-card text-base"
-            onClick={() => setLateFailure(null)}
-          >
-            OK
-          </Button>
-        </div>
-      )}
       <Screen
-        focusOnOpen={focusOnOpen || hash !== openedHash}
-        onLateFailure={setLateFailure}
+        focusOnOpen={focusOnOpen || moved}
+        confirmLeaving={confirmLeaving}
+        onUnsavedChange={onUnsavedChange}
         onLoginEnded={onLoginEnded}
       />
       <footer className="mt-10 flex flex-col gap-4 text-center">

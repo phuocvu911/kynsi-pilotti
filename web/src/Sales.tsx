@@ -3,13 +3,11 @@ import { fetchSales, fetchWorkers, type Worker } from "@/api";
 import { Button } from "@/components/ui/button";
 import { DayPicker } from "@/DayPicker";
 import { today } from "@/lib/day";
-import { formatEuros } from "@/lib/money";
 import { cardClass } from "@/lib/styles";
-import { SalesRow } from "@/SalesRow";
+import { SalesForm } from "@/SalesForm";
 import { ScreenHeading } from "@/ScreenHeading";
 
 interface DaySales {
-  day: string;
   employees: Worker[];
   // Saved cents by employee id.
   totals: Map<number, number>;
@@ -17,11 +15,13 @@ interface DaySales {
 
 export function Sales({
   focusOnOpen,
-  onLateFailure,
+  confirmLeaving,
+  onUnsavedChange,
   onLoginEnded,
 }: {
   focusOnOpen: boolean;
-  onLateFailure: (message: string) => void;
+  confirmLeaving: () => boolean;
+  onUnsavedChange: (unsaved: boolean) => void;
   onLoginEnded: () => void;
 }) {
   const [day, setDay] = useState(today);
@@ -37,7 +37,6 @@ export function Sales({
       else if (workers === "failed" || totals === "failed") setSales("failed");
       else {
         setSales({
-          day,
           employees: workers.filter(({ kind }) => kind === "employee"),
           totals: new Map(totals.map(({ workerId, amountCents }) => [workerId, amountCents])),
         });
@@ -49,17 +48,9 @@ export function Sales({
   }, [day, attempt]);
 
   function handleDay(next: string) {
+    if (!confirmLeaving()) return;
     setDay(next);
     setSales("loading");
-  }
-
-  function handleSaved(savedDay: string, workerId: number, amountCents: number) {
-    setSales((previous) =>
-      // The owner may have moved to another day meanwhile.
-      typeof previous === "string" || previous.day !== savedDay
-        ? previous
-        : { ...previous, totals: new Map(previous.totals).set(workerId, amountCents) },
-    );
   }
 
   return (
@@ -101,30 +92,14 @@ export function Sales({
           </div>
         )}
         {typeof sales === "object" && sales.employees.length > 0 && (
-          <>
-            <p className="-mt-3 text-sm text-muted-foreground">
-              What each employee sold, with VAT. It saves by itself.
-            </p>
-            <ul role="list" className="flex flex-col gap-4">
-              {sales.employees.map((employee) => (
-                <SalesRow
-                  key={`${day}-${employee.id}`}
-                  day={day}
-                  employee={employee}
-                  savedCents={sales.totals.get(employee.id)}
-                  onSaved={(cents) => handleSaved(day, employee.id, cents)}
-                  onLateFailure={onLateFailure}
-                  onLoginEnded={onLoginEnded}
-                />
-              ))}
-            </ul>
-            <p className="flex items-baseline justify-between gap-3 border-t pt-4">
-              <span className="font-medium">Day total</span>
-              <span className="text-2xl font-semibold tabular-nums">
-                {formatEuros([...sales.totals.values()].reduce((sum, cents) => sum + cents, 0))}
-              </span>
-            </p>
-          </>
+          <SalesForm
+            key={day}
+            day={day}
+            employees={sales.employees}
+            initialTotals={sales.totals}
+            onUnsavedChange={onUnsavedChange}
+            onLoginEnded={onLoginEnded}
+          />
         )}
       </section>
     </>

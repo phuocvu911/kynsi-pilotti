@@ -110,7 +110,6 @@ test("the owner fills in a day that was missed", async ({ page }) => {
   await expect(amount).toHaveValue("");
 });
 
-// Playwright answers "cancel" to every question unless a test says otherwise.
 test("leaving with an unsaved amount asks first", async ({ page }) => {
   await addWorkers(page, { Minna: "employee" });
   await page.getByRole("link", { name: "Workers" }).click();
@@ -118,15 +117,22 @@ test("leaving with an unsaved amount asks first", async ({ page }) => {
   const amount = page.getByLabel("Minna");
   await amount.fill("1.310");
   let questions = 0;
-  page.on("dialog", () => questions++);
+  page.on("dialog", (dialog) => {
+    questions++;
+    void dialog.dismiss();
+  });
 
-  await page.getByRole("button", { name: "Previous day" }).click();
-  await page.getByLabel("Day", { exact: true }).fill("2027-01-05");
-  await page.getByRole("link", { name: "Workers" }).click();
-  await page.evaluate(() => history.back());
-  await expect.poll(() => questions).toBe(4);
-  await page.getByRole("button", { name: "Log out" }).click();
-  await expect.poll(() => questions).toBe(5);
+  const waysToLeave = [
+    () => page.getByRole("button", { name: "Previous day" }).click(),
+    () => page.getByLabel("Day", { exact: true }).fill("2027-01-05"),
+    () => page.getByRole("link", { name: "Workers" }).click(),
+    () => page.goBack(),
+    () => page.getByRole("button", { name: "Log out" }).click(),
+  ];
+  for (const [index, leave] of waysToLeave.entries()) {
+    await leave();
+    await expect.poll(() => questions).toBe(index + 1);
+  }
   await expect(page.getByText("Monday 11 January")).toBeVisible();
   await expect(amount).toHaveValue("1.310");
 
