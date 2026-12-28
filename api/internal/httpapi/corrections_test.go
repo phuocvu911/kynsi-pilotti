@@ -96,6 +96,22 @@ func TestLimitIsForOneEmployeeAndDay(t *testing.T) {
 	api.wantStatusFor(http.MethodPut, correction2, `{"workerId":1,"day":"2027-01-05","amountCents":-5000}`, http.StatusNoContent)
 }
 
+func TestLimitLeavesOutOtherEmployees(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-03-03T10:00:00+02:00"))
+	api.addWorker("Minna", "employee")
+	api.addWorker("Sofia", "employee")
+	for _, id := range []string{"1", "2"} {
+		api.saveSplit("/api/splits/2027-01-01/"+id, `{"basisPoints":5000}`)
+		api.saveSales("/api/sales/2027-01-04/"+id, `{"amountCents":10000}`)
+	}
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(7968), http.StatusNoContent)
+	api.saveCorrection(correction1, `{"workerId":2,"day":"2027-01-04","amountCents":5000}`)
+
+	api.wantStatusFor(http.MethodPut, correction2, `{"workerId":1,"day":"2027-01-04","amountCents":-10001}`, http.StatusConflict)
+	api.wantStatusFor(http.MethodPut, correction2, `{"workerId":1,"day":"2027-01-04","amountCents":-10000}`, http.StatusNoContent)
+}
+
 func TestSavedCorrectionCannotBeReplaced(t *testing.T) {
 	t.Parallel()
 	api := newAPIWithClosedJanuary(t)
