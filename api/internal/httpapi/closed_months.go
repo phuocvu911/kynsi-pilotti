@@ -51,11 +51,13 @@ func closeMonth(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 	}
 }
 
+const invalidMonth = "write the month as YYYY-MM"
+
 // monthInPath reads {month} from the path. When it can't, it answers and returns false.
 func monthInPath(w http.ResponseWriter, r *http.Request) (time.Time, bool) {
 	month, err := time.Parse("2006-01", r.PathValue("month"))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "write the month as YYYY-MM")
+		writeError(w, http.StatusBadRequest, invalidMonth)
 		return time.Time{}, false
 	}
 	return month, true

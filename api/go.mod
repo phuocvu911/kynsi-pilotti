@@ -3,8 +3,10 @@ module github.com/phuocvu911/kynsi-pilotti/api
 go 1.27
 
 require (
+	codeberg.org/go-pdf/fpdf v0.12.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.14.1
+	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
 	golang.org/x/crypto v0.62.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
