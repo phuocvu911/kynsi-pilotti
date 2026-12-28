@@ -1,0 +1,30 @@
+# PostgreSQL for local development only. The credentials below are not secrets
+# and must never be used on a server.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: kynsi
+      POSTGRES_PASSWORD: kynsi-local-only
+      POSTGRES_DB: kynsi
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # From postgres 18 the volume goes here, not in .../data.
+      - postgres-data:/var/lib/postgresql
+    configs:
+      - source: create-test-db
+        target: /docker-entrypoint-initdb.d/create-test-db.sql
+    healthcheck:
+      # -h forces TCP, which stays closed until the init scripts have finished.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kynsi", "-d", "kynsi"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+configs:
+  create-test-db:
+    content: CREATE DATABASE kynsi_test;
+
+volumes:
+  postgres-data:
