@@ -12,7 +12,8 @@ import (
 )
 
 const (
-	sessionCookie = "session"
+	accessCookie  = "access_token"
+	refreshCookie = "refresh_token"
 	maxBodyBytes  = 16 << 10
 )
 
@@ -32,27 +33,61 @@ func login(db *pgxpool.Pool, config Config) http.HandlerFunc {
 			internalError(w, r, err)
 			return
 		}
-		setSessionCookie(w, config, token, int(owner.SessionLength.Seconds()))
-		w.WriteHeader(http.StatusNoContent)
+		sendTokens(w, r, config, token)
 	}
 }
 
 func logout(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := owner.Logout(r.Context(), db, sessionToken(r)); err != nil {
+		if err := owner.Logout(r.Context(), db, cookieValue(r, refreshCookie)); err != nil {
 			internalError(w, r, err)
 			return
 		}
-		setSessionCookie(w, config, "", -1)
+		clearTokens(w, config)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-func setSessionCookie(w http.ResponseWriter, config Config, token string, maxAge int) {
+// refresh gives the browser a new access token.
+func refresh(db *pgxpool.Pool, config Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := cookieValue(r, refreshCookie)
+		err := owner.Refresh(r.Context(), db, config.Now(), token)
+		if errors.Is(err, owner.ErrLoginEnded) {
+			clearTokens(w, config)
+			writeError(w, http.StatusUnauthorized, err.Error())
+			return
+		}
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		sendTokens(w, r, config, token)
+	}
+}
+
+// sendTokens answers with a new access token and refreshToken, both as cookies.
+func sendTokens(w http.ResponseWriter, r *http.Request, config Config, refreshToken string) {
+	accessToken, err := owner.NewAccessToken(config.JWTSecret, config.Now())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	setCookie(w, config, accessCookie, accessToken, int(owner.AccessLength.Seconds()))
+	setCookie(w, config, refreshCookie, refreshToken, int(owner.RefreshLength.Seconds()))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func clearTokens(w http.ResponseWriter, config Config) {
+	setCookie(w, config, accessCookie, "", -1)
+	setCookie(w, config, refreshCookie, "", -1)
+}
+
+func setCookie(w http.ResponseWriter, config Config, name, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
-		Value:    token,
-		Path:     "/",
+		Name:     name,
+		Value:    value,
+		Path:     "/api",
 		MaxAge:   maxAge,
 		HttpOnly: true,
 		Secure:   !config.AllowHTTPCookies,
@@ -71,24 +106,19 @@ func me(db *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
-// requireOwner lets a request through only with a valid session.
-func requireOwner(db *pgxpool.Pool, config Config, next http.Handler) http.Handler {
+// requireOwner lets a request through only with a valid access token.
+func requireOwner(config Config, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		err := owner.CheckSession(r.Context(), db, config.Now(), sessionToken(r))
-		if errors.Is(err, owner.ErrNoSession) {
+		if err := owner.CheckAccessToken(config.JWTSecret, config.Now(), cookieValue(r, accessCookie)); err != nil {
 			writeError(w, http.StatusUnauthorized, "log in first")
-			return
-		}
-		if err != nil {
-			internalError(w, r, err)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-func sessionToken(r *http.Request) string {
-	cookie, err := r.Cookie(sessionCookie)
+func cookieValue(r *http.Request, name string) string {
+	cookie, err := r.Cookie(name)
 	if err != nil {
 		return ""
 	}
