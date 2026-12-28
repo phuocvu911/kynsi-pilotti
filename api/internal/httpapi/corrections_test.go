@@ -105,7 +105,7 @@ func TestLimitLeavesOutOtherEmployees(t *testing.T) {
 		api.saveSplit("/api/splits/2027-01-01/"+id, `{"basisPoints":5000}`)
 		api.saveSales("/api/sales/2027-01-04/"+id, `{"amountCents":10000}`)
 	}
-	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(7968), http.StatusNoContent)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(3984, 3984), http.StatusNoContent)
 	api.saveCorrection(correction1, `{"workerId":2,"day":"2027-01-04","amountCents":5000}`)
 
 	api.wantStatusFor(http.MethodPut, correction2, `{"workerId":1,"day":"2027-01-04","amountCents":-10001}`, http.StatusConflict)

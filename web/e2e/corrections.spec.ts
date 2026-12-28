@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   }
   await save(page, "splits/2026-11-01/1", { basisPoints: 5000 });
   await save(page, "sales/2026-11-30/1", { amountCents: 10000 });
-  await save(page, "closed-months/2026-11", { totalShareCents: 3984 });
+  await save(page, "closed-months/2026-11", { shares: [{ workerId: 1, shareCents: 3984 }] });
   await page.getByRole("link", { name: "Split" }).click();
   await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
 });
