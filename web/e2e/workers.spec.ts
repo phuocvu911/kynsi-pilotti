@@ -34,3 +34,20 @@ test("a second worker with the same name is refused", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("already a worker called Minna");
   await expect(page.getByRole("listitem")).toHaveCount(1);
 });
+
+test("the next name can be typed while the last one is being saved", async ({ page }) => {
+  await logIn(page);
+  await page.route("**/api/workers", async (route) => {
+    if (route.request().method() === "POST") {
+      await expect(page.getByLabel("Name")).toHaveValue("Anh");
+    }
+    await route.continue();
+  });
+  await page.getByLabel("Name").fill("Minna");
+  await page.getByRole("radio", { name: "Employee" }).check();
+  await page.getByRole("button", { name: "Add worker" }).click();
+  await page.getByLabel("Name").fill("Anh");
+
+  await expect(page.getByText("Minna is added.")).toBeVisible();
+  await expect(page.getByLabel("Name")).toHaveValue("Anh");
+});
