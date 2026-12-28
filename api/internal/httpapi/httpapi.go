@@ -13,6 +13,8 @@ import (
 
 // Config changes how the API runs. The zero value is right for production.
 type Config struct {
+	// JWTSecret signs the access tokens. Anyone who knows it can log in as the owner.
+	JWTSecret []byte
 	// Now replaces the clock.
 	Now func() time.Time
 	// AllowHTTPCookies lets the session cookie travel over plain HTTP, for local development.

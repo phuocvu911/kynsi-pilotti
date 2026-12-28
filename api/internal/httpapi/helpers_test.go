@@ -21,6 +21,8 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/owner"
 )
 
+var jwtSecret = []byte("only-for-tests-and-32-bytes-long")
+
 // testAPI is a running server with its own empty database schema and one browser.
 type testAPI struct {
 	t         *testing.T
@@ -33,7 +35,7 @@ type testAPI struct {
 func newAPI(t *testing.T, options ...func(*httpapi.Config)) *testAPI {
 	t.Helper()
 	pool := newDatabase(t)
-	var config httpapi.Config
+	config := httpapi.Config{JWTSecret: jwtSecret}
 	for _, option := range options {
 		option(&config)
 	}
@@ -133,22 +135,29 @@ func (a *testAPI) do(method, path, body string) (int, string) {
 	return res.StatusCode, strings.TrimSpace(string(text))
 }
 
-func (a *testAPI) sessionCookie() *http.Cookie {
+func (a *testAPI) cookie(name string) *http.Cookie {
 	for _, cookie := range a.client.Jar.Cookies(a.parsedURL()) {
-		if cookie.Name == "session" {
+		if cookie.Name == name {
 			return cookie
 		}
 	}
 	return nil
 }
 
+func (a *testAPI) wantStatus(method, path string, want int) {
+	a.t.Helper()
+	if status, body := a.do(method, path, ""); status != want {
+		a.t.Errorf("%s %s: got %d %s, want %d", method, path, status, body, want)
+	}
+}
+
 func (a *testAPI) setCookie(cookie *http.Cookie) {
-	a.client.Jar.SetCookies(a.parsedURL(), []*http.Cookie{cookie})
+	a.client.Jar.SetCookies(a.parsedURL(), []*http.Cookie{{Name: cookie.Name, Value: cookie.Value, Path: "/api"}})
 }
 
 func (a *testAPI) parsedURL() *url.URL {
 	a.t.Helper()
-	parsed, err := url.Parse(a.url)
+	parsed, err := url.Parse(a.url + "/api/")
 	if err != nil {
 		a.t.Fatalf("parse server URL: %v", err)
 	}
