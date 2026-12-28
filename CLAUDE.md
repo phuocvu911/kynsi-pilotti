@@ -7,7 +7,8 @@ A private tool for the owner of one nail salon in Finland. It replaces work the 
 
 ## Stack
 
-Go backend, React with TypeScript, PostgreSQL, Tailwind CSS, shadcn/ui.
+- `api/`: Go backend with PostgreSQL. Lint and format with golangci-lint.
+- `web/`: React with TypeScript, Tailwind CSS and shadcn/ui, run through Vite+ (`vp`). `vp check` formats, lints and type-checks. Import from `vite-plus` and `vite-plus/test`, and keep all tool config in `web/vite.config.ts`.
 
 ## How code is written
 
@@ -15,13 +16,18 @@ Write every feature and bug fix with the `/mattpocock-skills:tdd` skill. If it i
 
 Tests go only at seams Hoang has confirmed. For a new seam, propose it with what it catches and what it misses, wait for the answer, then record it here.
 
-**Agreed seams:** none yet.
+**Agreed seams:**
+
+- **The Go HTTP API against real PostgreSQL**: login rules, amounts, database behaviour.
+- **One full run in a phone-sized browser**: log in, enter a day's sales, reload, see them saved.
+
+React components have no tests of their own while they hold little logic.
 
 Backend tests that need a database use real PostgreSQL. Expected money values are literals from `docs/plan.md` or from the owner's own numbers.
 
 ## Git workflow
 
-Divide every job into tasks small enough for a person to review in one sitting, listed in `docs/tasks.md`. Each task gets its own branch and one PR, built from small commits that each hold one change.
+Divide every job into tasks small enough for a person to review in one sitting, listed in `docs/tasks.md`. Each task gets its own branch and one PR into `main`; never push to `main`. The branch is built from small commits that each hold one change.
 
 Title PRs and commits `<type>[optional scope]: <description>`, for example `feat(sales): save a day's total per employee`. Allowed types:
 
@@ -33,6 +39,10 @@ Title PRs and commits `<type>[optional scope]: <description>`, for example `feat
 - **perf**: A code change that improves performance
 - **test**: Adding missing tests or correcting existing tests
 - **chore**: Changes to the build process or auxiliary tools and libraries such as documentation generation
+
+CI must pass before Hoang reviews.
+
+When tasks touch separate files, act as orchestrator: give each to a Sonnet worker agent and check the results yourself. Brief every worker with the goal, the files it owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
 
 When a task is finished, have a separate agent review its diff with the `/engineering:code-review` skill. Fix the real problems, then give Hoang the diff and the review result. Hoang accepts a task before it is merged into `main`.
 
