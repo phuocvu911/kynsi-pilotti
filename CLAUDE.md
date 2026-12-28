@@ -12,7 +12,7 @@ A private tool for the owner of one nail salon in Finland. It replaces work the 
 
 ## How code is written
 
-Write every feature and bug fix with the `/mattpocock-skills:tdd` skill. If it is not installed, stop and tell Hoang.
+Write every feature and bug fix with the `/mattpocock-skills:tdd` skill. If it is not installed, stop and tell Hoang. Commit each failing test before the code that makes it pass, so the history shows it.
 
 Design every frontend screen or UI change with the `/ui-ux-pro-max` skill, within the stack above. A worker agent given UI work loads it too. If it is not installed, stop and tell Hoang.
 
@@ -21,7 +21,7 @@ Tests go only at seams Hoang has confirmed. For a new seam, propose it with what
 **Agreed seams:**
 
 - **The Go HTTP API against real PostgreSQL**: login rules, amounts, database behaviour.
-- **One full run in a phone-sized browser**: log in, enter a day's sales, reload, see them saved.
+- **One full run in a phone-sized browser**: log in, enter a day's sales, reload, see them saved. It lives in `web/e2e/`; each new screen extends it.
 
 React components have no tests of their own while they hold little logic.
 

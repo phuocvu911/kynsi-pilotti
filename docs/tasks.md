@@ -13,12 +13,12 @@ The API and web tasks share no files, so they can be written at the same time.
 ## Login and daily sales entry
 
 - [x] `feat(auth)`: the API logs the owner in and out, and refuses everyone else. The owner account is created from the command line; there is no sign-up page
-- [ ] `feat(auth)`: phone-sized login screen
+- [x] `feat(auth)`: phone-sized login screen
+- [x] `test(auth)`: a browser run that logs in, reloads and logs out
 - [ ] `feat(workers)`: the API adds and lists workers, each an employee or a chair renter
-- [ ] `feat(workers)`: phone-sized screen for adding and listing workers
+- [ ] `feat(workers)`: phone-sized screen for adding and listing workers, added to the browser run
 - [ ] `feat(sales)`: the API saves, corrects and lists one total per employee per day
-- [ ] `feat(sales)`: phone-sized screen for entering a day's sales
-- [ ] `test`: one browser run from login to saved sales
+- [ ] `feat(sales)`: phone-sized screen for entering a day's sales, added to the browser run
 
 ## Putting it online
 
