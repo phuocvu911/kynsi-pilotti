@@ -3,11 +3,13 @@ import { logOut } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Sales } from "@/Sales";
+import { Split } from "@/Split";
 import { Workers } from "@/Workers";
 
 // The address holds the open screen, so that reloading and the back button work.
 const screens = {
   "#sales": { label: "Sales", Screen: Sales },
+  "#split": { label: "Split", Screen: Split },
   "#workers": { label: "Workers", Screen: Workers },
 };
 
