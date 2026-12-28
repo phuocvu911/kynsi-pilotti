@@ -43,13 +43,16 @@ export function AddWorkerForm({
     setAdded(null);
 
     const result = await addWorker(name, fields.get("kind") as WorkerKind);
+    // The owner has logged out meanwhile.
+    if (!form.isConnected) return;
     if (result === "loggedOut") {
       onLoginEnded();
       return;
     }
     setSending(false);
     if (result === "ok") {
-      form.reset();
+      // Keeps the next name if the owner has already started typing it.
+      if (nameRef.current?.value.trim() === name) form.reset();
       setAdded(name);
       onAdded();
       return;
@@ -113,7 +116,8 @@ export function AddWorkerForm({
       >
         {sending ? "Adding…" : "Add worker"}
       </Button>
-      <p role="status" className="text-center font-medium wrap-anywhere empty:hidden">
+      {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
+      <p role="status" className="text-center font-medium wrap-anywhere empty:-mt-5">
         {added && `${added} is added.`}
       </p>
     </form>
