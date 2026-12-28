@@ -19,6 +19,9 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/httpapi"
 )
 
+// HS256 needs a key of at least 32 bytes.
+const minJWTSecret = 32
+
 func main() {
 	if err := run(); err != nil {
 		slog.Error("server stopped", "error", err)
@@ -30,6 +33,10 @@ func run() error {
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is not set; set it to a PostgreSQL connection URL (see api/README.md)")
+	}
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if len(jwtSecret) < minJWTSecret {
+		return fmt.Errorf("JWT_SECRET must be at least %d characters long (see api/README.md)", minJWTSecret)
 	}
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -48,9 +55,13 @@ func run() error {
 		return fmt.Errorf("migrate database: %w", err)
 	}
 
+	config := httpapi.Config{
+		JWTSecret:        []byte(jwtSecret),
+		AllowHTTPCookies: os.Getenv("ALLOW_HTTP_COOKIES") == "true",
+	}
 	server := &http.Server{
 		Addr:              net.JoinHostPort("", port),
-		Handler:           httpapi.New(pool, httpapi.Config{AllowHTTPCookies: os.Getenv("ALLOW_HTTP_COOKIES") == "true"}),
+		Handler:           httpapi.New(pool, config),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
