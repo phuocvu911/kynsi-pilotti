@@ -48,11 +48,10 @@ func logout(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	}
 }
 
-// refresh gives the browser a new access token.
+// refresh swaps the browser's refresh token for a new access token and the next refresh token.
 func refresh(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token := cookieValue(r, refreshCookie)
-		err := owner.Refresh(r.Context(), db, config.Now(), token)
+		next, err := owner.Refresh(r.Context(), db, config.Now(), cookieValue(r, refreshCookie))
 		if errors.Is(err, owner.ErrLoginEnded) {
 			clearTokens(w, config)
 			writeError(w, http.StatusUnauthorized, err.Error())
@@ -62,7 +61,7 @@ func refresh(db *pgxpool.Pool, config Config) http.HandlerFunc {
 			internalError(w, r, err)
 			return
 		}
-		sendTokens(w, r, config, token)
+		sendTokens(w, r, config, next)
 	}
 }
 
