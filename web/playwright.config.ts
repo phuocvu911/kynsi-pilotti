@@ -5,6 +5,7 @@ import { databaseURL } from "./e2e/set-owner.ts";
 const apiPort = "8090";
 const webURL = "http://localhost:4180";
 
+// Playwright cannot read its settings from vite.config.ts, so they live here.
 export default defineConfig({
   testDir: "e2e",
   // Every test shares one database.
