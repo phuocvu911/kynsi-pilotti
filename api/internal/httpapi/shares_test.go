@@ -31,9 +31,11 @@ func TestShareIsAPercentageOfSalesWithoutVAT(t *testing.T) {
 	api.addWorker("Minna", "employee")
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
 	api.saveSales("/api/sales/2027-01-31/1", `{"amountCents":10000}`)
-	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":77700}`)
+	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":25100}`)
+	api.saveSales("/api/sales/2027-03-01/1", `{"amountCents":77700}`)
 
 	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":10000,"salesWithoutVatCents":7968,"shareCents":3984,"missing":null}]}`)
+	api.wantShares("2027-02", `{"shares":[{"workerId":1,"salesCents":25100,"salesWithoutVatCents":20000,"shareCents":10000,"missing":null}]}`)
 	api.wantShares("2026-12", `{"shares":[]}`)
 }
 
@@ -76,6 +78,7 @@ func TestVATRateChangesFromADate(t *testing.T) {
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
+	api.saveVATRate("2027-01-16", `{"basisPoints":1000}`)
 	api.saveVATRate("2027-01-16", `{"basisPoints":2500}`)
 	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-01-16/1", `{"amountCents":12500}`)
@@ -101,9 +104,10 @@ func TestShareIsNotGuessedWhenANumberIsMissing(t *testing.T) {
 	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":37650,"salesWithoutVatCents":30000,"shareCents":null,`+
 		`"missing":{"what":"percentage","day":"2027-01-04"}}]}`)
 
+	api.saveSales("/api/sales/2024-08-30/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2024-08-31/1", `{"amountCents":12550}`)
-	api.wantShares("2024-08", `{"shares":[{"workerId":1,"salesCents":12550,"salesWithoutVatCents":null,"shareCents":null,`+
-		`"missing":{"what":"vatRate","day":"2024-08-31"}}]}`)
+	api.wantShares("2024-08", `{"shares":[{"workerId":1,"salesCents":25100,"salesWithoutVatCents":null,"shareCents":null,`+
+		`"missing":{"what":"vatRate","day":"2024-08-30"}}]}`)
 }
 
 func TestInvalidMonthsAndVATRatesAreRefused(t *testing.T) {
