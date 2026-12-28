@@ -23,7 +23,11 @@ export default defineConfig({
       name: "api",
       command: "go run ./cmd/server",
       cwd: "../api",
-      env: { DATABASE_URL: databaseURL, PORT: apiPort },
+      env: {
+        DATABASE_URL: databaseURL,
+        JWT_SECRET: "only-for-browser-tests-not-for-servers",
+        PORT: apiPort,
+      },
       url: `http://localhost:${apiPort}/healthz`,
       timeout: 180_000,
     },
