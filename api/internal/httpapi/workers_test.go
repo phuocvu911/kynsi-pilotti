@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -26,5 +27,29 @@ func TestOwnerAddsAndListsWorkers(t *testing.T) {
 	want := `{"workers":[{"id":2,"name":"anh","kind":"chair_renter"},{"id":1,"name":"Minna","kind":"employee"}]}`
 	if status != http.StatusOK || body != want {
 		t.Errorf("list: got %d %s, want 200 with both in alphabetical order: %s", status, body, want)
+	}
+}
+
+func TestInvalidWorkerIsRefused(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+
+	for name, body := range map[string]string{
+		"not JSON":          `name=Minna`,
+		"no name":           `{"kind":"employee"}`,
+		"blank name":        `{"name":"  ","kind":"employee"}`,
+		"101-letter name":   `{"name":"` + strings.Repeat("ä", 101) + `","kind":"employee"}`,
+		"control character": `{"name":"Min\u0000na","kind":"employee"}`,
+		"no kind":           `{"name":"Minna"}`,
+		"unknown kind":      `{"name":"Minna","kind":"manager"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if status, answer := api.do(http.MethodPost, "/api/workers", body); status != http.StatusBadRequest {
+				t.Errorf("add: got %d %s, want 400", status, answer)
+			}
+		})
+	}
+	if _, body := api.do(http.MethodGet, "/api/workers", ""); body != `{"workers":[]}` {
+		t.Errorf("list afterwards: got %s, want nobody saved", body)
 	}
 }
