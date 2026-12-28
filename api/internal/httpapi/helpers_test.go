@@ -46,9 +46,9 @@ func newAPI(t *testing.T, options ...func(*httpapi.Config)) *testAPI {
 }
 
 // newLoggedInAPI is newAPI with the owner already logged in.
-func newLoggedInAPI(t *testing.T) *testAPI {
+func newLoggedInAPI(t *testing.T, options ...func(*httpapi.Config)) *testAPI {
 	t.Helper()
-	api := newAPI(t)
+	api := newAPI(t, options...)
 	api.setOwner(ownerEmail, ownerPassword)
 	if status, body := api.login(ownerEmail, ownerPassword); status != http.StatusNoContent {
 		t.Fatalf("login: got %d %s, want 204", status, body)
