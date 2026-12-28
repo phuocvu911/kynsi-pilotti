@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
+import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
 import { Workers } from "@/Workers";
@@ -10,6 +11,7 @@ import { Workers } from "@/Workers";
 const screens = {
   "#sales": { label: "Sales", Screen: Sales },
   "#split": { label: "Split", Screen: Split },
+  "#rent": { label: "Rent", Screen: Rent },
   "#workers": { label: "Workers", Screen: Workers },
 };
 
