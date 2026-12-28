@@ -3,15 +3,15 @@
 // looks like theft and ends the login, so all tabs take turns to change the cookies.
 
 // What the tabs need to tell each other, because scripts cannot see the cookies:
-// nothing when logged out, "ready" when logged in, or the time a refresh was sent.
+// "loggedOut", "loggedIn", or the time a refresh was sent. Empty means unknown, because Safari
+// clears local storage after a week without a visit but keeps the cookies.
 const stateKey = "login";
 
 // How long to wait for the answer to a refresh whose page was closed.
 const abandonedRefreshTimeout = 10_000;
 
 export function setLoggedIn(loggedIn: boolean) {
-  if (loggedIn) localStorage.setItem(stateKey, "ready");
-  else localStorage.removeItem(stateKey);
+  localStorage.setItem(stateKey, loggedIn ? "loggedIn" : "loggedOut");
 }
 
 // Runs change while no other tab is changing the login.
@@ -26,8 +26,9 @@ export function changeLogin<T>(change: () => Promise<T>): Promise<T> {
 // the way. The new cookies have arrived once a private path answers.
 async function waitForAbandonedRefresh() {
   const sentAt = Number(localStorage.getItem(stateKey));
-  while (Date.now() - sentAt < abandonedRefreshTimeout) {
-    if ((await fetch("/api/me")).ok) {
+  // A time in the future means the clock was set back.
+  while (sentAt <= Date.now() && Date.now() - sentAt < abandonedRefreshTimeout) {
+    if (await isLoggedIn()) {
       setLoggedIn(true);
       return;
     }
@@ -35,14 +36,20 @@ async function waitForAbandonedRefresh() {
   }
 }
 
+async function isLoggedIn(): Promise<boolean> {
+  return (await fetch("/api/me")).ok;
+}
+
 function refreshLogin(): Promise<boolean> {
   return changeLogin(async () => {
-    if (localStorage.getItem(stateKey) === null) return false;
+    if (localStorage.getItem(stateKey) === "loggedOut") return false;
+    // Another tab may have refreshed while this one waited for its turn.
+    if (await isLoggedIn()) return true;
     localStorage.setItem(stateKey, String(Date.now()));
     // keepalive lets the answer arrive even when the page is closed.
     const response = await fetch("/api/refresh", { method: "POST", keepalive: true });
+    setLoggedIn(response.status !== 401);
     if (response.status !== 204 && response.status !== 401) throw new Error("refresh failed");
-    setLoggedIn(response.status === 204);
     return response.status === 204;
   });
 }
