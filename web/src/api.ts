@@ -43,3 +43,43 @@ export async function logOut(): Promise<"ok" | "failed"> {
     return "failed";
   }
 }
+
+export type WorkerKind = "employee" | "chair_renter";
+
+export interface Worker {
+  id: number;
+  name: string;
+  kind: WorkerKind;
+}
+
+export async function fetchWorkers(
+  signal: AbortSignal,
+): Promise<Worker[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetch("/api/workers", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { workers: Worker[] }).workers;
+  } catch {
+    return "failed";
+  }
+}
+
+export async function addWorker(
+  name: string,
+  kind: WorkerKind,
+): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetch("/api/workers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, kind }),
+    });
+    if (response.status === 201) return "ok";
+    if (response.status === 400) return "invalid";
+    if (response.status === 401) return "loggedOut";
+    return response.status === 409 ? "nameTaken" : "failed";
+  } catch {
+    return "failed";
+  }
+}

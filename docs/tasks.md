@@ -18,7 +18,7 @@ The API and web tasks share no files, so they can be written at the same time.
 - [x] `feat(auth)`: the API replaces the session with a 15-minute JWT and a one-time refresh token
 - [ ] `feat(auth)`: the app refreshes the login by itself, one tab at a time
 - [x] `feat(workers)`: the API adds and lists workers, each an employee or a chair renter
-- [ ] `feat(workers)`: phone-sized screen for adding and listing workers, added to the browser run
+- [x] `feat(workers)`: phone-sized screen for adding and listing workers, added to the browser run
 - [x] `feat(sales)`: the API saves, corrects and lists one total per employee per day
 - [ ] `feat(sales)`: phone-sized screen for entering a day's sales, added to the browser run
 

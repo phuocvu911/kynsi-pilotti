@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { databaseURL } from "./e2e/set-owner.ts";
+import { databaseURL } from "./e2e/test-app.ts";
 
 // Not the ports used for development, so both can run at once.
 const apiPort = "8090";
