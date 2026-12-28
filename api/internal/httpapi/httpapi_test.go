@@ -14,6 +14,7 @@ import (
 )
 
 func TestHealthzReportsOKWhenDatabaseAnswers(t *testing.T) {
+	t.Parallel()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Fatal("TEST_DATABASE_URL is not set; point it at a PostgreSQL test database (see api/README.md)")
@@ -27,6 +28,7 @@ func TestHealthzReportsOKWhenDatabaseAnswers(t *testing.T) {
 }
 
 func TestHealthzReportsUnavailableWhenDatabaseIsUnreachable(t *testing.T) {
+	t.Parallel()
 	// Nothing listens on port 1, so every connection is refused.
 	status, body := getHealthz(t, "postgres://kynsi@127.0.0.1:1/kynsi_test?sslmode=disable")
 
@@ -43,7 +45,7 @@ func getHealthz(t *testing.T, databaseURL string) (int, string) {
 	}
 	t.Cleanup(pool.Close)
 
-	server := httptest.NewServer(httpapi.New(pool))
+	server := httptest.NewServer(httpapi.New(pool, httpapi.Config{}))
 	t.Cleanup(server.Close)
 
 	res, err := server.Client().Get(server.URL + "/healthz")
