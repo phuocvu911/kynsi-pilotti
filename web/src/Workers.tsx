@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { fetchWorkers, type Worker } from "@/api";
 import { AddWorkerForm } from "@/AddWorkerForm";
 import { Button } from "@/components/ui/button";
 import { cardClass } from "@/lib/styles";
+import { ScreenHeading } from "@/ScreenHeading";
 import { WorkerList } from "@/WorkerList";
 
 export function Workers({
@@ -14,12 +15,6 @@ export function Workers({
 }) {
   const [workers, setWorkers] = useState<Worker[] | "loading" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-
-  // Moves screen readers to the new screen after logging in.
-  useEffect(() => {
-    if (focusOnOpen) headingRef.current?.focus();
-  }, [focusOnOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,13 +32,7 @@ export function Workers({
 
   return (
     <>
-      <h1
-        ref={headingRef}
-        tabIndex={-1}
-        className="mb-5 font-heading text-4xl font-semibold outline-none"
-      >
-        Workers
-      </h1>
+      <ScreenHeading focusOnOpen={focusOnOpen}>Workers</ScreenHeading>
       <div className="flex flex-col gap-5">
         <section aria-label="All workers" className={cardClass}>
           {workers === "loading" && (

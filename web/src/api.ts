@@ -91,3 +91,41 @@ export async function addWorker(
     return "failed";
   }
 }
+
+// What one employee sold in a day, including VAT.
+export interface Total {
+  workerId: number;
+  amountCents: number;
+}
+
+export async function fetchSales(
+  day: string,
+  signal: AbortSignal,
+): Promise<Total[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/sales/${day}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { sales: Total[] }).sales;
+  } catch {
+    return "failed";
+  }
+}
+
+export async function saveSales(
+  day: string,
+  { workerId, amountCents }: Total,
+): Promise<"ok" | "invalid" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/sales/${day}/${workerId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amountCents }),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) return "invalid";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
