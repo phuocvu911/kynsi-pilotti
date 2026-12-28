@@ -44,13 +44,26 @@ func TestOwnerInvoicesTheRent(t *testing.T) {
 		"Kynsistudio Malli", "Mallikatu 1 A", "00100 Helsinki", "1234567-1", "FI12345671",
 		"Tmi Anh Nguyễn", "Esimerkkitie 5", "33100 Tampere", "7654321-2",
 		"Tuolipaikan vuokra", "1.1.2027–31.1.2027",
-		"500,00", "25,5 %", "127,50", "627,50",
+		"500,00", "ALV 25,5\u00a0%", "127,50", "627,50",
 		// The last digit makes 7·1 + 3·0 + 1·0 + 7·1 = 14 up to 20.
 		"FI21 1234 5600 0007 85", "10016")
 	api.wantInPDF("/api/invoices/1002/pdf", "Veroton myynti", "650,00")
 	if text := api.pdfText("/api/invoices/1002/pdf"); strings.Contains(text, "25,5") || strings.Contains(text, "HYVITYS") {
 		t.Errorf("an invoice without VAT has a VAT rate or is a credit note:\n%s", text)
 	}
+}
+
+// The amount to pay once fell off the page.
+func TestLongDetailsFitOnTheInvoice(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithRenters(t)
+	wide := strings.Repeat("W", 100)
+	api.wantStatusFor(http.MethodPut, "/api/business", strings.NewReplacer(
+		"Kynsistudio Malli", wide, "Mallikatu 1 A", wide, "Helsinki", wide).Replace(salon), http.StatusNoContent)
+	api.wantStatusFor(http.MethodPut, "/api/renters/1", strings.NewReplacer(
+		"Tmi Anh Nguyễn", wide, "Esimerkkitie 5", wide, "Tampere", wide, "50000", "10000000").Replace(renter), http.StatusNoContent)
+	api.wantStatusFor(http.MethodPost, "/api/invoices", `{"workerId":1,"month":"2027-01"}`, http.StatusCreated)
+	api.wantInPDF("/api/invoices/1001/pdf", "Maksettava", "125\u00a0500,00 €")
 }
 
 func TestInvoiceStaysAsItWasSent(t *testing.T) {
@@ -108,7 +121,7 @@ func TestInvoiceUsesTheVATRateAtTheEndOfItsMonth(t *testing.T) {
 	if status != http.StatusCreated || !strings.Contains(body, `"totalCents":11006`) {
 		t.Errorf("got %d %s, want 201 with 11006 cents", status, body)
 	}
-	api.wantInPDF("/api/invoices/1001/pdf", "10 %", "10,01")
+	api.wantInPDF("/api/invoices/1001/pdf", "ALV 10\u00a0%", "10,01")
 }
 
 func TestInvoicesThatCannotBeMadeAreRefused(t *testing.T) {

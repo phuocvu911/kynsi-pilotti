@@ -95,3 +95,9 @@ func isOver(first, now time.Time) bool {
 	next := time.Date(first.Year(), first.Month()+1, 1, 0, 0, 0, 0, finland)
 	return !now.Before(next)
 }
+
+// Today is the day in Finland, as midnight UTC like the days from the database.
+func Today(now time.Time) time.Time {
+	year, month, day := now.In(finland).Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}

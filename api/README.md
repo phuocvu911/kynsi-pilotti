@@ -129,6 +129,21 @@ The id is a UUID that the app makes. Sending the same correction again answers 2
 
 `rentCents` is the rent for one month without VAT, and `chargesVat` says whether VAT is added to it. A renter's `businessId` can be empty. The check digits of business IDs and of the bank account are checked, but not whether they exist.
 
+## Rent invoices
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/invoices` | 200 with `{"invoices": [...]}`, the newest first |
+| `POST /api/invoices` with `{"workerId", "month"}` | 201 with the new invoice, 200 with the earlier one if the month is billed already, 400 if a value is invalid, 404 if there is no such chair renter, or 409 if it can't be made |
+| `POST /api/invoices/{number}/credit` | 201 with a credit note, 200 if there is one already, 404 if there is no such invoice, or 409 if it is a credit note itself |
+| `GET /api/invoices/{number}/pdf` | 200 with the PDF in Finnish, or 404 |
+
+An invoice is `{"number", "workerId", "month", "issuedOn", "dueOn", "totalCents", "credits", "creditedBy"}`. On a credit note, `credits` is the invoice it cancels, `totalCents` is negative and `dueOn` is null.
+
+An invoice bills one month's rent with the details, rent and VAT setting at the moment it is made, and the VAT rate on the last day of that month. It is due in 14 days. Rent can be billed one month ahead. If the salon's or the renter's details are missing, the 409 has `"missing": "business"` or `"missing": "renter"`.
+
+Numbers start at 1001 and count up without gaps. An invoice can't be changed or deleted. A wrong one is cancelled with a credit note, and then the month can be billed again.
+
 ## Schema
 
 Add a numbered file to `internal/db/migrations/`. Never edit one that has been merged.
