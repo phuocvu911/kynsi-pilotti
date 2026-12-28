@@ -178,7 +178,7 @@ func TestCorrectionIsLockedOnceItsMonthIsClosed(t *testing.T) {
 
 	// February has no sales of its own, but its correction still has to be paid.
 	late := newLoggedInAPISharing(t, api, "2027-04-03T10:00:00+03:00")
-	late.wantAnswer(http.MethodPut, "/api/closed-months/2027-03", closing(0), http.StatusConflict,
+	late.wantAnswer(http.MethodPut, "/api/closed-months/2027-03", closing(), http.StatusConflict,
 		`{"closeFirst":"2027-02","error":"an earlier month with sales is still open"}`)
 	late.wantStatusFor(http.MethodPut, "/api/closed-months/2027-02", closing(1000), http.StatusNoContent)
 
