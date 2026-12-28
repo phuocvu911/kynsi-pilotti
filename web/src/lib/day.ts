@@ -22,6 +22,30 @@ export function formatDay(day: string): string {
   });
 }
 
+export function formatDate(day: string): string {
+  return new Date(day).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+// A month is written as YYYY-MM.
+export function addMonths(month: string, months: number): string {
+  const date = new Date(`${month}-01`);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return toDay(date).slice(0, 7);
+}
+
+export function formatMonth(month: string): string {
+  return new Date(`${month}-01`).toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function toDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }

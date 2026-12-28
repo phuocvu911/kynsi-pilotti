@@ -129,3 +129,77 @@ export async function saveSales(
     return "failed";
   }
 }
+
+// An employee's percentage from a day until their next one.
+export interface Split {
+  workerId: number;
+  from: string;
+  basisPoints: number;
+}
+
+export async function fetchSplits(signal: AbortSignal): Promise<Split[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/splits", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { splits: Split[] }).splits;
+  } catch {
+    return "failed";
+  }
+}
+
+export async function saveSplit({
+  workerId,
+  from,
+  basisPoints,
+}: Split): Promise<"ok" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ basisPoints }),
+    });
+    if (response.status === 204) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function removeSplit({
+  workerId,
+  from,
+}: Split): Promise<"ok" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// An employee's sales and share for a month. An amount is null when a number it needs is missing.
+export interface Share {
+  workerId: number;
+  salesCents: number;
+  salesWithoutVatCents: number | null;
+  shareCents: number | null;
+  missing: { what: "percentage" | "vatRate"; day: string } | null;
+}
+
+// The month is written as YYYY-MM.
+export async function fetchShares(
+  month: string,
+  signal: AbortSignal,
+): Promise<Share[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/shares/${month}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { shares: Share[] }).shares;
+  } catch {
+    return "failed";
+  }
+}

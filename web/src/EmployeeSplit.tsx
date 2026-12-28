@@ -1,0 +1,230 @@
+import { Trash2 } from "lucide-react";
+import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
+import { removeSplit, saveSplit, type Split } from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { formatDate, today } from "@/lib/day";
+import { formatPercentage, inputToBasisPoints } from "@/lib/percent";
+import { inputClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
+
+const errorMessages = {
+  percentage: "Not saved. Enter a percentage from 0 to 100, like 50 or 55,5.",
+  from: "Not saved. Choose the day it starts, in 2000 or later.",
+  saving: "Could not confirm that this is saved. Check your connection, then save again.",
+  removing: "Could not confirm that this is removed. Check your connection, then try again.",
+};
+
+interface FormProps {
+  workerId: number;
+  // Ordered by the day they start.
+  splits: Split[];
+  sending: boolean;
+  onSendingChange: (sending: boolean) => void;
+  onUnsavedChange: (unsaved: boolean) => void;
+  // The server may have changed the percentages, also when its answer got lost.
+  onSent: () => void;
+  onLoginEnded: () => void;
+}
+
+// The percentage that applies today, and a form that opens below it to change it.
+export function EmployeeSplit({
+  name,
+  open,
+  onToggle,
+  ...formProps
+}: FormProps & { name: string; open: boolean; onToggle: () => void }) {
+  const formId = useId();
+  const { splits, sending } = formProps;
+  const current = splits.findLast(({ from }) => from <= today());
+  const [first] = splits;
+  let summary = "No percentage yet";
+  if (current) {
+    summary = `${formatPercentage(current.basisPoints)} since ${formatDate(current.from)}`;
+  } else if (first) summary = `No percentage until ${formatDate(first.from)}`;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3 pl-[1.875rem]">
+        <span className="text-muted-foreground">{summary}</span>
+        <Button
+          variant="outline"
+          aria-expanded={open}
+          aria-controls={open ? formId : undefined}
+          disabled={sending}
+          focusableWhenDisabled
+          className="h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
+          onClick={onToggle}
+        >
+          {open ? "Close" : splits.length > 0 ? "Change" : "Set"}
+          <span className="sr-only"> percentage for {name}</span>
+        </Button>
+      </div>
+      {open && <SplitForm id={formId} {...formProps} />}
+    </div>
+  );
+}
+
+function SplitForm({
+  id,
+  workerId,
+  splits,
+  sending,
+  onSendingChange,
+  onUnsavedChange,
+  onSent,
+  onLoginEnded,
+}: FormProps & { id: string }) {
+  const [percentage, setPercentage] = useState("");
+  const [done, setDone] = useState<"Saved" | "Removed" | null>(null);
+  const [error, setError] = useState<keyof typeof errorMessages | null>(null);
+  const percentageRef = useRef<HTMLInputElement>(null);
+  const fromRef = useRef<HTMLInputElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const unsaved = sending || percentage.trim() !== "";
+
+  useEffect(() => {
+    onUnsavedChange(unsaved);
+    return () => onUnsavedChange(false);
+  }, [unsaved, onUnsavedChange]);
+
+  async function send(change: () => Promise<"ok" | "loggedOut" | "failed">) {
+    onSendingChange(true);
+    setDone(null);
+    setError(null);
+    const result = await change();
+    // The owner has left the screen meanwhile.
+    if (!statusRef.current) return "left";
+    onSendingChange(false);
+    if (result === "loggedOut") onLoginEnded();
+    else onSent();
+    return result;
+  }
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending) return;
+    const basisPoints = inputToBasisPoints(percentage);
+    const from = fromRef.current?.value ?? "";
+    setDone(null);
+    if (basisPoints === null) {
+      setError("percentage");
+      percentageRef.current?.focus();
+      return;
+    }
+    // An earlier year is a typing mistake, such as 0026.
+    if (from < "2000-01-01") {
+      setError("from");
+      fromRef.current?.focus();
+      return;
+    }
+    const result = await send(() => saveSplit({ workerId, from, basisPoints }));
+    if (result === "ok") {
+      setPercentage("");
+      setDone("Saved");
+    } else if (result === "failed") setError("saving");
+  }
+
+  async function handleRemove(split: Split) {
+    if (sending) return;
+    const what = `${formatPercentage(split.basisPoints)} from ${formatDate(split.from)}`;
+    const effect = "Sales since then will use the percentage before it, if there is one.";
+    if (!confirm(`Remove ${what}? ${effect}`)) return;
+    const result = await send(() => removeSplit(split));
+    if (result === "ok") {
+      setDone("Removed");
+      // The button that had the focus is gone.
+      statusRef.current?.focus();
+    } else if (result === "failed") setError("removing");
+  }
+
+  return (
+    <form
+      id={id}
+      noValidate
+      className="flex flex-col gap-4 pb-2"
+      onChange={() => setDone(null)}
+      onSubmit={(event) => void handleSubmit(event)}
+    >
+      <div className="flex gap-3">
+        <div className="flex w-28 shrink-0 flex-col gap-2">
+          <Label htmlFor={`${id}-percentage`}>Percentage</Label>
+          <div className="relative">
+            <Input
+              ref={percentageRef}
+              id={`${id}-percentage`}
+              value={percentage}
+              onChange={(event) => setPercentage(event.target.value)}
+              readOnly={sending}
+              inputMode="decimal"
+              autoComplete="off"
+              enterKeyHint="done"
+              aria-invalid={error === "percentage"}
+              aria-describedby={error ? `${id}-error` : undefined}
+              className={cn(inputClass, "pr-9 text-right tabular-nums")}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-muted-foreground"
+            >
+              %
+            </span>
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <Label htmlFor={`${id}-from`}>From</Label>
+          <Input
+            ref={fromRef}
+            id={`${id}-from`}
+            type="date"
+            readOnly={sending}
+            // The first day of this month, because shares are paid by the month.
+            defaultValue={`${today().slice(0, 7)}-01`}
+            aria-invalid={error === "from"}
+            aria-describedby={error ? `${id}-error` : undefined}
+            className={cn(inputClass, "min-w-0")}
+          />
+        </div>
+      </div>
+      {error && <ErrorMessage id={`${id}-error`}>{errorMessages[error]}</ErrorMessage>}
+      <Button
+        type="submit"
+        disabled={sending}
+        focusableWhenDisabled
+        className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
+      >
+        {sending ? "Sending…" : "Save"}
+      </Button>
+      {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
+      <p
+        ref={statusRef}
+        role="status"
+        tabIndex={-1}
+        className="text-center font-medium outline-none empty:-mt-4"
+      >
+        {done}
+      </p>
+      {splits.length > 0 && (
+        <ul role="list" aria-label="Percentages" className="divide-y border-t">
+          {splits.toReversed().map((split) => {
+            const what = `${formatPercentage(split.basisPoints)} from ${formatDate(split.from)}`;
+            return (
+              <li key={split.from} className="flex items-center justify-between gap-3 py-1">
+                <span className="tabular-nums">{what}</span>
+                <Button
+                  variant="ghost"
+                  aria-label={`Remove ${what}`}
+                  className="size-11 shrink-0 rounded-xl text-muted-foreground"
+                  onClick={() => void handleRemove(split)}
+                >
+                  <Trash2 aria-hidden="true" className="size-5" />
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </form>
+  );
+}
