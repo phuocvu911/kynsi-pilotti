@@ -32,6 +32,8 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	// Everything else under /api needs a login.
 	private := http.NewServeMux()
 	private.HandleFunc("GET /api/me", me(db))
+	private.HandleFunc("GET /api/workers", listWorkers(db))
+	private.HandleFunc("POST /api/workers", addWorker(db))
 	mux.Handle("/api/", requireOwner(db, config, private))
 	return http.NewCrossOriginProtection().Handler(mux)
 }

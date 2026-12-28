@@ -43,6 +43,17 @@ func newAPI(t *testing.T, options ...func(*httpapi.Config)) *testAPI {
 	return first.newBrowser()
 }
 
+// newLoggedInAPI is newAPI with the owner already logged in.
+func newLoggedInAPI(t *testing.T) *testAPI {
+	t.Helper()
+	api := newAPI(t)
+	api.setOwner(ownerEmail, ownerPassword)
+	if status, body := api.login(ownerEmail, ownerPassword); status != http.StatusNoContent {
+		t.Fatalf("login: got %d %s, want 204", status, body)
+	}
+	return api
+}
+
 // newBrowser returns the same server seen from another browser, without a login.
 func (a *testAPI) newBrowser() *testAPI {
 	a.t.Helper()

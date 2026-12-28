@@ -41,6 +41,15 @@ Both commands bring the database schema up to date first.
 
 Every other path under `/api/` answers 401 without a login. Add new routes to the private mux in `internal/httpapi/httpapi.go`.
 
+## Workers
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/workers` | 200 with `{"workers": [{"id", "name", "kind"}]}` in alphabetical order |
+| `POST /api/workers` with `{"name", "kind"}` | 201 with the worker, 400 if the name or kind is invalid, or 409 if the name is taken |
+
+`kind` is `employee` or `chair_renter`. Two names that differ only in capital letters count as the same.
+
 ## Schema
 
 Add a numbered file to `internal/db/migrations/`. Never edit one that has been merged.

@@ -35,9 +35,14 @@ func TestOwnerDataIsRefusedWithoutLogin(t *testing.T) {
 	api := newAPI(t)
 	api.setOwner(ownerEmail, ownerPassword)
 
-	for _, path := range []string{"/api/me", "/api/any-other-path"} {
-		if status, body := api.do(http.MethodGet, path, ""); status != http.StatusUnauthorized {
-			t.Errorf("GET %s: got %d %s, want 401", path, status, body)
+	for _, request := range [][2]string{
+		{http.MethodGet, "/api/me"},
+		{http.MethodGet, "/api/workers"},
+		{http.MethodPost, "/api/workers"},
+		{http.MethodGet, "/api/any-other-path"},
+	} {
+		if status, body := api.do(request[0], request[1], ""); status != http.StatusUnauthorized {
+			t.Errorf("%s %s: got %d %s, want 401", request[0], request[1], status, body)
 		}
 	}
 }
