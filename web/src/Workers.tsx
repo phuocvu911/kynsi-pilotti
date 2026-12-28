@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchWorkers, type Worker } from "@/api";
+import { fetchSplits, fetchWorkers, type Split, type Worker } from "@/api";
 import { AddWorkerForm } from "@/AddWorkerForm";
 import { Button } from "@/components/ui/button";
 import { cardClass } from "@/lib/styles";
@@ -13,16 +13,21 @@ export function Workers({
   focusOnOpen: boolean;
   onLoginEnded: () => void;
 }) {
-  const [workers, setWorkers] = useState<Worker[] | "loading" | "failed">("loading");
+  const [loaded, setLoaded] = useState<
+    { workers: Worker[]; splits: Split[] } | "loading" | "failed"
+  >("loading");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchWorkers(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result === "loggedOut") onLoginEnded();
-      else setWorkers(result);
-    });
+    void Promise.all([fetchWorkers(controller.signal), fetchSplits(controller.signal)]).then(
+      ([workers, splits]) => {
+        if (controller.signal.aborted) return;
+        if (workers === "loggedOut" || splits === "loggedOut") onLoginEnded();
+        else if (workers === "failed" || splits === "failed") setLoaded("failed");
+        else setLoaded({ workers, splits });
+      },
+    );
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -35,12 +40,12 @@ export function Workers({
       <ScreenHeading focusOnOpen={focusOnOpen}>Workers</ScreenHeading>
       <div className="flex flex-col gap-5">
         <section aria-label="All workers" className={cardClass}>
-          {workers === "loading" && (
+          {loaded === "loading" && (
             <p role="status" className="text-muted-foreground">
               Loading…
             </p>
           )}
-          {workers === "failed" && (
+          {loaded === "failed" && (
             <>
               <p role="alert">
                 The workers can’t be shown right now. Check your connection, or try again in a
@@ -49,7 +54,7 @@ export function Workers({
               <Button
                 className="h-12 w-full rounded-xl text-base"
                 onClick={() => {
-                  setWorkers("loading");
+                  setLoaded("loading");
                   load();
                 }}
               >
@@ -57,7 +62,9 @@ export function Workers({
               </Button>
             </>
           )}
-          {Array.isArray(workers) && <WorkerList workers={workers} />}
+          {typeof loaded === "object" && (
+            <WorkerList {...loaded} onSplitChanged={load} onLoginEnded={onLoginEnded} />
+          )}
         </section>
         <AddWorkerForm onAdded={load} onLoginEnded={onLoginEnded} />
       </div>

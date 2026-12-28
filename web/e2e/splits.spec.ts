@@ -15,7 +15,7 @@ async function addWorker(page: Page, name: string, kind: "Employee" | "Chair ren
 }
 
 async function savePercentage(page: Page, percentage: string, from: string) {
-  await page.getByLabel("Percentage").fill(percentage);
+  await page.getByLabel("Percentage", { exact: true }).fill(percentage);
   await page.getByLabel("From", { exact: true }).fill(from);
   await page.getByRole("button", { name: "Save" }).click();
 }
@@ -27,30 +27,30 @@ test("the owner sets an employee's percentage, and it is saved", async ({ page }
   await page.getByRole("button", { name: "Set percentage for Minna" }).click();
   await savePercentage(page, "55,5", "2026-01-01");
   await expect(page.getByText("Saved")).toBeVisible();
-  await expect(page.getByText("55,5 % since 1 January 2026")).toBeVisible();
+  await expect(page.getByText("55,5 % since 1 Jan 2026")).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText("55,5 % since 1 January 2026")).toBeVisible();
+  await expect(page.getByText("55,5 % since 1 Jan 2026")).toBeVisible();
 });
 
 test("a new percentage applies from its date and leaves the earlier one", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
   await page.getByRole("button", { name: "Set percentage for Minna" }).click();
   await savePercentage(page, "50", "2026-01-01");
-  await expect(page.getByText("50 % since 1 January 2026")).toBeVisible();
+  await expect(page.getByText("50 % since 1 Jan 2026")).toBeVisible();
   await savePercentage(page, "60", "2099-01-01");
 
   await expect(page.getByRole("list", { name: "Percentages" }).getByRole("listitem")).toContainText(
-    ["60 % from 1 January 2099", "50 % from 1 January 2026"],
+    ["60 % from 1 Jan 2099", "50 % from 1 Jan 2026"],
   );
-  await expect(page.getByText("50 % since 1 January 2026")).toBeVisible();
+  await expect(page.getByText("50 % since 1 Jan 2026")).toBeVisible();
 });
 
 test("a percentage entered by mistake is removed after a question", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
   await page.getByRole("button", { name: "Set percentage for Minna" }).click();
   await savePercentage(page, "50", "2026-01-01");
-  const remove = page.getByRole("button", { name: "Remove 50 % from 1 January 2026" });
+  const remove = page.getByRole("button", { name: "Remove 50 % from 1 Jan 2026" });
 
   page.once("dialog", (dialog) => void dialog.dismiss());
   await remove.click();
@@ -80,10 +80,10 @@ test("a percentage without an answer from the server can be saved again", async 
   await page.route("**/api/splits/**", (route) => route.abort(), { times: 1 });
   await savePercentage(page, "50", "2026-01-01");
   await expect(page.getByRole("alert")).toContainText("Could not confirm");
-  await expect(page.getByLabel("Percentage")).toHaveValue("50");
+  await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("50");
 
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("50 % since 1 January 2026")).toBeVisible();
+  await expect(page.getByText("50 % since 1 Jan 2026")).toBeVisible();
 });
 
 test("a chair renter has no percentage", async ({ page }) => {

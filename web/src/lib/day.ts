@@ -22,6 +22,15 @@ export function formatDay(day: string): string {
   });
 }
 
+export function formatDate(day: string): string {
+  return new Date(day).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function toDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
