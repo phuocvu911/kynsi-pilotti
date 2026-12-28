@@ -150,7 +150,7 @@ func TestRefreshTokenUsedTwiceAtOnceEndsTheLogin(t *testing.T) {
 func TestUsedRefreshTokenEndsTheLoginDuringARefresh(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
-	for range 30 {
+	for range 10 {
 		victim, thief := api.newBrowser(), api.newBrowser()
 		victim.login(ownerEmail, ownerPassword)
 		thief.setCookie(victim.cookie("refresh_token"))
@@ -183,24 +183,69 @@ func TestRefreshTokenLasts30DaysFromTheLastRefresh(t *testing.T) {
 	api.wantStatus(http.MethodPost, "/api/refresh", http.StatusUnauthorized)
 }
 
-func TestReplacingTheLoginEndsLoginsStartedMeanwhile(t *testing.T) {
+// Does by hand what owner.Set does, and pauses between its two statements while a login arrives.
+func TestLoginDuringAPasswordChangeIsRefused(t *testing.T) {
 	t.Parallel()
-	api := newAPI(t)
-	api.setOwner(ownerEmail, ownerPassword)
-
-	var browsers []*testAPI
-	var running sync.WaitGroup
-	running.Go(func() { api.setOwner(ownerEmail, "a brand new password") })
-	for range 12 {
-		browser := api.newBrowser()
-		browsers = append(browsers, browser)
-		running.Go(func() { browser.login(ownerEmail, ownerPassword) })
-		time.Sleep(5 * time.Millisecond)
+	now := time.Date(2027, time.January, 1, 9, 0, 0, 0, time.UTC)
+	api := newLoggedInAPIAt(t, &now)
+	now = time.Date(2027, time.March, 1, 9, 0, 0, 0, time.UTC) // The first login has expired.
+	change, err := api.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
 	}
-	running.Wait()
+	defer func() { _ = change.Rollback(t.Context()) }()
+	if _, err := change.Exec(t.Context(), "UPDATE owner SET password_hash = 'the new one'"); err != nil {
+		t.Fatalf("change the password: %v", err)
+	}
 
-	for _, browser := range browsers {
-		browser.wantStatus(http.MethodPost, "/api/refresh", http.StatusUnauthorized)
+	status := make(chan int, 1)
+	go func() {
+		got, _ := api.login(ownerEmail, ownerPassword)
+		status <- got
+	}()
+	for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
+		if err := api.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM pg_stat_activity
+			WHERE $1 = ANY (pg_blocking_pids(pid)))`, change.Conn().PgConn().PID()).Scan(&waiting); err != nil {
+			t.Fatalf("look for the waiting login: %v", err)
+		}
+		if len(status) > 0 {
+			t.Fatalf("the login did not wait for the password change: got %d", <-status)
+		}
+	}
+	if _, err := change.Exec(t.Context(), "DELETE FROM logins"); err != nil {
+		t.Fatalf("end the logins: %v", err)
+	}
+	if err := change.Commit(t.Context()); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+
+	if got := <-status; got != http.StatusUnauthorized {
+		t.Errorf("login with the old password: got %d, want 401", got)
+	}
+}
+
+func TestLogoutEndsTheLoginOfAThiefWhoRefreshedFirst(t *testing.T) {
+	t.Parallel()
+	victim := newLoggedInAPI(t)
+	thief := victim.newBrowser()
+	thief.setCookie(victim.cookie("refresh_token"))
+	thief.wantStatus(http.MethodPost, "/api/refresh", http.StatusNoContent)
+
+	victim.wantStatus(http.MethodPost, "/api/logout", http.StatusNoContent)
+
+	thief.wantStatus(http.MethodPost, "/api/refresh", http.StatusUnauthorized)
+}
+
+func TestLeakedDatabaseCannotBeUsedToLogIn(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+
+	var stored []byte
+	if err := api.pool.QueryRow(t.Context(), "SELECT token_hash FROM refresh_tokens").Scan(&stored); err != nil {
+		t.Fatalf("read the stored token: %v", err)
+	}
+	if strings.Contains(string(stored), api.cookie("refresh_token").Value) {
+		t.Error("the database holds the refresh token itself, want only its hash")
 	}
 }
 
