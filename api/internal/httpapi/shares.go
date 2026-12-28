@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -11,9 +10,8 @@ import (
 
 func listShares(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		month, err := time.Parse("2006-01", r.PathValue("month"))
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "write the month as YYYY-MM")
+		month, ok := monthInPath(w, r)
+		if !ok {
 			return
 		}
 		list, err := shares.ForMonth(r.Context(), db, month)

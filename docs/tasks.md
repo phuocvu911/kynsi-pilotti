@@ -32,6 +32,13 @@ The database and money tasks go to Hoang for review, about one or two a day.
 - [x] `feat(splits)`: phone-sized screen for the monthly split
 - [ ] `feat(vat)`: the owner changes the VAT rate from a date in the app
 
+## Closed months, day 3
+
+- [x] `feat(splits)`: the API closes a month and refuses changes to it
+- [ ] `feat(splits)`: the owner closes a month on the split screen, and closed days are read-only
+- [x] `feat(splits)`: the API keeps corrections to a closed month, paid in the next one
+- [ ] `feat(splits)`: the owner enters a correction
+
 ## Putting it online, by day 5
 
 Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers.

@@ -65,6 +65,6 @@ func answerSplitChange(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, splits.ErrNoEmployee), errors.Is(err, splits.ErrNoSplit):
 		writeError(w, http.StatusNotFound, err.Error())
 	default:
-		internalError(w, r, err)
+		changeError(w, r, err)
 	}
 }
