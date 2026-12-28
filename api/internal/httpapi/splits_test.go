@@ -33,8 +33,11 @@ func TestOwnerChangesAPercentageFromADate(t *testing.T) {
 		`{"workerId":1,"from":"2027-02-01","basisPoints":5550},{"workerId":2,"from":"2027-01-01","basisPoints":0}]}`)
 
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":10000}`)
-	api.wantStatus(http.MethodDelete, "/api/splits/2027-02-01/1", http.StatusNoContent)
 	api.wantSplits(`{"splits":[{"workerId":1,"from":"2027-01-01","basisPoints":10000},` +
+		`{"workerId":1,"from":"2027-02-01","basisPoints":5550},{"workerId":2,"from":"2027-01-01","basisPoints":0}]}`)
+
+	api.wantStatus(http.MethodDelete, "/api/splits/2027-01-01/1", http.StatusNoContent)
+	api.wantSplits(`{"splits":[{"workerId":1,"from":"2027-02-01","basisPoints":5550},` +
 		`{"workerId":2,"from":"2027-01-01","basisPoints":0}]}`)
 }
 
