@@ -1,11 +1,20 @@
 import { Check } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { saveSales, type Worker } from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { centsToInput, inputToCents } from "@/lib/money";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
+
+const errorMessages = {
+  empty: "Write 0 if there were no sales. The saved amount has not changed.",
+  unreadable: "This is not an amount. Write it like 1310,50. The saved amount has not changed.",
+  invalid: "One day can’t be more than 100 000 €. The saved amount has not changed.",
+  failed: "Not saved. Check your connection.",
+};
 
 // One employee's total for a day. It is saved when the owner leaves the field.
 export function SalesRow({
@@ -22,21 +31,51 @@ export function SalesRow({
   onLoginEnded: () => void;
 }) {
   const [text, setText] = useState(savedCents === undefined ? "" : centsToInput(savedCents));
-  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const [state, setState] = useState<"idle" | "saving" | "saved" | keyof typeof errorMessages>(
+    "idle",
+  );
+  // What the server confirmed last, and what it has once every save sent so far has arrived.
+  // The second is undefined when unknown, so that the same amount can be sent again.
+  const confirmedCents = useRef(savedCents);
+  const sentCents = useRef(savedCents);
+  const lastSave = useRef<Promise<void>>(Promise.resolve());
+  const saves = useRef(0);
   const id = `sales-${employee.id}`;
 
-  async function handleBlur() {
+  function handleBlur() {
     const cents = inputToCents(text);
-    if (cents === null || cents === savedCents) return;
-    setState("saving");
-    const result = await saveSales(day, { workerId: employee.id, amountCents: cents });
-    if (result === "loggedOut") onLoginEnded();
-    else if (result === "ok") {
-      setState("saved");
-      onSaved(cents);
-    }
+    if (text.trim() === "") {
+      if (confirmedCents.current !== undefined) setState("empty");
+    } else if (cents === null) setState("unreadable");
+    else if (cents !== sentCents.current) save(cents);
   }
 
+  function save(cents: number) {
+    const number = ++saves.current;
+    sentCents.current = cents;
+    setState("saving");
+    // One at a time, or a slow save could overwrite a later correction.
+    lastSave.current = lastSave.current.then(async () => {
+      const result = await saveSales(day, { workerId: employee.id, amountCents: cents });
+      if (result === "loggedOut") {
+        onLoginEnded();
+        return;
+      }
+      if (result === "ok") {
+        confirmedCents.current = cents;
+        onSaved(cents);
+      }
+      if (number !== saves.current) return;
+      if (result === "invalid") sentCents.current = confirmedCents.current;
+      if (result === "failed") sentCents.current = undefined;
+      // Leaves the message alone if the owner is already typing something else.
+      setState((previous) =>
+        previous === "saving" ? (result === "ok" ? "saved" : result) : previous,
+      );
+    });
+  }
+
+  const error = state in errorMessages ? (state as keyof typeof errorMessages) : null;
   return (
     <li className="flex flex-col gap-2">
       <div className="flex items-center gap-3">
@@ -61,6 +100,8 @@ export function SalesRow({
             inputMode="decimal"
             autoComplete="off"
             enterKeyHint="done"
+            aria-invalid={error !== null && error !== "failed"}
+            aria-describedby={error ? `${id}-error` : undefined}
             className={cn(inputClass, "pr-9 text-right text-lg tabular-nums md:text-lg")}
             onChange={(event) => {
               setText(event.target.value);
@@ -69,7 +110,7 @@ export function SalesRow({
             onKeyDown={(event) => {
               if (event.key === "Enter") event.currentTarget.blur();
             }}
-            onBlur={() => void handleBlur()}
+            onBlur={handleBlur}
           />
           <span
             aria-hidden="true"
@@ -79,6 +120,16 @@ export function SalesRow({
           </span>
         </div>
       </div>
+      {error && <ErrorMessage id={`${id}-error`}>{errorMessages[error]}</ErrorMessage>}
+      {error === "failed" && (
+        <Button
+          variant="outline"
+          className="h-12 w-full rounded-xl border-input bg-card text-base"
+          onClick={handleBlur}
+        >
+          Save again
+        </Button>
+      )}
     </li>
   );
 }
