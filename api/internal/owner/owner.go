@@ -1,10 +1,8 @@
-// Package owner manages the salon owner's login and sessions.
+// Package owner manages the salon owner's account and logins.
 package owner
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,7 +16,7 @@ import (
 // The lowest cost OWASP recommends. Higher ones make logging in slow on a small server.
 const bcryptCost = 10
 
-// Set creates the owner's login, or replaces it and ends every session.
+// Set creates the owner's login, or replaces it and ends every login.
 func Set(ctx context.Context, pool *pgxpool.Pool, email, password string) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	if err != nil {
@@ -30,7 +28,7 @@ func Set(ctx context.Context, pool *pgxpool.Pool, email, password string) error 
 			normalize(email), string(hash)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "DELETE FROM sessions")
+		_, err := tx.Exec(ctx, "DELETE FROM logins")
 		return err
 	})
 }
@@ -38,13 +36,7 @@ func Set(ctx context.Context, pool *pgxpool.Pool, email, password string) error 
 // ErrWrongLogin means the email or the password is wrong. It does not say which.
 var ErrWrongLogin = errors.New("wrong email or password")
 
-// ErrNoSession means the token does not belong to a valid session.
-var ErrNoSession = errors.New("no valid session")
-
-// SessionLength is how long a login lasts.
-const SessionLength = 30 * 24 * time.Hour
-
-// Login checks the email and password and returns a new session token.
+// Login checks the email and password and returns a new refresh token.
 func Login(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, password string) (string, error) {
 	var savedEmail, hash string
 	err := pool.QueryRow(ctx, "SELECT email, password_hash FROM owner").Scan(&savedEmail, &hash)
@@ -59,28 +51,32 @@ func Login(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, passwo
 	if wrongPassword || normalize(email) != savedEmail {
 		return "", ErrWrongLogin
 	}
-	if _, err := pool.Exec(ctx, "DELETE FROM sessions WHERE expires_at <= $1", now); err != nil {
-		return "", err
-	}
-	token := rand.Text()
-	// The login may have been replaced while the password was being compared. FOR SHARE waits for
-	// a replacement in progress, so no session outlives it.
-	tag, err := pool.Exec(ctx, `INSERT INTO sessions (token_hash, expires_at)
-		SELECT $1, $2 FROM owner WHERE password_hash = $3 FOR SHARE`,
-		hashToken(token), now.Add(SessionLength), hash)
+	token := newRefreshToken()
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		// The password may have been replaced while it was being compared. FOR SHARE waits for a
+		// replacement in progress, so no login outlives it.
+		err := tx.QueryRow(ctx, "SELECT FROM owner WHERE password_hash = $1 FOR SHARE", hash).Scan()
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrWrongLogin
+		}
+		if err != nil {
+			return err
+		}
+		// Only after locking the owner, like Set does, or the two could deadlock.
+		if _, err := tx.Exec(ctx, `DELETE FROM logins WHERE NOT EXISTS
+			(SELECT FROM refresh_tokens WHERE login_id = logins.id AND expires_at > $1)`, now); err != nil {
+			return err
+		}
+		var loginID int64
+		if err := tx.QueryRow(ctx, "INSERT INTO logins DEFAULT VALUES RETURNING id").Scan(&loginID); err != nil {
+			return err
+		}
+		return saveRefreshToken(ctx, tx, now, loginID, token)
+	})
 	if err != nil {
 		return "", err
 	}
-	if tag.RowsAffected() == 0 {
-		return "", ErrWrongLogin
-	}
 	return token, nil
-}
-
-// Logout ends the session that token belongs to, if there is one.
-func Logout(ctx context.Context, pool *pgxpool.Pool, token string) error {
-	_, err := pool.Exec(ctx, "DELETE FROM sessions WHERE token_hash = $1", hashToken(token))
-	return err
 }
 
 // Email returns the owner's email.
@@ -90,22 +86,6 @@ func Email(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 	return email, err
 }
 
-// CheckSession returns ErrNoSession unless token belongs to a valid session.
-func CheckSession(ctx context.Context, pool *pgxpool.Pool, now time.Time, token string) error {
-	var valid bool
-	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM sessions WHERE token_hash = $1 AND expires_at > $2)",
-		hashToken(token), now).Scan(&valid)
-	if err == nil && !valid {
-		return ErrNoSession
-	}
-	return err
-}
-
 func normalize(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
-}
-
-func hashToken(token string) []byte {
-	sum := sha256.Sum256([]byte(token))
-	return sum[:]
 }

@@ -11,11 +11,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Config changes how the API runs. The zero value is right for production.
+// Config changes how the API runs. JWTSecret is required; the other zero values are right for production.
 type Config struct {
+	// JWTSecret signs the access tokens. Anyone who knows it can log in as the owner.
+	JWTSecret []byte
 	// Now replaces the clock.
 	Now func() time.Time
-	// AllowHTTPCookies lets the session cookie travel over plain HTTP, for local development.
+	// AllowHTTPCookies lets the login cookies travel over plain HTTP, for local development.
 	AllowHTTPCookies bool
 }
 
@@ -28,6 +30,7 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	mux.HandleFunc("GET /healthz", healthz(db))
 	mux.HandleFunc("POST /api/login", login(db, config))
 	mux.HandleFunc("POST /api/logout", logout(db, config))
+	mux.HandleFunc("POST /api/refresh", refresh(db, config))
 
 	// Everything else under /api needs a login.
 	private := http.NewServeMux()
@@ -36,7 +39,7 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	private.HandleFunc("POST /api/workers", addWorker(db))
 	private.HandleFunc("GET /api/sales/{day}", listSales(db))
 	private.HandleFunc("PUT /api/sales/{day}/{workerID}", saveSales(db))
-	mux.Handle("/api/", requireOwner(db, config, private))
+	mux.Handle("/api/", requireOwner(config, private))
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 

@@ -28,7 +28,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "set-owner:", err)
 		os.Exit(1)
 	}
-	fmt.Println("The owner can now log in. Any earlier sessions have ended.")
+	fmt.Println("The owner can now log in. Any earlier logins have ended.")
 }
 
 func run(ctx context.Context, email string) error {
