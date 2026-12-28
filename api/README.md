@@ -82,6 +82,19 @@ Amounts include VAT, up to €100,000. Saving again replaces the total. A chair 
 
 A percentage applies to sales without VAT, from its day until the employee's next one. It is written in basis points, hundredths of a percent: 5000 is 50%. Saving again for the same day replaces it.
 
+## VAT rates and shares
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/vat-rates` | 200 with `{"vatRates": [{"from", "basisPoints"}]}` |
+| `PUT /api/vat-rates/2027-01-01` with `{"basisPoints"}` | 204, or 400 if the day or rate is invalid |
+| `DELETE /api/vat-rates/2027-01-01` | 204, 400 if the day is invalid, or 404 if no rate starts then |
+| `GET /api/shares/2027-01` | 200 with `{"shares": [{"workerId", "salesCents", "salesWithoutVatCents", "shareCents", "missing"}]}`, or 400 if the month is invalid |
+
+Each day's sales use the VAT rate and percentage of that day. The fractions are added up exactly, and each result is rounded once, half a cent up. Only employees with sales in the month are listed.
+
+When a day with sales has no percentage or VAT rate, the share is `null` and `missing` says which: `{"what": "percentage" or "vatRate", "day"}`.
+
 ## Schema
 
 Add a numbered file to `internal/db/migrations/`. Never edit one that has been merged.

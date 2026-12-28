@@ -32,12 +32,11 @@ func listSales(db *pgxpool.Pool) http.HandlerFunc {
 
 // dayAndWorker reads {day} and {workerID} from the path. When it can't, it answers and returns false.
 func dayAndWorker(w http.ResponseWriter, r *http.Request) (day time.Time, workerID int64, ok bool) {
-	day, err := time.Parse(time.DateOnly, r.PathValue("day"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, invalidDay)
+	day, ok = dayInPath(w, r)
+	if !ok {
 		return time.Time{}, 0, false
 	}
-	workerID, err = strconv.ParseInt(r.PathValue("workerID"), 10, 64)
+	workerID, err := strconv.ParseInt(r.PathValue("workerID"), 10, 64)
 	if err != nil {
 		writeError(w, http.StatusNotFound, sales.ErrNoEmployee.Error())
 		return time.Time{}, 0, false
