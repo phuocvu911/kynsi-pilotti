@@ -113,7 +113,7 @@ export function AddWorkerForm({
       >
         {sending ? "Adding…" : "Add worker"}
       </Button>
-      <p role="status" className="text-center font-medium empty:hidden">
+      <p role="status" className="text-center font-medium wrap-anywhere empty:hidden">
         {added && `${added} is added.`}
       </p>
     </form>
