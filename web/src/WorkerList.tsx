@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Split, Worker, WorkerKind } from "@/api";
 import { EmployeeSplit } from "@/EmployeeSplit";
 import { Nail } from "@/Nail";
@@ -10,14 +11,21 @@ const kinds: Record<WorkerKind, { label: string; color: string }> = {
 export function WorkerList({
   workers,
   splits,
-  onSplitChanged,
+  confirmLeaving,
+  onUnsavedChange,
+  onSplitSent,
   onLoginEnded,
 }: {
   workers: Worker[];
   splits: Split[];
-  onSplitChanged: () => void;
+  confirmLeaving: () => boolean;
+  onUnsavedChange: (unsaved: boolean) => void;
+  onSplitSent: () => void;
   onLoginEnded: () => void;
 }) {
+  // One form at a time, so that only one can hold something unsaved.
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
   if (workers.length === 0) {
     return (
       <div className="flex flex-col gap-1">
@@ -43,7 +51,14 @@ export function WorkerList({
               workerId={id}
               name={name}
               splits={splits.filter(({ workerId }) => workerId === id)}
-              onChanged={onSplitChanged}
+              open={openId === id}
+              sending={sending}
+              onToggle={() => {
+                if (confirmLeaving()) setOpenId(openId === id ? null : id);
+              }}
+              onSendingChange={setSending}
+              onUnsavedChange={onUnsavedChange}
+              onSent={onSplitSent}
               onLoginEnded={onLoginEnded}
             />
           )}

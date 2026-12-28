@@ -33,7 +33,7 @@ function useUnsaved() {
       unsaved.current = next;
     }, []),
     confirmLeaving: useCallback(
-      () => !unsaved.current || confirm("Some amounts are not saved. Leave without saving them?"),
+      () => !unsaved.current || confirm("What you typed is not saved. Leave without saving it?"),
       [],
     ),
   };
