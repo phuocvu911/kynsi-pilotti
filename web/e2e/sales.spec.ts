@@ -24,6 +24,9 @@ test("without employees, the owner is sent to add one", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Add a worker" })).toBeVisible();
 });
 
+const save = (page: Page) => page.getByRole("button", { name: "Save" }).click();
+const saved = (page: Page) => page.getByText("Saved", { exact: true });
+
 test("the owner enters today's sales for each employee", async ({ page }) => {
   await addWorkers(page, { Anh: "chair_renter", Liisa: "employee", Minna: "employee" });
   await expect(page.getByText("Monday 11 January")).toBeVisible();
@@ -31,9 +34,9 @@ test("the owner enters today's sales for each employee", async ({ page }) => {
 
   await page.getByLabel("Liisa").fill("240,5");
   await page.getByLabel("Minna").fill("1 310");
-  await page.getByLabel("Minna").blur();
-  await expect(page.getByText("Saved")).toHaveCount(2);
   await expect(page.getByText("1 550,50 €")).toBeVisible();
+  await save(page);
+  await expect(saved(page)).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel("Liisa")).toHaveValue("240,50");
@@ -41,62 +44,47 @@ test("the owner enters today's sales for each employee", async ({ page }) => {
   await expect(page.getByText("1 550,50 €")).toBeVisible();
 });
 
-test("an amount that can't be read is not saved", async ({ page }) => {
+test("amounts that can't be read are not saved", async ({ page }) => {
   await addWorkers(page, { Minna: "employee" });
   const amount = page.getByLabel("Minna");
   await amount.fill("240,50");
-  await amount.blur();
-  await expect(page.getByText("Saved")).toBeVisible();
+  await save(page);
+  await expect(saved(page)).toBeVisible();
 
-  await amount.fill("1.310");
-  await amount.blur();
-  await expect(page.getByRole("alert")).toContainText("Write it like 1310,50");
-  await amount.fill("100000,01");
-  await amount.blur();
-  await expect(page.getByRole("alert")).toContainText("can’t be more than 100 000 €");
-  await amount.fill("");
-  await amount.blur();
-  await expect(page.getByRole("alert")).toContainText("Write 0");
+  for (const [text, message] of [
+    ["1.310", "Write it like 1310,50"],
+    ["100000,01", "can’t be more than 100 000 €"],
+    ["", "Write 0"],
+  ]) {
+    await amount.fill(text);
+    await save(page);
+    await expect(page.getByRole("alert")).toContainText(message);
+    await expect(saved(page)).toBeHidden();
+  }
 
+  page.on("dialog", (dialog) => dialog.accept());
   await page.reload();
   await expect(amount).toHaveValue("240,50");
   await amount.fill("0");
-  await amount.blur();
-  await expect(page.getByText("Saved")).toBeVisible();
+  await save(page);
+  await expect(saved(page)).toBeVisible();
 });
 
-test("an amount that did not reach the server can be sent again", async ({ page }) => {
-  await addWorkers(page, { Minna: "employee" });
-  await page.route("**/api/sales/*/*", (route) => route.abort(), { times: 1 });
+test("an amount that did not reach the server stays and can be saved again", async ({ page }) => {
+  await addWorkers(page, { Liisa: "employee", Minna: "employee" });
+  await page.route("**/api/sales/*/2", (route) => route.abort(), { times: 1 });
+  await page.getByLabel("Liisa").fill("100");
   await page.getByLabel("Minna").fill("240,50");
-  await page.getByLabel("Minna").blur();
+  await save(page);
   await expect(page.getByRole("alert")).toContainText("Not saved");
-
-  await page.getByRole("button", { name: "Save again" }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await page.reload();
   await expect(page.getByLabel("Minna")).toHaveValue("240,50");
-});
+  await expect(saved(page)).toBeHidden();
 
-test("a correction made during a slow save is the one that is kept", async ({ page }) => {
-  await addWorkers(page, { Minna: "employee" });
-  await page.route(
-    "**/api/sales/*/*",
-    async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      await route.continue();
-    },
-    { times: 1 },
-  );
-  const amount = page.getByLabel("Minna");
-  await amount.fill("240,50");
-  await amount.blur();
-  await amount.fill("250");
-  await amount.blur();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await page.waitForTimeout(1000);
+  await save(page);
+  await expect(saved(page)).toBeVisible();
   await page.reload();
-  await expect(amount).toHaveValue("250,00");
+  await expect(page.getByLabel("Liisa")).toHaveValue("100,00");
+  await expect(page.getByLabel("Minna")).toHaveValue("240,50");
 });
 
 test("the owner fills in a day that was missed", async ({ page }) => {
@@ -104,12 +92,14 @@ test("the owner fills in a day that was missed", async ({ page }) => {
   const amount = page.getByLabel("Minna");
   await expect(page.getByRole("button", { name: "Next day" })).toBeDisabled();
   await amount.fill("240,50");
+  await save(page);
+  await expect(saved(page)).toBeVisible();
   await page.getByRole("button", { name: "Previous day" }).click();
   await expect(page.getByText("Sunday 10 January")).toBeVisible();
   await expect(amount).toHaveValue("");
   await amount.fill("99");
-  await amount.blur();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await save(page);
+  await expect(saved(page)).toBeVisible();
 
   await page.getByRole("button", { name: "Next day" }).click();
   await expect(page.getByText("Monday 11 January")).toBeVisible();
@@ -120,15 +110,51 @@ test("the owner fills in a day that was missed", async ({ page }) => {
   await expect(amount).toHaveValue("");
 });
 
-test("a save that fails after the owner moved on is still reported", async ({ page }) => {
+// Playwright answers "cancel" to every question unless a test says otherwise.
+test("leaving with an unsaved amount asks first", async ({ page }) => {
   await addWorkers(page, { Minna: "employee" });
-  await page.route("**/api/sales/*/*", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await route.abort();
-  });
-  await page.getByLabel("Minna").fill("240,50");
   await page.getByRole("link", { name: "Workers" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Not saved: Minna, Monday 11 January, 240,50 €",
-  );
+  await page.getByRole("link", { name: "Sales" }).click();
+  const amount = page.getByLabel("Minna");
+  await amount.fill("1.310");
+  let questions = 0;
+  page.on("dialog", () => questions++);
+
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await page.getByLabel("Day", { exact: true }).fill("2027-01-05");
+  await page.getByRole("link", { name: "Workers" }).click();
+  await page.evaluate(() => history.back());
+  await expect.poll(() => questions).toBe(4);
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect.poll(() => questions).toBe(5);
+  await expect(page.getByText("Monday 11 January")).toBeVisible();
+  await expect(amount).toHaveValue("1.310");
+
+  page.removeAllListeners("dialog");
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("link", { name: "Workers" }).click();
+  await expect(page.getByRole("heading", { name: "Workers" })).toBeVisible();
+});
+
+test("closing the page with an unsaved amount asks first", async ({ page }) => {
+  await addWorkers(page, { Minna: "employee" });
+  await page.getByLabel("Minna").fill("240,50");
+  const question = page.waitForEvent("dialog");
+  await page.close({ runBeforeUnload: true });
+  expect((await question).type()).toBe("beforeunload");
+});
+
+test("a login that ends during a save keeps the amounts on the screen", async ({
+  page,
+  context,
+}) => {
+  await addWorkers(page, { Minna: "employee" });
+  await page.getByLabel("Minna").fill("240,50");
+  await context.clearCookies();
+  await save(page);
+  await expect(page.getByRole("alert")).toContainText("your login has ended");
+  await expect(page.getByLabel("Minna")).toHaveValue("240,50");
+
+  await page.getByRole("button", { name: "Log in again" }).click();
+  await expect(page.getByLabel("Email")).toBeVisible();
 });
