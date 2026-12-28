@@ -76,7 +76,7 @@ test("an amount that did not reach the server stays and can be saved again", asy
   await page.getByLabel("Liisa").fill("100");
   await page.getByLabel("Minna").fill("240,50");
   await save(page);
-  await expect(page.getByRole("alert")).toContainText("Not saved");
+  await expect(page.getByRole("alert")).toContainText("save again");
   await expect(page.getByLabel("Minna")).toHaveValue("240,50");
   await expect(saved(page)).toBeHidden();
 
@@ -144,7 +144,9 @@ test("leaving with an unsaved amount asks first", async ({ page }) => {
 
 test("closing the page with an unsaved amount asks first", async ({ page }) => {
   await addWorkers(page, { Minna: "employee" });
-  await page.getByLabel("Minna").fill("240,50");
+  // Browsers only ask when the page has been touched.
+  await page.getByLabel("Minna").click();
+  await page.keyboard.type("240,50");
   const question = page.waitForEvent("dialog");
   await page.close({ runBeforeUnload: true });
   expect((await question).type()).toBe("beforeunload");
@@ -158,9 +160,62 @@ test("a login that ends during a save keeps the amounts on the screen", async ({
   await page.getByLabel("Minna").fill("240,50");
   await context.clearCookies();
   await save(page);
-  await expect(page.getByRole("alert")).toContainText("your login has ended");
+  await expect(page.getByRole("alert")).toContainText("Monday 11 January");
   await expect(page.getByLabel("Minna")).toHaveValue("240,50");
 
   await page.getByRole("button", { name: "Log in again" }).click();
   await expect(page.getByLabel("Email")).toBeVisible();
+});
+
+test("a save whose answer gets lost counts as unsaved", async ({ page }) => {
+  await addWorkers(page, { Minna: "employee" });
+  const amount = page.getByLabel("Minna");
+  await amount.fill("240");
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+
+  await page.route(
+    "**/api/sales/*/*",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await amount.fill("250");
+  await save(page);
+  await expect(page.getByRole("alert")).toBeVisible();
+
+  await amount.fill("240");
+  await save(page);
+  await expect(saved(page)).toBeVisible();
+  await page.reload();
+  await expect(amount).toHaveValue("240,00");
+});
+
+test("amounts can't be changed while they are being saved or while logging out", async ({
+  page,
+}) => {
+  await addWorkers(page, { Minna: "employee" });
+  const slowly = async (path: string) =>
+    page.route(path, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+  await slowly("**/api/sales/*/*");
+  await slowly("**/api/logout");
+  const amount = page.getByLabel("Minna");
+  await amount.fill("240");
+  await save(page);
+  await amount.focus();
+  await page.keyboard.type("9");
+  await expect(amount).toHaveValue("240");
+  await expect(saved(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByRole("button", { name: "Logging out…" })).toBeVisible();
+  await amount.focus();
+  await page.keyboard.type("9");
+  await expect(amount).toHaveValue("240,00");
+  await expect(page.getByText("You are logged out.")).toBeVisible();
 });
