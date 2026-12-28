@@ -20,8 +20,18 @@ The API and web tasks share no files, so they can be written at the same time.
 - [x] `feat(workers)`: the API adds and lists workers, each an employee or a chair renter
 - [x] `feat(workers)`: phone-sized screen for adding and listing workers, added to the browser run
 - [x] `feat(sales)`: the API saves, corrects and lists one total per employee per day
-- [ ] `feat(sales)`: phone-sized screen for entering a day's sales, added to the browser run
+- [x] `feat(sales)`: phone-sized screen for entering a day's sales, added to the browser run
 
-## Putting it online
+## Split percentages, days 1 and 2
+
+The database and money tasks go to Hoang for review, about one or two a day.
+
+- [x] `feat(splits)`: the API keeps each employee's percentage with a start date
+- [x] `feat(splits)`: the owner sets an employee's percentage on the workers screen
+- [ ] `feat(splits)`: the API keeps VAT rates with start dates and calculates each employee's share for a month
+- [ ] `feat(splits)`: phone-sized screen for the monthly split
+- [ ] `feat(vat)`: the owner changes the VAT rate from a date in the app
+
+## Putting it online, by day 5
 
 Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers.

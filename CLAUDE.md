@@ -2,7 +2,7 @@
 
 A private tool for the owner of one nail salon in Finland. It replaces work the owner does by hand (employee splits, rent invoices, VAT), then adds profit and inventory. Bookings stay in Timma, a separate product.
 
-- Read `docs/plan.md` before starting a feature: scope, build order, and questions the owner has not answered.
+- Read `docs/plan.md` before starting a feature: scope, build order, and the assumptions made for the owner.
 - Read `GLOSSARY.md` before naming anything in code, tests or the UI.
 
 ## Stack
@@ -25,7 +25,7 @@ Tests go only at seams Hoang has confirmed. For a new seam, propose it with what
 
 React components have no tests of their own while they hold little logic.
 
-Backend tests that need a database use real PostgreSQL. Expected money values are literals from the worked example under Money, or ones Hoang supplies. The owner's real month is checked outside the repository, so no real pay is committed.
+Backend tests that need a database use real PostgreSQL. Expected money values are literals from the worked example under Money, ones Hoang supplies, or the sample month, whose results are worked out separately from the code. The owner's real month is checked outside the repository, so no real pay is committed.
 
 ## Git workflow
 
@@ -57,7 +57,7 @@ After a successful merge, the PR's branch is deleted. GitHub does that by itself
 
 ## Money
 
-- Store and calculate amounts as integer euro cents. Use exact arithmetic for VAT and percentages. Round only an amount that is shown or paid, and never calculate from a rounded one. Whether shares round per day or per month is open in `docs/plan.md`.
+- Store and calculate amounts as integer euro cents. Use exact arithmetic for VAT and percentages. Round only an amount that is shown or paid, and never calculate from a rounded one. Shares round once a month, an assumption in `docs/plan.md`.
 - Sales are entered including VAT. Remove VAT first, then apply the split percentage.
 - Worked example, 25.5% VAT and a 50% split: €100.00 with VAT, €79.68 without, €39.84 share.
 - VAT rates and split percentages have start dates, so a change leaves earlier months as they were.
@@ -70,4 +70,4 @@ After a successful merge, the PR's branch is deleted. GitHub does that by itself
 - Store no customer data. Employee pay is personal data: keep it out of logs, fixtures and commits, and use invented names in tests.
 - Host everything in the EU.
 - Design for a phone first, in English. Entering a day's sales should take under a minute.
-- When a task depends on an open question in `docs/plan.md`, use the default given there, or ask Hoang if there is none.
+- When a task depends on an assumption in `docs/plan.md`, build with it and make its number something the owner can change in the app. Ask Hoang if there is none.
