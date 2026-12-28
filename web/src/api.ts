@@ -187,6 +187,8 @@ export async function removeSplit({
 export interface Share {
   workerId: number;
   salesCents: number;
+  // Corrects sales of closed months. The amounts below include it.
+  correctionCents: number;
   salesWithoutVatCents: number | null;
   shareCents: number | null;
   missing: { what: "percentage" | "vatRate"; day: string } | null;
@@ -239,6 +241,69 @@ export async function closeMonth(
     if (response.status === 409) {
       const { closeFirst } = (await response.json()) as { closeFirst?: string };
       return closeFirst === undefined ? "refused" : { closeFirst };
+    }
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// Adds an amount to what an employee sold on a day in a closed month. Negative takes sales back.
+export interface Correction {
+  // A UUID made here, so that sending it again after a lost answer doesn't pay it twice.
+  id: string;
+  workerId: number;
+  day: string;
+  amountCents: number;
+}
+
+// The corrections paid in a month.
+export async function fetchCorrections(
+  month: string,
+  signal: AbortSignal,
+): Promise<Correction[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/corrections/${month}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { corrections: Correction[] }).corrections;
+  } catch {
+    return "failed";
+  }
+}
+
+// "alreadySaved" means that the server has another correction with this id, from an earlier try.
+export async function saveCorrection({
+  id,
+  ...body
+}: Correction): Promise<"ok" | "alreadySaved" | { refused: string } | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/corrections/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 409) {
+      const { error } = (await response.json()) as { error: string };
+      return error === "another correction has that id" ? "alreadySaved" : { refused: error };
+    }
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function removeCorrection(
+  id: string,
+): Promise<"ok" | { refused: string } | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/corrections/${id}`, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    if (response.status === 409) {
+      const { error } = (await response.json()) as { error: string };
+      return { refused: error };
     }
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
