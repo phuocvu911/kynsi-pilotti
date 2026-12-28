@@ -85,7 +85,7 @@ func answerCorrectionChange(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, corrections.ErrNoCorrection), errors.Is(err, sales.ErrNoEmployee):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, corrections.ErrDayIsOpen), errors.Is(err, corrections.ErrNoPercentage),
-		errors.Is(err, corrections.ErrTooMuch):
+		errors.Is(err, corrections.ErrTooMuch), errors.Is(err, corrections.ErrIDUsed):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		changeError(w, r, err)

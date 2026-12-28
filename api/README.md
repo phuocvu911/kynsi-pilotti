@@ -112,11 +112,11 @@ Sales, percentages and VAT rates that start or fall in a closed month can't be s
 | --- | --- |
 | `GET /api/corrections/2027-02` | 200 with `{"corrections": [{"id", "workerId", "day", "amountCents"}]}`, those paid in that month, or 400 if the month is invalid |
 | `PUT /api/corrections/{id}` with `{"workerId", "day", "amountCents"}` | 204, 400 if a value is invalid, 404 if there is no such employee, or 409 if it can't be corrected |
-| `DELETE /api/corrections/{id}` | 204, 404 if there is none, or 409 if it is in a closed month |
+| `DELETE /api/corrections/{id}` | 204, 404 if there is none, or 409 if it is in a closed month or if the other corrections would take back more than was sold |
 
 A correction adds `amountCents`, including VAT, to an employee's sales on a day in a closed month. A negative amount takes sales back, but never more than was sold that day. The VAT rate and percentage of that day apply, and the share is paid in the month after the newest closed one.
 
-The id is a UUID that the app makes. Sending the same id again replaces the correction, so nothing is paid twice after a lost answer.
+The id is a UUID that the app makes. Sending the same correction again answers 204 and changes nothing, so nothing is paid twice after a lost answer. A saved correction can only be deleted, not replaced.
 
 ## Schema
 
