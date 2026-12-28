@@ -25,12 +25,13 @@ test.afterAll(() => {
   slowNetwork.close();
 });
 
-const workersScreen = (page: Page) => page.getByRole("heading", { name: "Workers" });
+// The text shows once every request of the first screen has been answered.
+const firstScreen = (page: Page) => page.getByText("No employees yet");
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
   await logIn(page);
-  await expect(workersScreen(page)).toBeVisible();
+  await expect(firstScreen(page)).toBeVisible();
 });
 
 // Reloads a page whose 15 minutes are over, and returns while its refresh is under way.
@@ -46,7 +47,7 @@ async function startSlowRefresh(page: Page, delay: number) {
 test("reloading during a refresh keeps the owner logged in", async ({ page }) => {
   await startSlowRefresh(page, 1500);
   await page.reload();
-  await expect(workersScreen(page)).toBeVisible();
+  await expect(firstScreen(page)).toBeVisible();
 });
 
 test("closing a tab during its refresh keeps the other tabs logged in", async ({
@@ -57,13 +58,13 @@ test("closing a tab during its refresh keeps the other tabs logged in", async ({
   const other = await context.newPage();
   await other.goto("/");
   await page.close();
-  await expect(workersScreen(other)).toBeVisible();
+  await expect(firstScreen(other)).toBeVisible();
 });
 
 test("logging out after closing a tab during its refresh is final", async ({ page, context }) => {
   const other = await context.newPage();
   await other.goto("/");
-  await expect(workersScreen(other)).toBeVisible();
+  await expect(firstScreen(other)).toBeVisible();
   await startSlowRefresh(page, 1500);
   await page.close();
 
@@ -95,7 +96,7 @@ test("tabs that wait for a refresh use its result", async ({ page, context }) =>
   await startSlowRefresh(page, 1500);
   const others = [await context.newPage(), await context.newPage()];
   await Promise.all(others.map((other) => other.goto("/")));
-  for (const tab of [page, ...others]) await expect(workersScreen(tab)).toBeVisible();
+  for (const tab of [page, ...others]) await expect(firstScreen(tab)).toBeVisible();
   expect(refreshes).toBe(1);
 });
 
@@ -104,7 +105,7 @@ test("the owner can try again right after a refresh fails", async ({ page }) => 
   await page.context().clearCookies({ name: "access_token" });
   await page.reload();
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(workersScreen(page)).toBeVisible({ timeout: 3000 });
+  await expect(firstScreen(page)).toBeVisible({ timeout: 3000 });
 });
 
 // Safari clears it after a week without a visit, but keeps the cookies.
@@ -112,12 +113,12 @@ test("the owner stays logged in when the browser clears its local storage", asyn
   await page.evaluate(() => localStorage.clear());
   await page.context().clearCookies({ name: "access_token" });
   await page.reload();
-  await expect(workersScreen(page)).toBeVisible();
+  await expect(firstScreen(page)).toBeVisible();
 });
 
 test("a phone clock that was set back does not block the app", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("login", String(Date.now() + 3_600_000)));
   await page.context().clearCookies({ name: "access_token" });
   await page.reload();
-  await expect(workersScreen(page)).toBeVisible();
+  await expect(firstScreen(page)).toBeVisible();
 });
