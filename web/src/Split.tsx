@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { addMonths, formatDate, formatMonth, isClosed, today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { cardClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
 
 // What the split gives each employee for a month.
@@ -89,7 +90,8 @@ export function Split({
             variant="outline"
             aria-label="Next month"
             disabled={month >= thisMonth}
-            className={arrowClass}
+            focusableWhenDisabled
+            className={cn(arrowClass, "aria-disabled:opacity-50")}
             onClick={() => handleMonth(addMonths(month, 1))}
           >
             <ChevronRight aria-hidden="true" className="size-5" />
@@ -138,11 +140,21 @@ export function Split({
   );
 }
 
+const unknown = (
+  <>
+    <span aria-hidden="true">–</span>
+    <span className="sr-only">not known yet</span>
+  </>
+);
+
 function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) {
   const names = new Map(workers.map(({ id, name }) => [id, name]));
   const rows = shares
     .map((share) => ({ ...share, name: names.get(share.workerId) ?? "Unknown employee" }))
     .toSorted((a, b) => a.name.localeCompare(b.name, "fi"));
+  const withoutSales = workers.filter(
+    ({ id, kind }) => kind === "employee" && !shares.some(({ workerId }) => workerId === id),
+  );
   const total = totalShares(shares);
   return (
     <>
@@ -152,7 +164,7 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
             <p className="flex items-baseline justify-between gap-3">
               <span className="min-w-0 text-lg font-medium wrap-anywhere">{name}</span>{" "}
               <span className="shrink-0 text-xl font-semibold tabular-nums">
-                {shareCents === null ? "–" : formatEuros(shareCents)}
+                {shareCents === null ? unknown : formatEuros(shareCents)}
               </span>
             </p>
             <p className="flex justify-between gap-3 text-sm text-muted-foreground tabular-nums">
@@ -180,10 +192,15 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
           </li>
         ))}
       </ul>
+      {withoutSales.length > 0 && (
+        <p className="border-t pt-4 text-muted-foreground wrap-anywhere">
+          No sales entered for {withoutSales.map(({ name }) => name).join(", ")}
+        </p>
+      )}
       <p className="flex items-baseline justify-between gap-3 border-t pt-4">
         <span className="font-medium">Total shares</span>{" "}
         <span className="text-2xl font-semibold tabular-nums">
-          {total === null ? "–" : formatEuros(total)}
+          {total === null ? unknown : formatEuros(total)}
         </span>
       </p>
     </>

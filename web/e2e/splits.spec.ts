@@ -174,3 +174,21 @@ test("a typed percentage is not dropped without a question", async ({ page }) =>
   await expect(page.getByLabel("Percentage", { exact: true })).toBeHidden();
   expect(questions).toBe(3);
 });
+
+test("without a connection, the form and what is typed stay", async ({ page }) => {
+  await addWorker(page, "Minna", "Employee");
+  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await savePercentage(page, "50", "2026-01-01");
+  await expect(page.getByText("50 % since 1 Jan 2026")).toBeVisible();
+
+  await page.route("**/api/**", (route) => route.abort());
+  await savePercentage(page, "60", "2027-02-01");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not confirm" })).toBeVisible();
+  await expect(page.getByText("This list may be out of date")).toBeVisible();
+  await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("60");
+
+  await page.unroute("**/api/**");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("60 % from 1 Feb 2027")).toBeVisible();
+  await expect(page.getByText("This list may be out of date")).toBeHidden();
+});
