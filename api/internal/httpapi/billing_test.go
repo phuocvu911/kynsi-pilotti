@@ -79,7 +79,7 @@ func TestBillingDetailsThatMakeNoSenseAreRefused(t *testing.T) {
 		{"/api/business", salon, "1234567-1", "0000006-0", "businessId"},
 		{"/api/business", salon, "Mallikatu 1 A", "", "street"},
 		{"/api/business", salon, "00100", "0010", "postalCode"},
-		{"/api/business", salon, "Helsinki", "Hel\\nsinki", "city"},
+		{"/api/business", salon, "Helsinki", "Hel\\u0007sinki", "city"},
 		{"/api/business", salon, "FI2112345600000785", "FI2112345600000786", "iban"},
 		{"/api/business", salon, "FI2112345600000785", "FI21", "iban"},
 		// Their check digits are right, but a Finnish account has 18 characters.
