@@ -100,12 +100,15 @@ export function LoggedIn({
           </a>
         ))}
       </nav>
-      <Screen
-        focusOnOpen={focusOnOpen || moved}
-        confirmLeaving={confirmLeaving}
-        onUnsavedChange={onUnsavedChange}
-        onLoginEnded={onLoginEnded}
-      />
+      {/* Nothing can be typed that logging out would lose. */}
+      <div inert={sending}>
+        <Screen
+          focusOnOpen={focusOnOpen || moved}
+          confirmLeaving={confirmLeaving}
+          onUnsavedChange={onUnsavedChange}
+          onLoginEnded={onLoginEnded}
+        />
+      </div>
       <footer className="mt-10 flex flex-col gap-4 text-center">
         <p className="text-sm text-muted-foreground wrap-anywhere">Logged in as {email}</p>
         {failed && (

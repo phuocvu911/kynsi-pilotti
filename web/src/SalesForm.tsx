@@ -4,6 +4,7 @@ import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatDay } from "@/lib/day";
 import { centsToInput, formatEuros, inputToCents } from "@/lib/money";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,7 @@ const errorMessages = {
   empty: "Not saved. Write 0 if there were no sales.",
   unreadable: "Not saved. Write it like 1310,50.",
   invalid: "Not saved. One day can’t be more than 100 000 €.",
-  failed: "Not saved. Check your connection, or try again in a moment.",
+  failed: "Could not confirm that this is saved. Check your connection, then save again.",
 };
 type RowError = keyof typeof errorMessages;
 
@@ -33,6 +34,8 @@ export function SalesForm({
   // All by employee id.
   const [totals, setTotals] = useState(initialTotals);
   const [typed, setTyped] = useState<ReadonlyMap<number, string>>(new Map());
+  // Employees whose last save got no answer, so the server may have the old amount or the new one.
+  const [unconfirmed, setUnconfirmed] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState<ReadonlyMap<number, RowError>>(new Map());
   const [state, setState] = useState<"idle" | "saving" | "saved" | "loginEnded">("idle");
 
@@ -41,12 +44,14 @@ export function SalesForm({
     const text = typed.get(employee.id) ?? (saved === undefined ? "" : centsToInput(saved));
     const isEmpty = text.trim() === "";
     const cents = inputToCents(text);
+    const changed =
+      unconfirmed.has(employee.id) || (isEmpty ? saved !== undefined : cents !== saved);
     return {
       employee,
       text,
       isEmpty,
       cents,
-      changed: isEmpty ? saved !== undefined : cents !== saved,
+      changed,
     };
   });
   const changedRows = rows.filter(({ changed }) => changed);
@@ -79,18 +84,23 @@ export function SalesForm({
 
     const nextTotals = new Map(totals);
     const nextTyped = new Map(typed);
+    const nextUnconfirmed = new Set(unconfirmed);
     const nextErrors = new Map<number, RowError>();
     let loginEnded = false;
     for (const { id, cents, result } of results) {
       if (result === "loggedOut") loginEnded = true;
-      else if (result !== "ok") nextErrors.set(id, result);
-      else {
+      else if (result !== "ok") {
+        nextErrors.set(id, result);
+        if (result === "failed") nextUnconfirmed.add(id);
+      } else {
         nextTotals.set(id, cents);
         nextTyped.delete(id);
+        nextUnconfirmed.delete(id);
       }
     }
     setTotals(nextTotals);
     setTyped(nextTyped);
+    setUnconfirmed(nextUnconfirmed);
     setErrors(nextErrors);
     if (loginEnded) setState("loginEnded");
     else setState(nextErrors.size > 0 ? "idle" : "saved");
@@ -149,8 +159,8 @@ export function SalesForm({
       {state === "loginEnded" ? (
         <>
           <ErrorMessage>
-            Not everything was saved, because your login has ended. Write the amounts down, then log
-            in again.
+            Not everything for {formatDay(day)} was saved, because your login has ended. Write the
+            amounts down, then log in again.
           </ErrorMessage>
           <Button type="button" className="h-12 w-full rounded-xl text-base" onClick={onLoginEnded}>
             Log in again

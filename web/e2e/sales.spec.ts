@@ -149,7 +149,10 @@ test("closing the page with an unsaved amount asks first", async ({ page }) => {
   await page.keyboard.type("240,50");
   const question = page.waitForEvent("dialog");
   await page.close({ runBeforeUnload: true });
-  expect((await question).type()).toBe("beforeunload");
+  const dialog = await question;
+  expect(dialog.type()).toBe("beforeunload");
+  // Playwright can't end the test while the question is open.
+  await dialog.accept();
 });
 
 test("a login that ends during a save keeps the amounts on the screen", async ({
