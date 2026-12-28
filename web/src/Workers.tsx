@@ -8,9 +8,13 @@ import { WorkerList } from "@/WorkerList";
 
 export function Workers({
   focusOnOpen,
+  confirmLeaving,
+  onUnsavedChange,
   onLoginEnded,
 }: {
   focusOnOpen: boolean;
+  confirmLeaving: () => boolean;
+  onUnsavedChange: (unsaved: boolean) => void;
   onLoginEnded: () => void;
 }) {
   const [loaded, setLoaded] = useState<
@@ -63,7 +67,13 @@ export function Workers({
             </>
           )}
           {typeof loaded === "object" && (
-            <WorkerList {...loaded} onSplitChanged={load} onLoginEnded={onLoginEnded} />
+            <WorkerList
+              {...loaded}
+              confirmLeaving={confirmLeaving}
+              onUnsavedChange={onUnsavedChange}
+              onSplitSent={load}
+              onLoginEnded={onLoginEnded}
+            />
           )}
         </section>
         <AddWorkerForm onAdded={load} onLoginEnded={onLoginEnded} />
