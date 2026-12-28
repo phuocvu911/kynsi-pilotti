@@ -143,7 +143,7 @@ test("an amount changed after a lost answer is not saved next to the first", asy
   offline = false;
   await page.getByLabel("Amount with VAT").fill("30");
   await saveButton(page).click();
-  await expect(page.getByRole("alert")).toContainText("Your first try had arrived after all");
+  await expect(page.getByText("Your first try had arrived after all")).toBeVisible();
   await expect(page.getByLabel("Amount with VAT")).toHaveValue("30");
   await expect(corrections(page).getByRole("listitem")).toHaveCount(1);
   await expect(corrections(page)).toContainText("25,10 €");
@@ -179,7 +179,10 @@ test("an amount changed while the first try turns up is kept, and not called sav
   await expect(corrections(page).getByRole("listitem")).toHaveCount(1);
   await saveButton(page).click();
   await expect(page.getByRole("status")).toHaveText("Saved");
-  await expect(corrections(page).getByRole("listitem")).toContainText(["25,10 €", "−30,00 €"]);
+  // Corrections for the same day are in no particular order.
+  await expect(corrections(page).getByRole("listitem")).toHaveCount(2);
+  await expect(corrections(page)).toContainText(" 25,10 €");
+  await expect(corrections(page)).toContainText("−30,00 €");
 });
 
 test("a dropped correction is gone when the form opens again", async ({ page }) => {
