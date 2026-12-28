@@ -85,3 +85,39 @@ test("a visitor who is not logged in never waits for a refresh", async ({ page, 
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
   expect(refreshes).toBe(0);
 });
+
+// A needless refresh is a risk: closing its tab could make the next one send a used token.
+test("tabs that wait for a refresh use its result", async ({ page, context }) => {
+  let refreshes = 0;
+  context.on("request", (request) => {
+    if (request.url().endsWith("/api/refresh")) refreshes++;
+  });
+  await startSlowRefresh(page, 1500);
+  const others = [await context.newPage(), await context.newPage()];
+  await Promise.all(others.map((other) => other.goto("/")));
+  for (const tab of [page, ...others]) await expect(workersScreen(tab)).toBeVisible();
+  expect(refreshes).toBe(1);
+});
+
+test("the owner can try again right after a refresh fails", async ({ page }) => {
+  await page.route("**/api/refresh", (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await page.context().clearCookies({ name: "access_token" });
+  await page.reload();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(workersScreen(page)).toBeVisible({ timeout: 3000 });
+});
+
+// Safari clears it after a week without a visit, but keeps the cookies.
+test("the owner stays logged in when the browser clears its local storage", async ({ page }) => {
+  await page.evaluate(() => localStorage.clear());
+  await page.context().clearCookies({ name: "access_token" });
+  await page.reload();
+  await expect(workersScreen(page)).toBeVisible();
+});
+
+test("a phone clock that was set back does not block the app", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("login", String(Date.now() + 3_600_000)));
+  await page.context().clearCookies({ name: "access_token" });
+  await page.reload();
+  await expect(workersScreen(page)).toBeVisible();
+});
