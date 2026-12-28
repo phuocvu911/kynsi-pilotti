@@ -14,7 +14,7 @@ if (!new URL(databaseURL).pathname.endsWith("_test")) {
 
 export const owner = { email: "owner@example.com", password: "only-for-browser-tests" };
 
-// Empties every table, then creates the owner's login with the same command used for the real one.
+// Empties every table except for the VAT rate that a new database starts with, then creates the owner's login with the same command used for the real one.
 export async function startFresh() {
   const client = new Client(databaseURL);
   await client.connect();
@@ -24,6 +24,9 @@ export async function startFresh() {
     );
     const tables = rows.map((row) => escapeIdentifier(row.tablename)).join(", ");
     await client.query(`TRUNCATE ${tables} RESTART IDENTITY`);
+    await client.query(
+      "INSERT INTO vat_rates (start_date, basis_points) VALUES ('2024-09-01', 2550)",
+    );
   } finally {
     await client.end();
   }
