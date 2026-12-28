@@ -21,25 +21,38 @@ docker compose -f ../compose.yaml exec postgres createdb -U kynsi kynsi_test
 ```sh
 export DATABASE_URL='postgres://kynsi:kynsi-local-only@localhost:5432/kynsi?sslmode=disable'
 go run ./cmd/set-owner -email owner@example.com   # asks for a password
-ALLOW_HTTP_COOKIES=true go run ./cmd/server
+JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
 curl http://localhost:8080/healthz
 ```
 
 Both commands bring the database schema up to date first.
 
+- `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
 - `ALLOW_HTTP_COOKIES=true` lets login work without HTTPS. Use it only for local development.
-- `set-owner` also replaces a forgotten password. It ends every session.
+- `set-owner` also replaces a forgotten password. It ends every login, as described below.
 
 ## Login
 
 | Request | Answer |
 | --- | --- |
-| `POST /api/login` with `{"email", "password"}` | 204 and a session cookie for 30 days, or 401 |
+| `POST /api/login` with `{"email", "password"}` | 204 and two cookies, or 401 |
+| `POST /api/refresh` | 204 and two new cookies, or 401 when the owner has to log in again |
 | `POST /api/logout` | 204 |
 | `GET /api/me` | 200 with `{"email"}`, or 401 |
 
-Every other path under `/api/` answers 401 without a login. Add new routes to the private mux in `internal/httpapi/httpapi.go`.
+The two cookies are hidden from JavaScript:
+
+- **`access_token`** is a JWT that lasts 15 minutes. Private paths check only this, without the database.
+- **`refresh_token`** is a UUID that lasts 30 days and works once. Each refresh marks it as used and gives out the next one, with 30 new days. The database keeps only its hash.
+
+A used refresh token that comes back may be stolen, so it ends that login: whoever holds the newest one has to log in again too. Logins on other devices go on.
+
+An access token cannot be taken back. After a logout, a new password or a stolen refresh token, a copy of it still works until its 15 minutes are over.
+
+Two refreshes at once with the same token look like theft. A client must send them one at a time.
+
+Every other path under `/api/` answers 401 without a valid access token. Add new routes to the private mux in `internal/httpapi/httpapi.go`.
 
 ## Workers
 
