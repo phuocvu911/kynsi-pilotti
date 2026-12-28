@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { logIn, startFresh } from "./test-app.ts";
 
-test.beforeEach(startFresh);
+test.beforeEach(async ({ page }) => {
+  await startFresh();
+  await logIn(page);
+  await page.getByRole("link", { name: "Workers" }).click();
+});
 
 test("the owner adds an employee and a chair renter, and both are saved", async ({ page }) => {
-  await logIn(page);
   await expect(page.getByText("No workers yet")).toBeVisible();
 
   await page.getByLabel("Name").fill("Minna");
@@ -22,7 +25,6 @@ test("the owner adds an employee and a chair renter, and both are saved", async 
 });
 
 test("a second worker with the same name is refused", async ({ page }) => {
-  await logIn(page);
   await page.getByLabel("Name").fill("Minna");
   await page.getByRole("radio", { name: "Employee" }).check();
   await page.getByRole("button", { name: "Add worker" }).click();
@@ -36,7 +38,6 @@ test("a second worker with the same name is refused", async ({ page }) => {
 });
 
 test("the next name can be typed while the last one is being saved", async ({ page }) => {
-  await logIn(page);
   await page.route("**/api/workers", async (route) => {
     if (route.request().method() === "POST") {
       await expect(page.getByLabel("Name")).toHaveValue("Anh");

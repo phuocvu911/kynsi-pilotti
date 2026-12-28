@@ -3,14 +3,14 @@ import { logIn, startFresh } from "./test-app.ts";
 
 test.beforeEach(startFresh);
 
-const workersScreen = (page: Page) => page.getByRole("heading", { name: "Workers" });
+const firstScreen = (page: Page) => page.getByRole("heading", { name: "Sales" });
 
 // Does what the browser does when the 15 minutes are over.
 const accessRunsOut = (page: Page) => page.context().clearCookies({ name: "access_token" });
 
 test("the owner stays logged in when the 15 minutes are over", async ({ page }) => {
   await logIn(page);
-  await expect(workersScreen(page)).toBeVisible();
+  await expect(firstScreen(page)).toBeVisible();
 
   await accessRunsOut(page);
   await page.getByLabel("Name").fill("Minna");
@@ -25,23 +25,23 @@ test("the owner stays logged in when the 15 minutes are over", async ({ page }) 
 
 test("tabs that refresh at the same time stay logged in", async ({ page, context }) => {
   await logIn(page);
-  await expect(workersScreen(page)).toBeVisible();
+  await expect(firstScreen(page)).toBeVisible();
   const tabs = [page, await context.newPage(), await context.newPage(), await context.newPage()];
 
   for (let round = 0; round < 5; round++) {
     await accessRunsOut(page);
     await Promise.all(tabs.map((tab) => tab.goto("/")));
-    for (const tab of tabs) await expect(workersScreen(tab)).toBeVisible();
+    for (const tab of tabs) await expect(firstScreen(tab)).toBeVisible();
   }
 });
 
 test("a used refresh token sends the owner to the login screen", async ({ page, context }) => {
   await logIn(page);
-  await expect(workersScreen(page)).toBeVisible();
+  await expect(firstScreen(page)).toBeVisible();
   const used = (await context.cookies()).filter((cookie) => cookie.name === "refresh_token");
   await accessRunsOut(page);
   await page.reload();
-  await expect(workersScreen(page)).toBeVisible();
+  await expect(firstScreen(page)).toBeVisible();
 
   await accessRunsOut(page);
   await context.addCookies(used);
