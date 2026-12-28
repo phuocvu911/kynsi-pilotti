@@ -14,13 +14,13 @@ if (!new URL(databaseURL).pathname.endsWith("_test")) {
 
 export const owner = { email: "owner@example.com", password: "only-for-browser-tests" };
 
-// Empties every table, then creates the owner's login with the same command used for the real one.
+// Empties every table except the VAT rates, which come with the migrations, then creates the owner's login with the same command used for the real one.
 export async function startFresh() {
   const client = new Client(databaseURL);
   await client.connect();
   try {
     const { rows } = await client.query<{ tablename: string }>(
-      "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations'",
+      "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'vat_rates')",
     );
     const tables = rows.map((row) => escapeIdentifier(row.tablename)).join(", ");
     await client.query(`TRUNCATE ${tables} RESTART IDENTITY`);
