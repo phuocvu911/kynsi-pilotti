@@ -46,6 +46,7 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	private.HandleFunc("GET /api/vat-rates", listVATRates(db))
 	private.HandleFunc("PUT /api/vat-rates/{day}", saveVATRate(db))
 	private.HandleFunc("DELETE /api/vat-rates/{day}", deleteVATRate(db))
+	private.HandleFunc("GET /api/vat/{month}", estimateVAT(db))
 	private.HandleFunc("GET /api/closed-months", closedMonths(db))
 	private.HandleFunc("PUT /api/closed-months/{month}", closeMonth(db, config.Now))
 	private.HandleFunc("GET /api/corrections/{month}", listCorrections(db))
