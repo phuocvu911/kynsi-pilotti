@@ -53,10 +53,6 @@ func Login(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, passwo
 	}
 	token := newRefreshToken()
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM logins WHERE NOT EXISTS
-			(SELECT FROM refresh_tokens WHERE login_id = logins.id AND expires_at > $1)`, now); err != nil {
-			return err
-		}
 		// The password may have been replaced while it was being compared. FOR SHARE waits for a
 		// replacement in progress, so no login outlives it.
 		err := tx.QueryRow(ctx, "SELECT FROM owner WHERE password_hash = $1 FOR SHARE", hash).Scan()
@@ -64,6 +60,11 @@ func Login(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, passwo
 			return ErrWrongLogin
 		}
 		if err != nil {
+			return err
+		}
+		// Only after locking the owner, like Set does, or the two could deadlock.
+		if _, err := tx.Exec(ctx, `DELETE FROM logins WHERE NOT EXISTS
+			(SELECT FROM refresh_tokens WHERE login_id = logins.id AND expires_at > $1)`, now); err != nil {
 			return err
 		}
 		var loginID int64
