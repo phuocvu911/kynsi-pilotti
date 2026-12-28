@@ -34,15 +34,16 @@ test("the owner sees each employee's share of a month", async ({ page }) => {
   await openSplit(page);
   await expect(page.getByRole("heading", { name: "February 2027" })).toBeVisible();
   await expect(page.getByText("So far this month")).toBeVisible();
-  await expect(page.getByRole("listitem")).toContainText([/Liisa.*100,00 €/, /Minna.*40,00 €/]);
+  await expect(page.getByRole("listitem")).toContainText(["Liisa 100,00 €", "Minna 40,00 €"]);
   await expect(page.getByText("140,00 €")).toBeVisible();
   await expect(page.getByRole("button", { name: "Next month" })).toBeDisabled();
 
   await page.getByRole("button", { name: "Previous month" }).click();
   await expect(page.getByRole("heading", { name: "January 2027" })).toBeVisible();
   await expect(page.getByText("So far this month")).toBeHidden();
-  await expect(page.getByRole("listitem")).toContainText([/Liisa.*39,84 €/]);
-  await expect(page.getByRole("listitem")).toContainText([/100,00 € with VAT.*79,68 € without/]);
+  await expect(page.getByRole("listitem")).toContainText(["Liisa 39,84 €"]);
+  await expect(page.getByText("Sales with VAT 100,00 €")).toBeVisible();
+  await expect(page.getByText("Sales without VAT 79,68 €")).toBeVisible();
 
   await page.getByRole("button", { name: "Previous month" }).click();
   await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
@@ -59,7 +60,7 @@ test("a missing percentage is asked for instead of guessed", async ({ page }) =>
   await openSplit(page);
   const liisa = page.getByRole("listitem").filter({ hasText: "Liisa" });
   await expect(liisa).toContainText("No percentage on 1 Feb 2027");
-  await expect(page.getByText("Total", { exact: false })).toContainText("–");
+  await expect(page.getByRole("paragraph").filter({ hasText: "Total shares" })).toContainText("–");
   await liisa.getByRole("link", { name: "Set a percentage" }).click();
   await expect(page.getByRole("heading", { name: "Workers" })).toBeVisible();
 });

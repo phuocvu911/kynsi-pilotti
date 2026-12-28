@@ -179,3 +179,27 @@ export async function removeSplit({
     return "failed";
   }
 }
+
+// An employee's sales and share for a month. An amount is null when a number it needs is missing.
+export interface Share {
+  workerId: number;
+  salesCents: number;
+  salesWithoutVatCents: number | null;
+  shareCents: number | null;
+  missing: { what: "percentage" | "vatRate"; day: string } | null;
+}
+
+// The month is written as YYYY-MM.
+export async function fetchShares(
+  month: string,
+  signal: AbortSignal,
+): Promise<Share[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/shares/${month}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { shares: Share[] }).shares;
+  } catch {
+    return "failed";
+  }
+}
