@@ -129,3 +129,53 @@ export async function saveSales(
     return "failed";
   }
 }
+
+// An employee's percentage from a day until their next one.
+export interface Split {
+  workerId: number;
+  from: string;
+  basisPoints: number;
+}
+
+export async function fetchSplits(signal: AbortSignal): Promise<Split[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/splits", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { splits: Split[] }).splits;
+  } catch {
+    return "failed";
+  }
+}
+
+export async function saveSplit({
+  workerId,
+  from,
+  basisPoints,
+}: Split): Promise<"ok" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ basisPoints }),
+    });
+    if (response.status === 204) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function removeSplit({
+  workerId,
+  from,
+}: Split): Promise<"ok" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}

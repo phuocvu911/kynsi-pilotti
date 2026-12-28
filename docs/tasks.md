@@ -26,8 +26,8 @@ The API and web tasks share no files, so they can be written at the same time.
 
 The database and money tasks go to Hoang for review, about one or two a day.
 
-- [ ] `feat(splits)`: the API keeps each employee's percentage with a start date
-- [ ] `feat(splits)`: the owner sets an employee's percentage on the workers screen
+- [x] `feat(splits)`: the API keeps each employee's percentage with a start date
+- [x] `feat(splits)`: the owner sets an employee's percentage on the workers screen
 - [ ] `feat(splits)`: the API keeps VAT rates with start dates and calculates each employee's share for a month
 - [ ] `feat(splits)`: phone-sized screen for the monthly split
 - [ ] `feat(vat)`: the owner changes the VAT rate from a date in the app

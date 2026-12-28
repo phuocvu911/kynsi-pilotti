@@ -19,11 +19,11 @@ test("the owner stays logged in when the 15 minutes are over", async ({ page }) 
   await page.getByLabel("Name").fill("Minna");
   await page.getByRole("radio", { name: "Employee" }).check();
   await page.getByRole("button", { name: "Add worker" }).click();
-  await expect(page.getByRole("listitem")).toHaveText(["Minna Employee"]);
+  await expect(page.getByRole("listitem")).toContainText(["Minna Employee"]);
 
   await accessRunsOut(page);
   await page.reload();
-  await expect(page.getByRole("listitem")).toHaveText(["Minna Employee"]);
+  await expect(page.getByRole("listitem")).toContainText(["Minna Employee"]);
 });
 
 test("tabs that refresh at the same time stay logged in", async ({ page, context }) => {

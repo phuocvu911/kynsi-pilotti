@@ -1,4 +1,6 @@
-import type { Worker, WorkerKind } from "@/api";
+import { useState } from "react";
+import type { Split, Worker, WorkerKind } from "@/api";
+import { EmployeeSplit } from "@/EmployeeSplit";
 import { Nail } from "@/Nail";
 
 const kinds: Record<WorkerKind, { label: string; color: string }> = {
@@ -6,7 +8,24 @@ const kinds: Record<WorkerKind, { label: string; color: string }> = {
   chair_renter: { label: "Chair renter", color: "var(--nail-5)" },
 };
 
-export function WorkerList({ workers }: { workers: Worker[] }) {
+export function WorkerList({
+  workers,
+  splits,
+  confirmLeaving,
+  onUnsavedChange,
+  onSplitSent,
+  onLoginEnded,
+}: {
+  workers: Worker[];
+  splits: Split[];
+  confirmLeaving: () => boolean;
+  onUnsavedChange: (unsaved: boolean) => void;
+  onSplitSent: () => void;
+  onLoginEnded: () => void;
+}) {
+  // One form at a time, so that only one can hold something unsaved.
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
   if (workers.length === 0) {
     return (
       <div className="flex flex-col gap-1">
@@ -19,12 +38,30 @@ export function WorkerList({ workers }: { workers: Worker[] }) {
     // Safari drops the list role from lists without bullets unless it is stated.
     <ul role="list" className="-my-3 divide-y">
       {workers.map(({ id, name, kind }) => (
-        <li key={id} className="flex items-center gap-3.5 py-3">
-          <svg viewBox="0 0 32 72" aria-hidden="true" className="h-9 shrink-0">
-            <Nail color={kinds[kind].color} />
-          </svg>
-          <span className="min-w-0 flex-1 text-lg font-medium wrap-anywhere">{name}</span>{" "}
-          <span className="shrink-0 text-sm text-muted-foreground">{kinds[kind].label}</span>
+        <li key={id} className="py-3">
+          <div className="flex items-center gap-3.5">
+            <svg viewBox="0 0 32 72" aria-hidden="true" className="h-9 shrink-0">
+              <Nail color={kinds[kind].color} />
+            </svg>
+            <span className="min-w-0 flex-1 text-lg font-medium wrap-anywhere">{name}</span>{" "}
+            <span className="shrink-0 text-sm text-muted-foreground">{kinds[kind].label}</span>
+          </div>{" "}
+          {kind === "employee" && (
+            <EmployeeSplit
+              workerId={id}
+              name={name}
+              splits={splits.filter(({ workerId }) => workerId === id)}
+              open={openId === id}
+              sending={sending}
+              onToggle={() => {
+                if (confirmLeaving()) setOpenId(openId === id ? null : id);
+              }}
+              onSendingChange={setSending}
+              onUnsavedChange={onUnsavedChange}
+              onSent={onSplitSent}
+              onLoginEnded={onLoginEnded}
+            />
+          )}
         </li>
       ))}
     </ul>
