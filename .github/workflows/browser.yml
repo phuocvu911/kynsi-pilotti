@@ -6,7 +6,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  browser:
     runs-on: ubuntu-latest
     defaults:
       run:

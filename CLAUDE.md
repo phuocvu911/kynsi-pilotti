@@ -42,7 +42,7 @@ Title PRs and commits `<type>[optional scope]: <description>`, for example `feat
 - **test**: Adding missing tests or correcting existing tests
 - **chore**: Changes to the build process or auxiliary tools and libraries such as documentation generation
 
-Run the lint, format, build and test commands locally before opening a PR. CI runs only on PRs: it runs them again when a PR is opened and at each new commit on it, and must pass before the PR is merged.
+Run the lint, format, build and test commands locally before opening a PR. CI runs only on PRs: it runs them again when a PR is opened and at each new commit on it, and GitHub refuses to merge until the `api`, `web` and `browser` checks pass. Renaming one of those jobs means updating the `protect-main` rule too, or no PR can be merged.
 
 When tasks touch separate files, act as orchestrator: give each to a Sonnet worker agent and check the results yourself. Brief every worker with the goal, the files it owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
 
