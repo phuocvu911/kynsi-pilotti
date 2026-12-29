@@ -61,11 +61,53 @@ test("pressing More asks before typed text is lost", async ({ page }) => {
   await expect(page.getByLabel("Percentage")).toHaveValue("14");
 });
 
-test("More fits a narrow phone with large text", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 700 });
-  await page.addStyleTag({ content: largeWideText });
+// The words of the list that are broken over two lines. As text, because these files are
+// type-checked without the DOM.
+const brokenWords = `(() => {
+  const broken = [];
+  const walker = document.createTreeWalker(document.querySelector("main ul"), NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    for (const { 0: word, index } of walker.currentNode.textContent.matchAll(/\\S+/g)) {
+      const range = document.createRange();
+      range.setStart(walker.currentNode, index);
+      range.setEnd(walker.currentNode, index + word.length);
+      const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+      if (tops.size > 1) broken.push(word);
+    }
+  }
+  return broken;
+})()`;
+
+for (const { text, css } of [
+  { text: "usual", css: "html {}" },
+  { text: "large", css: "html { font-size: 200% }" },
+  { text: "large, wide", css: largeWideText },
+]) {
+  test(`More fits a narrow phone with ${text} text, and breaks no word`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.addStyleTag({ content: css });
+    await tab(page, "More").click();
+    await expect(screenLink(page, "Workers")).toBeVisible();
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
+    expect(await page.evaluate(brokenWords)).toEqual([]);
+  });
+}
+
+test("each dividing line has the same space above and below it", async ({ page }) => {
   await tab(page, "More").click();
   await expect(screenLink(page, "Workers")).toBeVisible();
-  // As text, because these files are type-checked without the DOM.
-  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
+  const spaces = await page.evaluate<number[][]>(`(() => {
+    const rows = [...document.querySelectorAll("main li")];
+    return rows.slice(1).map((row, i) => {
+      const line = rows[i].getBoundingClientRect().bottom;
+      const above = line - rows[i].querySelector("a").getBoundingClientRect().bottom;
+      const below = row.querySelector("a").getBoundingClientRect().top - line;
+      return [above, below];
+    });
+  })()`);
+  expect(spaces).toHaveLength(2);
+  // The line itself takes a pixel.
+  for (const [above = 0, below = 0] of spaces) {
+    expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
+  }
 });

@@ -192,7 +192,7 @@ test("an estimate that is not loaded again after a change says so", async ({ pag
   await expect(page.getByRole("alert")).toBeHidden();
 });
 
-test("five screens and large amounts fit a narrow phone", async ({ page }) => {
+test("the tabs and large amounts fit a narrow phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await estimateIs(page, {
     salesCents: 12345678,
