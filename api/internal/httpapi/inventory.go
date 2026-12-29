@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,6 +30,21 @@ func saveItem(db *pgxpool.Pool) http.HandlerFunc {
 		}
 		item.ID = r.PathValue("id")
 		if err := inventory.Save(r.Context(), db, item); err != nil {
+			internalError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func deleteItem(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		err := inventory.Delete(r.Context(), db, r.PathValue("id"))
+		if errors.Is(err, inventory.ErrNoItem) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		if err != nil {
 			internalError(w, r, err)
 			return
 		}

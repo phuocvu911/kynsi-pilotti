@@ -3,6 +3,7 @@ package inventory
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,12 +31,24 @@ type Item struct {
 	Low bool `json:"low"`
 }
 
+// Reasons a change to the inventory is refused.
+var ErrNoItem = errors.New("there is no such item")
+
 // Save stores an item, replacing the one with the same id.
 func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 	_, err := pool.Exec(ctx, `INSERT INTO inventory (id, name, kind, count, warn_at) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
 			count = excluded.count, warn_at = excluded.warn_at`,
 		item.ID, item.Name, item.Kind, item.Count, item.WarnAt)
+	return err
+}
+
+// Delete removes an item.
+func Delete(ctx context.Context, pool *pgxpool.Pool, id string) error {
+	tag, err := pool.Exec(ctx, "DELETE FROM inventory WHERE id = $1", id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNoItem
+	}
 	return err
 }
 
