@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,7 +29,7 @@ func listCorrections(db *pgxpool.Pool) http.HandlerFunc {
 
 func saveCorrection(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := correctionInPath(w, r)
+		id, ok := idInPath(w, r, corrections.ErrNoCorrection)
 		if !ok {
 			return
 		}
@@ -56,24 +55,12 @@ func saveCorrection(db *pgxpool.Pool) http.HandlerFunc {
 
 func deleteCorrection(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := correctionInPath(w, r)
+		id, ok := idInPath(w, r, corrections.ErrNoCorrection)
 		if !ok {
 			return
 		}
 		answerCorrectionChange(w, r, corrections.Delete(r.Context(), db, id))
 	}
-}
-
-var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
-
-// correctionInPath reads {id} from the path. When it can't, it answers and returns false.
-func correctionInPath(w http.ResponseWriter, r *http.Request) (string, bool) {
-	id := r.PathValue("id")
-	if !uuidPattern.MatchString(id) {
-		writeError(w, http.StatusNotFound, corrections.ErrNoCorrection.Error())
-		return "", false
-	}
-	return id, true
 }
 
 func answerCorrectionChange(w http.ResponseWriter, r *http.Request, err error) {

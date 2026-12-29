@@ -132,12 +132,12 @@ func TestClosingWaitsForASaveInProgress(t *testing.T) {
 		t.Fatalf("save sales: %v", err)
 	}
 
-	status := api.doWaiting(save, http.MethodPut, "/api/closed-months/2027-01", closing())
+	answers := api.doWaiting(save, http.MethodPut, "/api/closed-months/2027-01", closing())
 	if err := save.Commit(t.Context()); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	// It has seen the sales, which have no percentage.
-	if got := <-status; got != http.StatusConflict {
+	if got := (<-answers).status; got != http.StatusConflict {
 		t.Errorf("close: got %d, want 409", got)
 	}
 }
@@ -160,33 +160,38 @@ func TestSaveWaitsForAMonthBeingClosed(t *testing.T) {
 		}
 	}
 
-	status := api.doWaiting(closing, http.MethodPut, "/api/sales/2027-01-04/1", `{"amountCents":10000}`)
+	answers := api.doWaiting(closing, http.MethodPut, "/api/sales/2027-01-04/1", `{"amountCents":10000}`)
 	if err := closing.Commit(t.Context()); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	if got := <-status; got != http.StatusConflict {
+	if got := (<-answers).status; got != http.StatusConflict {
 		t.Errorf("save: got %d, want 409", got)
 	}
 }
 
-// doWaiting sends a request, and returns once it waits for other. The channel gets its status later.
-func (a *testAPI) doWaiting(other pgx.Tx, method, path, body string) <-chan int {
+type answer struct {
+	status int
+	body   string
+}
+
+// doWaiting sends a request, and returns once it waits for other. The channel gets its answer later.
+func (a *testAPI) doWaiting(other pgx.Tx, method, path, body string) <-chan answer {
 	a.t.Helper()
-	status := make(chan int, 1)
+	answers := make(chan answer, 1)
 	go func() {
-		got, _ := a.do(method, path, body)
-		status <- got
+		status, got := a.do(method, path, body)
+		answers <- answer{status, got}
 	}()
 	for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
 		if err := a.pool.QueryRow(a.t.Context(), `SELECT EXISTS (SELECT FROM pg_stat_activity
 			WHERE $1 = ANY (pg_blocking_pids(pid)))`, other.Conn().PgConn().PID()).Scan(&waiting); err != nil {
 			a.t.Fatalf("look for the waiting request: %v", err)
 		}
-		if len(status) > 0 {
-			a.t.Fatalf("%s %s did not wait: got %d", method, path, <-status)
+		if len(answers) > 0 {
+			a.t.Fatalf("%s %s did not wait: got %d", method, path, (<-answers).status)
 		}
 	}
-	return status
+	return answers
 }
 
 // No request does these things today. The database refuses them for the queries that come later.

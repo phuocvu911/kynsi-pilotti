@@ -50,10 +50,16 @@ The database and money tasks go to Hoang for review, about one or two a day.
 - [x] `feat(vat)`: the API estimates the VAT of a month
 - [x] `feat(vat)`: a phone-sized screen with the estimate, where the owner can also change the VAT rate
 
+## Costs and profit, day 6
+
+- [x] `feat(costs)`: the API keeps what the salon spends
+- [x] `feat(profit)`: the API estimates the profit of a month, with the employer costs as a setting
+- [ ] `feat(profit)`: phone-sized screens for costs and profit
+
 ## Trying it out
 
 - [x] `feat(api)`: a command that fills an empty database with demo data
 
-## Putting it online, by day 5
+## Putting it online, waiting for Hoang
 
-Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers.
+On 29 December Hoang decided to test locally first and deploy later. Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers.

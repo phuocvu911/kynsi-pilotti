@@ -44,6 +44,7 @@ func TestOwnerDataIsRefusedWithoutLogin(t *testing.T) {
 		{http.MethodGet, "/api/vat-rates"},
 		{http.MethodGet, "/api/vat/2027-01"},
 		{http.MethodGet, "/api/closed-months"},
+		{http.MethodGet, "/api/profit/2027-01"},
 		{http.MethodGet, "/api/invoices"},
 		{http.MethodPost, "/api/invoices"},
 		{http.MethodGet, "/api/invoices/1001/pdf"},
@@ -55,9 +56,15 @@ func TestOwnerDataIsRefusedWithoutLogin(t *testing.T) {
 		{http.MethodGet, "/api/corrections/2027-01"},
 		{http.MethodPut, "/api/corrections/0b0e8a5c-5d0f-4c8e-9a51-0d6f0c0a0001"},
 		{http.MethodDelete, "/api/corrections/0b0e8a5c-5d0f-4c8e-9a51-0d6f0c0a0001"},
+		{http.MethodGet, "/api/costs/2027-01"},
+		{http.MethodPut, "/api/costs/0b0e8a5c-5d0f-4c8e-9a51-0d6f0c0b0001"},
+		{http.MethodDelete, "/api/costs/0b0e8a5c-5d0f-4c8e-9a51-0d6f0c0b0001"},
 		{http.MethodPut, "/api/closed-months/2027-01"},
 		{http.MethodPut, "/api/vat-rates/2027-01-01"},
 		{http.MethodDelete, "/api/vat-rates/2027-01-01"},
+		{http.MethodGet, "/api/employer-cost-rates"},
+		{http.MethodPut, "/api/employer-cost-rates/2027-01-01"},
+		{http.MethodDelete, "/api/employer-cost-rates/2027-01-01"},
 		{http.MethodGet, "/api/any-other-path"},
 	} {
 		if status, body := api.do(request[0], request[1], ""); status != http.StatusUnauthorized {
