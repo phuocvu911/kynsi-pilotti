@@ -161,7 +161,6 @@ export function Inventory({
         typeof previous === "object" ? previous.filter((item) => item.id !== id) : previous,
       );
       forget(id);
-      if (openForm === id) setOpenForm(null);
       setDone(`${name} is removed.`);
       // The button that had the focus is gone.
       statusRef.current?.focus();
@@ -241,7 +240,6 @@ export function Inventory({
                           }}
                           open={openForm === item.id}
                           sending={sending}
-                          unconfirmed={openForm === item.id && formState === "unconfirmed"}
                           removing={removing === item.id}
                           notRemoved={notRemoved.has(item.id)}
                           onToggle={() => toggle(item.id)}
@@ -298,7 +296,6 @@ function ItemRow({
   onRetry,
   open,
   sending,
-  unconfirmed,
   removing,
   notRemoved,
   onToggle,
@@ -313,8 +310,6 @@ function ItemRow({
   // Its form is open.
   open: boolean;
   sending: boolean;
-  // Its form holds a save without an answer, which could bring a removed item back.
-  unconfirmed: boolean;
   removing: boolean;
   // Its removal got no answer, so saving it could bring it back.
   notRemoved: boolean;
@@ -358,7 +353,8 @@ function ItemRow({
           <Button
             variant="ghost"
             aria-label={`Remove ${item.name}`}
-            disabled={sending || saving || unconfirmed}
+            // Saving the open form could bring back an item whose removal got no answer.
+            disabled={sending || saving || open}
             focusableWhenDisabled
             className="h-[48px] w-[44px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
             onClick={onRemove}
