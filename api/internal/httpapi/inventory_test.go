@@ -1,0 +1,48 @@
+package httpapi_test
+
+import (
+	"net/http"
+	"testing"
+)
+
+const (
+	item1ID = "0b0e8a5c-5d0f-4c8e-9a51-0d6f0c0d0001"
+	item2ID = "0b0e8a5c-5d0f-4c8e-9a51-0d6f0c0d0002"
+	item3ID = "0b0e8a5c-5d0f-4c8e-9a51-0d6f0c0d0003"
+	item1   = "/api/inventory/" + item1ID
+	item2   = "/api/inventory/" + item2ID
+	item3   = "/api/inventory/" + item3ID
+)
+
+func (a *testAPI) saveItem(path, body string) {
+	a.t.Helper()
+	if status, answer := a.do(http.MethodPut, path, body); status != http.StatusNoContent {
+		a.t.Fatalf("save %s to %s: got %d %s, want 204", body, path, status, answer)
+	}
+}
+
+func (a *testAPI) wantInventory(want string) {
+	a.t.Helper()
+	a.wantAnswer(http.MethodGet, "/api/inventory", "", http.StatusOK, want)
+}
+
+func TestItemsOfBothKindsAreStoredAndListed(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.wantInventory(`{"items":[]}`)
+
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+	api.saveItem(item2, `{"name":"Scissors","kind":"lasts","count":4,"warnAt":null}`)
+
+	api.wantInventory(`{"items":[` +
+		`{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","count":12,"warnAt":3,"low":false},` +
+		`{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","count":4,"warnAt":null,"low":false}]}`)
+}
+
+func TestInventoryNeedsALogin(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	api.wantStatus(http.MethodGet, "/api/inventory", http.StatusUnauthorized)
+	api.wantStatusFor(http.MethodPut, item1, `{"name":"Gel","kind":"lasts","count":1}`, http.StatusUnauthorized)
+	api.wantStatus(http.MethodDelete, item1, http.StatusUnauthorized)
+}
