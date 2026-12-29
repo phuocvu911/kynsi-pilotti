@@ -86,8 +86,11 @@ test("a failed load is said, and can be tried again", async ({ page }) => {
 });
 
 test("an ended login leads to the login screen", async ({ page }) => {
+  // Nothing on More needs the login, so the list is the first to find out.
+  await page.getByRole("link", { name: "More", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "More" })).toBeVisible();
   await page.context().clearCookies();
-  await openScreen(page, "Inventory");
+  await page.getByRole("link", { name: "Inventory", exact: true }).click();
   await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
 });
 
