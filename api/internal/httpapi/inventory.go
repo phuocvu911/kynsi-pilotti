@@ -33,11 +33,15 @@ func saveItem(db *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		item.ID = id
-		if err := inventory.Save(r.Context(), db, item); err != nil {
+		err := inventory.Save(r.Context(), db, item)
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, inventory.ErrInvalidName):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
 			internalError(w, r, err)
-			return
 		}
-		w.WriteHeader(http.StatusNoContent)
 	}
 }
 

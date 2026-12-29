@@ -4,6 +4,9 @@ package inventory
 import (
 	"context"
 	"errors"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,11 +34,21 @@ type Item struct {
 	Low bool `json:"low"`
 }
 
+const maxNameLength = 100
+
 // Reasons a change to the inventory is refused.
-var ErrNoItem = errors.New("there is no such item")
+var (
+	ErrInvalidName = errors.New("the name must be 1 to 100 visible characters")
+	ErrNoItem      = errors.New("there is no such item")
+)
 
 // Save stores an item, replacing the one with the same id.
 func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
+	item.Name = strings.TrimSpace(item.Name)
+	if item.Name == "" || utf8.RuneCountInString(item.Name) > maxNameLength ||
+		strings.ContainsFunc(item.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return ErrInvalidName
+	}
 	_, err := pool.Exec(ctx, `INSERT INTO inventory (id, name, kind, count, warn_at) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
 			count = excluded.count, warn_at = excluded.warn_at`,
