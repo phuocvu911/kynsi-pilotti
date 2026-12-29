@@ -5,7 +5,7 @@ import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatDate, today } from "@/lib/day";
+import { addDays, addMonths, formatDate, formatMonth, today } from "@/lib/day";
 import { formatPercentage, inputToBasisPoints } from "@/lib/percent";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -54,6 +54,8 @@ interface FormProps {
   list: Percentage[];
   // The day the form starts with, when it is not the first of this month.
   defaultFrom?: string;
+  // The month on screen, when saving from an earlier day changes pay that is not shown.
+  shown?: { month: string; closedThrough: string | null };
   onSave: (percentage: Percentage) => Sent;
   // Left out when none can be deleted.
   onRemove?: (percentage: Percentage) => Sent;
@@ -63,6 +65,28 @@ interface FormProps {
   // The server may have changed the percentages, also when its answer got lost.
   onSent: () => void;
   onLoginEnded: () => void;
+}
+
+// What to say when saving from a day also changes open months before the one on screen.
+function earlierPay(
+  from: string,
+  list: Percentage[],
+  { month, closedThrough }: { month: string; closedThrough: string | null },
+): string | null {
+  // A year still being typed, or a closed month, which is refused.
+  if (from < "2000-01-01") return null;
+  const first = from.slice(0, 7);
+  if (closedThrough && first <= closedThrough) return null;
+  // It counts until the next percentage starts.
+  const next = list.find((entry) => entry.from > from);
+  const before = addMonths(month, -1);
+  const end = next ? addDays(next.from, -1).slice(0, 7) : before;
+  const last = end < before ? end : before;
+  if (last < first) return null;
+  let months = `every month from ${formatMonth(first)} to ${formatMonth(last)}`;
+  if (last === first) months = formatMonth(first);
+  else if (last === addMonths(first, 1)) months = `${formatMonth(first)} and ${formatMonth(last)}`;
+  return `This changes pay from ${formatDate(from)}, including ${months}.`;
 }
 
 // The percentage that applies today, and a form that opens below it to change it.
@@ -116,6 +140,7 @@ function PercentageForm({
   of,
   list,
   defaultFrom,
+  shown,
   onSave,
   onRemove,
   sending,
@@ -131,8 +156,14 @@ function PercentageForm({
   const fromRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const unsaved = sending || percentage.trim() !== "";
+  // What the owner has typed as the day it starts, or null while it is as it was.
+  const [typedFrom, setTypedFrom] = useState<string | null>(null);
   // A first percentage or VAT rate has to cover the month the owner came to set it for.
   const firstMonth = list.length === 0 ? monthInAddress() : null;
+
+  const startsOn = defaultFrom ?? `${firstMonth ?? today().slice(0, 7)}-01`;
+  const earlier = shown && earlierPay(typedFrom ?? startsOn, list, shown);
+  const describedBy = [error && `${id}-error`, earlier && `${id}-earlier`].filter(Boolean);
 
   useEffect(() => {
     onUnsavedChange(unsaved);
@@ -234,13 +265,19 @@ function PercentageForm({
             type="date"
             readOnly={sending}
             // The first day of a month, because shares and VAT are counted by the month.
-            defaultValue={defaultFrom ?? `${firstMonth ?? today().slice(0, 7)}-01`}
+            defaultValue={startsOn}
+            onChange={(event) => setTypedFrom(event.target.value)}
             aria-invalid={error === "from"}
-            aria-describedby={error ? `${id}-error` : undefined}
+            aria-describedby={describedBy.join(" ") || undefined}
             className={cn(inputClass, "min-w-0")}
           />
         </div>
       </div>
+      {earlier && (
+        <p id={`${id}-earlier`} className="font-medium">
+          {earlier}
+        </p>
+      )}
       {error && <ErrorMessage id={`${id}-error`}>{errorMessages[error]}</ErrorMessage>}
       <Button
         type="submit"
