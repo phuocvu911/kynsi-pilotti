@@ -350,7 +350,7 @@ function ItemRow({
             aria-expanded={open}
             disabled={sending || saving || notRemoved}
             focusableWhenDisabled
-            className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[12px] text-base aria-disabled:opacity-50"
+            className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[10px] text-base aria-disabled:opacity-50"
             onClick={onToggle}
           >
             {open ? "Close" : "Change"}
@@ -360,13 +360,13 @@ function ItemRow({
             aria-label={`Remove ${item.name}`}
             disabled={sending || saving || unconfirmed}
             focusableWhenDisabled
-            className="size-[48px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
+            className="h-[48px] w-[44px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
             onClick={onRemove}
           >
             <Trash2 aria-hidden="true" className="size-5" />
           </Button>
         </div>
-        <div className="ml-auto flex items-center gap-[8px]">
+        <div className="ml-auto flex items-center gap-[4px]">
           <Button
             variant="outline"
             aria-label={`One less ${item.name}`}
@@ -377,7 +377,7 @@ function ItemRow({
           >
             <Minus aria-hidden="true" className="size-5" />
           </Button>
-          <p className="min-w-[40px] text-center text-[length:min(1.5rem,7.5vw)] font-semibold whitespace-nowrap tabular-nums">
+          <p className="min-w-[36px] text-center text-[length:min(1.5rem,7.5vw)] font-semibold whitespace-nowrap tabular-nums">
             <span className="sr-only">Count </span>
             <span data-testid="count">{formatCount(item.count)}</span>
           </p>
