@@ -8,3 +8,6 @@ CREATE TABLE inventory (
     -- Only for what is used up: at this count or below, it is low.
     warn_at integer
 );
+
+-- Two items with one name could not be told apart when counting.
+CREATE UNIQUE INDEX inventory_name ON inventory (lower(name));

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -39,6 +40,7 @@ const maxNameLength = 100
 // Reasons a change to the inventory is refused.
 var (
 	ErrInvalidName = errors.New("the name must be 1 to 100 visible characters")
+	ErrNameTaken   = errors.New("there is already an item with that name")
 	ErrNoItem      = errors.New("there is no such item")
 )
 
@@ -53,6 +55,9 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
 			count = excluded.count, warn_at = excluded.warn_at`,
 		item.ID, item.Name, item.Kind, item.Count, item.WarnAt)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "inventory_name" {
+		return ErrNameTaken
+	}
 	return err
 }
 
