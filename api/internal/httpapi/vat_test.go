@@ -17,13 +17,18 @@ func TestVATOfSalesIsPartOfTheirPrice(t *testing.T) {
 	api.addWorker("Liisa", "employee")
 	api.addWorker("Minna", "employee")
 	api.saveSales("/api/sales/2027-01-31/1", `{"amountCents":77700}`)
-	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":12550}`)
+	// Two equal sales on one day both count.
+	api.saveSales("/api/sales/2027-02-28/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-02-28/2", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-03-01/1", `{"amountCents":77700}`)
 
 	api.wantVAT("2027-02", `{"salesCents":25100,"salesVatCents":5100,"rentCents":0,"rentVatCents":0,"noRateOn":null}`)
 	api.wantVAT("2026-12", `{"salesCents":0,"salesVatCents":0,"rentCents":0,"rentVatCents":0,"noRateOn":null}`)
 	api.wantAnswer(http.MethodGet, "/api/vat/2027-13", "", http.StatusBadRequest, `{"error":"write the month as YYYY-MM"}`)
+
+	// Saved only now, so that it can't hide a missing sale above.
+	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":12550}`)
+	api.wantVAT("2027-02", `{"salesCents":37650,"salesVatCents":7650,"rentCents":0,"rentVatCents":0,"noRateOn":null}`)
 }
 
 // 14 115.15 € / 1.255 is 11 247.13 € without VAT, worked out outside this code.
@@ -52,12 +57,36 @@ func TestVATUsesTheRateOfEachDay(t *testing.T) {
 	api.wantVAT("2027-01", `{"salesCents":23550,"salesVatCents":3550,"rentCents":0,"rentVatCents":0,"noRateOn":null}`)
 }
 
+// 100.01 € / 1.255 + 100.04 € / 1.10 is 170.6347… € without VAT, worked out outside this code.
+// Rounding each rate on its own would give 170.64 €.
+func TestVATIsRoundedOnceForTheMonth(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveVATRate("2027-01-16", `{"basisPoints":1000}`)
+	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":10001}`)
+	api.saveSales("/api/sales/2027-01-16/1", `{"amountCents":10004}`)
+
+	api.wantVAT("2027-01", `{"salesCents":20005,"salesVatCents":2942,"rentCents":0,"rentVatCents":0,"noRateOn":null}`)
+}
+
 func TestVATOfSalesIsUnknownWithoutARate(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
 	api.saveSales("/api/sales/2024-08-31/1", `{"amountCents":10000}`)
 	api.saveSales("/api/sales/2024-08-30/1", `{"amountCents":5000}`)
+
+	api.wantVAT("2024-08", `{"salesCents":15000,"salesVatCents":null,"rentCents":0,"rentVatCents":0,"noRateOn":"2024-08-30"}`)
+}
+
+func TestVATCountsAllSalesWhenSomeDaysHaveNoRate(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveVATRate("2024-08-31", `{"basisPoints":2400}`)
+	api.saveSales("/api/sales/2024-08-30/1", `{"amountCents":5000}`)
+	api.saveSales("/api/sales/2024-08-31/1", `{"amountCents":10000}`)
 
 	api.wantVAT("2024-08", `{"salesCents":15000,"salesVatCents":null,"rentCents":0,"rentVatCents":0,"noRateOn":"2024-08-30"}`)
 }
