@@ -181,7 +181,7 @@ export function ItemForm({
         {kindOptions.map(({ kind, label }) => (
           <label
             key={kind}
-            className="flex min-h-14 cursor-pointer items-center gap-3.5 rounded-xl border border-input px-3.5 py-2.5 has-checked:border-primary has-checked:bg-secondary has-focus-visible:ring-3 has-focus-visible:ring-ring/80"
+            className="flex min-h-14 cursor-pointer items-center gap-[12px] rounded-xl border border-input px-[12px] py-2.5 has-checked:border-primary has-checked:bg-secondary has-focus-visible:ring-3 has-focus-visible:ring-ring/80"
           >
             <input
               ref={kind === "usedUp" ? refs.kind : undefined}
@@ -191,7 +191,7 @@ export function ItemForm({
               checked={typed.kind === kind}
               onChange={() => setTyped({ ...typed, kind })}
               {...described("kind")}
-              className="size-5 shrink-0 accent-primary outline-none"
+              className="size-[20px] shrink-0 accent-primary outline-none"
             />
             <span className="min-w-0 font-medium wrap-anywhere">{label}</span>
           </label>
