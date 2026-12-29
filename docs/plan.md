@@ -33,7 +33,7 @@ On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up
 | --- | --- | --- |
 | Split | One percentage per employee, from a start date. Samples use 40% to 60% | Made up |
 | Card and Timma fees | The split is calculated before fees | Made up |
-| Rounding | Shares are rounded once a month | Made up |
+| Rounding | Shares are rounded once a month. Profit adds up the rounded amounts it shows | Made up |
 | Correcting a closed month | The original date's VAT rate and percentage apply | Made up |
 | VAT on sales | 25.5% since 1 September 2024. The tax office's page names hairdressing, not nails | [Tax office: rates of VAT](https://vero.fi/en/businesses-and-corporations/taxes-and-charges/vat/rates-of-vat/) |
 | VAT on purchases | Not deducted in the VAT estimate | Made up |
@@ -42,7 +42,7 @@ On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up
 | Due date and bank account | Shown on the invoice, 14 days | Made up |
 | VAT on chair rent | 25.5%, and the owner can turn it off for each renter | Uncertain, see below |
 | Chair rent | Samples use 500 € and 650 € a month without VAT | Made up |
-| Employer costs on top of pay | 20% | See below |
+| Employer costs on top of pay | 20%. The rate on the first day of a month counts for that month's pay | See below |
 | Costs | The owner types any cost, with a name of their own. It is entered as on the receipt, with VAT and its rate. Profit uses the amount without VAT. Closing a month does not lock them, because receipts often arrive late | Made up |
 
 **VAT on chair rent.** The tax office's [VAT guide](https://www.vero.fi/syventavat-vero-ohjeet/ohje-hakusivu/335806/arvonlisäverovelvollisen-opas/) says that renting out property is generally exempt, and we found nothing there about renting a chair. Job ads from some salons quote chair rent plus VAT. The accountant has to decide this before a real invoice is sent.

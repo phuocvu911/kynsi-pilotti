@@ -27,7 +27,7 @@ curl http://localhost:8080/healthz
 
 Both commands bring the database schema up to date first.
 
-To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, and some rent invoices. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
+To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs and some rent invoices. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
 
 - `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
@@ -171,6 +171,32 @@ A cost is something the salon paid for, such as gel, premises rent or a phone bi
 The id is a UUID that the app makes. Saving again with the same id replaces the cost, so the owner can correct it, and a repeat after a lost answer adds nothing twice.
 
 Closing a month does not lock its costs: closing is about the pay, and receipts often arrive late. Costs don't change the VAT estimate, which doesn't take off the VAT on purchases.
+
+## Employer costs
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/employer-cost-rates` | 200 with `{"employerCostRates": [{"from", "basisPoints"}]}` in the order they start |
+| `PUT /api/employer-cost-rates/2027-01-01` with `{"basisPoints"}` | 204, or 400 if the day or rate is invalid |
+| `DELETE /api/employer-cost-rates/2027-01-01` | 204, 400 if the day is invalid, or 404 if no rate starts then |
+
+This is what the salon pays on top of the employees' shares, such as pension and insurances, as a percentage of them: 2000 is 20%, which applies from 2000-01-01 until the owner changes it. The rate on the first day of a month counts for that whole month's pay. A closed month does not lock the rates, because they change only the profit estimate, not the pay.
+
+## Profit
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/profit/2027-01` | 200 with `{"salesCents", "rentCents", "payCents", "employerCostsCents", "costsCents", "profitCents", "missing"}`, or 400 if the month is invalid |
+
+This is an estimate of what a month leaves the salon, not bookkeeping.
+
+- `salesCents` is the sales without VAT, with the corrections paid in the month: `salesCents - salesVatCents` of the VAT estimate. `rentCents` is the invoiced rent without VAT.
+- `payCents` is the sum of the employees' shares, each rounded as it is paid. It can be negative after corrections.
+- `employerCostsCents` is `payCents` times the employer cost rate, rounded once.
+- `costsCents` is the month's costs without VAT, each at its own rate. The fractions are added up exactly and rounded once.
+- `profitCents` is `salesCents + rentCents - payCents - employerCostsCents - costsCents`, the sum of the amounts shown, so the owner can add them up. It can be negative.
+
+When a number is missing, `missing` is `{"what": "vatRate", "percentage" or "employerCostRate", "day"}`, and otherwise `null`. The amounts that need it, and `profitCents`, are `null`; the others are still given. `day` is the first day with sales but without the number, or the first day of the month for the employer cost rate. If several are missing, the first of these three is named.
 
 ## Schema
 
