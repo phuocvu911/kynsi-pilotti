@@ -82,3 +82,16 @@ func TestSavingACostAgainReplacesIt(t *testing.T) {
 	api.wantCosts("2027-02", `{"costs":[{"id":"`+cost2ID+`","day":"2027-02-01","name":"Gel","amountCents":1000,"vatBasisPoints":2550}]}`)
 	api.wantCosts("2027-03", `{"costs":[{"id":"`+cost1ID+`","day":"2027-03-05","name":"Gel polish","amountCents":1200,"vatBasisPoints":1400}]}`)
 }
+
+func TestCostIsDeleted(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.saveCost(cost1, `{"day":"2027-02-01","name":"Gel","amountCents":1000,"vatBasisPoints":2550}`)
+	api.saveCost(cost2, `{"day":"2027-02-01","name":"Rent","amountCents":80000,"vatBasisPoints":0}`)
+
+	api.wantStatus(http.MethodDelete, cost1, http.StatusNoContent)
+	const noCost = `{"error":"there is no such cost"}`
+	api.wantAnswer(http.MethodDelete, cost1, "", http.StatusNotFound, noCost)
+	api.wantAnswer(http.MethodDelete, "/api/costs/1", "", http.StatusNotFound, noCost)
+	api.wantCosts("2027-02", `{"costs":[{"id":"`+cost2ID+`","day":"2027-02-01","name":"Rent","amountCents":80000,"vatBasisPoints":0}]}`)
+}
