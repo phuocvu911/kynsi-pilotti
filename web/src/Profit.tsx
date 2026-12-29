@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import {
   fetchEmployerCostRates,
   fetchProfit,
+  fetchShares,
+  fetchWorkers,
   removeEmployerCostRate,
   saveEmployerCostRate,
   type ProfitEstimate,
@@ -20,6 +22,23 @@ import { useMonth } from "@/useMonth";
 
 const linkClass =
   "flex min-h-11 items-center text-left font-medium text-primary underline underline-offset-4";
+
+// A removed employee is not on the Workers screen, so their percentage is set on the split.
+async function fetchEstimate(
+  month: string,
+  signal: AbortSignal,
+): Promise<(ProfitEstimate & { percentageOnSplit?: boolean }) | "loggedOut" | "failed"> {
+  const estimate = await fetchProfit(month, signal);
+  if (typeof estimate !== "object" || estimate.missing?.what !== "percentage") return estimate;
+  const [shares, workers] = await Promise.all([fetchShares(month, signal), fetchWorkers(signal)]);
+  if (shares === "loggedOut" || workers === "loggedOut") return "loggedOut";
+  if (shares === "failed" || workers === "failed") return "failed";
+  const removed = new Set(workers.filter(({ lastDay }) => lastDay).map(({ id }) => id));
+  const percentageOnSplit = shares.some(
+    ({ workerId, missing }) => missing?.what === "percentage" && removed.has(workerId),
+  );
+  return { ...estimate, percentageOnSplit };
+}
 
 // The estimated profit of a month, and what the employer pays on top of pay.
 export function Profit({
@@ -45,7 +64,7 @@ export function Profit({
     reload,
     retry,
     changed,
-  } = useMonth(fetchProfit, onLoginEnded, fetchEmployerCostRates);
+  } = useMonth(fetchEstimate, onLoginEnded, fetchEmployerCostRates);
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const ratesHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -156,7 +175,7 @@ function Estimate({
   current,
   onSetEmployerCosts,
 }: {
-  estimate: ProfitEstimate;
+  estimate: ProfitEstimate & { percentageOnSplit?: boolean };
   month: string;
   current: boolean;
   onSetEmployerCosts: () => void;
@@ -194,7 +213,10 @@ function Estimate({
       {missing?.what === "percentage" && (
         <div>
           <p className="font-medium">No percentage on {formatDate(missing.day)}</p>
-          <a href={`#workers/${month}`} className={linkClass}>
+          <a
+            href={`#${estimate.percentageOnSplit ? "split" : "workers"}/${month}`}
+            className={linkClass}
+          >
             Set a percentage
           </a>
         </div>

@@ -44,7 +44,10 @@ export function Sales({
         setSales("failed");
       } else {
         setSales({
-          employees: workers.filter(({ kind }) => kind === "employee"),
+          // A removed one is there up to their last day.
+          employees: workers.filter(
+            ({ kind, lastDay }) => kind === "employee" && (!lastDay || day <= lastDay),
+          ),
           totals: new Map(totals.map(({ workerId, amountCents }) => [workerId, amountCents])),
           closed: isClosed(day.slice(0, 7), closedThrough.month),
         });

@@ -68,7 +68,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 ## Workers who leave
 
 - [x] `feat(workers)`: the API renames a worker, removes one from the app while keeping everything about them, and gives their record
-- [ ] `feat(workers)`: the owner renames and removes workers on the workers screen
+- [x] `feat(workers)`: the owner renames and removes workers on the workers screen
 - [ ] `feat(workers)`: the archive screen, by the year of each last day
 
 ## Putting it online, waiting for Hoang

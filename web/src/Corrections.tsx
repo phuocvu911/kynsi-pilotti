@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addDays, addMonths, formatDate } from "@/lib/day";
 import { formatEuros, inputToCents } from "@/lib/money";
+import { nameOf } from "@/lib/name";
 import { amountClass, cardClass, inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +63,9 @@ export function Corrections({
   const typedCents = inputToCents(typed.amount);
   const amountCents = typedCents !== null && typed.takesBack ? -typedCents : typedCents;
   const lastDay = addDays(`${addMonths(closedThrough, 1)}-01`, -1);
-  const names = new Map(workers.map((worker) => [worker.id, worker.name]));
+  const names = new Map(workers.map((worker) => [worker.id, nameOf(worker)]));
+  // Nothing of a removed worker is deleted.
+  const kept = new Set(workers.filter((worker) => worker.lastDay).map((worker) => worker.id));
 
   useEffect(() => {
     onUnsavedChange(unsaved);
@@ -135,6 +138,15 @@ export function Corrections({
       dayRef.current?.focus();
       return;
     }
+    const removed = workers.find(({ id }) => id === workerId)?.lastDay;
+    if (removed && day > removed) {
+      setError({
+        field: "day",
+        text: `Not saved. They were removed, and their last day was ${formatDate(removed)}.`,
+      });
+      dayRef.current?.focus();
+      return;
+    }
     if (amountCents === null || amountCents === 0 || Math.abs(amountCents) > maxCents) {
       setError({
         field: "amount",
@@ -146,7 +158,9 @@ export function Corrections({
     const result = await send(() => saveCorrection({ id, workerId, day, amountCents }));
     if (result === "ok") handleSaved();
     else if (result === "alreadySaved") handleFirstTryArrived();
-    else if (result === "failed") {
+    else if (result === "gone") {
+      setError({ text: "Not saved. They were removed, and that day is after their last one." });
+    } else if (result === "failed") {
       setError({
         text: "Could not confirm that this is saved. Check your connection, then save again.",
       });
@@ -198,7 +212,7 @@ export function Corrections({
                 <span className={cn("ml-auto shrink-0 font-medium tabular-nums", amountClass)}>
                   {formatEuros(correction.amountCents)}
                 </span>
-                {canChange && (
+                {canChange && !kept.has(correction.workerId) && (
                   <Button
                     variant="ghost"
                     aria-label={`Remove the correction for ${what}, ${formatEuros(correction.amountCents)}`}
@@ -253,7 +267,7 @@ export function Corrections({
                 .filter(({ kind }) => kind === "employee")
                 .map((worker) => (
                   <option key={worker.id} value={worker.id}>
-                    {worker.name}
+                    {nameOf(worker)}
                   </option>
                 ))}
             </select>

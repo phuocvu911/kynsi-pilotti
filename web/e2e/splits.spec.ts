@@ -98,7 +98,8 @@ test("a percentage without an answer from the server can be saved again", async 
 
 test("a chair renter has no percentage", async ({ page }) => {
   await addWorker(page, "Anh", "Chair renter");
-  await expect(page.getByRole("listitem")).toHaveText(["Anh Chair renter"]);
+  await expect(page.getByRole("listitem")).toContainText(["Anh Chair renter"]);
+  await expect(page.getByRole("button", { name: /percentage/ })).toHaveCount(0);
 });
 
 test("each employee has their own percentage, from the first day it applies", async ({ page }) => {

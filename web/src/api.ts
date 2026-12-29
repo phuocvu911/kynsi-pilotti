@@ -52,12 +52,37 @@ export async function logOut(): Promise<"ok" | "failed"> {
   }
 }
 
+// A change that gets no answer in this time counts as one without an answer.
+const answerTimeout = 15_000;
+
+async function sendWithTimeout(path: string, options: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), answerTimeout);
+  // Renewing the login may hang too, and the signal does not reach it.
+  const gaveUp = new Promise<never>((_, reject) =>
+    controller.signal.addEventListener("abort", () => reject(new Error("no answer"))),
+  );
+  try {
+    // keepalive lets a change arrive even when the page is closed.
+    const answer = fetchPrivate(path, {
+      ...options,
+      signal: controller.signal,
+      keepalive: true,
+    });
+    return await Promise.race([answer, gaveUp]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type WorkerKind = "employee" | "chair_renter";
 
 export interface Worker {
   id: number;
   name: string;
   kind: WorkerKind;
+  // Their last day at the salon, only when they have been removed.
+  lastDay?: string;
 }
 
 export async function fetchWorkers(
@@ -92,6 +117,83 @@ export async function addWorker(
   }
 }
 
+export async function renameWorker(
+  id: number,
+  name: string,
+): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/workers/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (response.status === 200) return "ok";
+    if (response.status === 400) return "invalid";
+    if (response.status === 401) return "loggedOut";
+    return response.status === 409 ? "nameTaken" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// Removes a worker from the app. Sending the same again changes nothing.
+export async function removeWorker(
+  id: number,
+  lastDay: string,
+): Promise<
+  | "ok"
+  | { latestSale: string }
+  | { invoicedMonth: string }
+  | { removedWith: string }
+  | "loggedOut"
+  | "failed"
+> {
+  try {
+    const response = await sendWithTimeout(`/api/workers/${id}/last-day`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lastDay }),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 409) return "failed";
+    const body = (await response.json()) as {
+      latestSale?: string;
+      invoicedMonth?: string;
+      lastDay?: string;
+    };
+    if (body.latestSale) return { latestSale: body.latestSale };
+    if (body.invoicedMonth) return { invoicedMonth: body.invoicedMonth };
+    return body.lastDay ? { removedWith: body.lastDay } : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// The latest day that a worker sold something on, also by a correction. A total of nothing is what
+// is left of a day entered by mistake.
+export async function fetchLatestSale(
+  id: number,
+  signal: AbortSignal,
+): Promise<{ sale: string | null } | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/workers/${id}/record`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    const { sales, corrections } = (await response.json()) as Record<
+      "sales" | "corrections",
+      { day: string; amountCents: number }[]
+    >;
+    const days = [...sales, ...corrections]
+      .filter(({ amountCents }) => amountCents !== 0)
+      .map(({ day }) => day)
+      .toSorted();
+    return { sale: days.at(-1) ?? null };
+  } catch {
+    return "failed";
+  }
+}
+
 // What one employee sold in a day, including VAT.
 export interface Total {
   workerId: number;
@@ -115,7 +217,7 @@ export async function fetchSales(
 export async function saveSales(
   day: string,
   { workerId, amountCents }: Total,
-): Promise<"ok" | "invalid" | "closed" | "loggedOut" | "failed"> {
+): Promise<"ok" | "invalid" | "closed" | "gone" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/sales/${day}/${workerId}`, {
       method: "PUT",
@@ -124,6 +226,7 @@ export async function saveSales(
     });
     if (response.status === 204) return "ok";
     if (response.status === 400) return "invalid";
+    if (response.status === 404) return "gone";
     if (response.status === 409) return "closed";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
@@ -157,7 +260,7 @@ export async function saveSplit({
   workerId,
   from,
   basisPoints,
-}: Split): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
+}: Split): Promise<"ok" | "closed" | "gone" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, {
       method: "PUT",
@@ -165,6 +268,7 @@ export async function saveSplit({
       body: JSON.stringify({ basisPoints }),
     });
     if (response.status === 204) return "ok";
+    if (response.status === 404) return "gone";
     if (response.status === 409) return "closed";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
@@ -175,12 +279,16 @@ export async function saveSplit({
 export async function removeSplit({
   workerId,
   from,
-}: Split): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
+}: Split): Promise<"ok" | "closed" | "kept" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, { method: "DELETE" });
     // 404 means that it is already gone.
     if (response.status === 204 || response.status === 404) return "ok";
-    if (response.status === 409) return "closed";
+    if (response.status === 409) {
+      const { error } = (await response.json()) as { error: string };
+      // Nothing of a removed worker is deleted.
+      return error.startsWith("they have been removed") ? "kept" : "closed";
+    }
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
     return "failed";
@@ -367,7 +475,9 @@ export async function fetchCorrections(
 export async function saveCorrection({
   id,
   ...body
-}: Correction): Promise<"ok" | "alreadySaved" | { refused: string } | "loggedOut" | "failed"> {
+}: Correction): Promise<
+  "ok" | "alreadySaved" | "gone" | { refused: string } | "loggedOut" | "failed"
+> {
   try {
     const response = await fetchPrivate(`/api/corrections/${id}`, {
       method: "PUT",
@@ -375,6 +485,8 @@ export async function saveCorrection({
       body: JSON.stringify(body),
     });
     if (response.status === 204) return "ok";
+    // Removed meanwhile, and the day is after their last one.
+    if (response.status === 404) return "gone";
     if (response.status === 409) {
       const { error } = (await response.json()) as { error: string };
       return error === "another correction has that id" ? "alreadySaved" : { refused: error };
@@ -516,7 +628,8 @@ async function sendInvoiceChange(
       body: body && JSON.stringify(body),
     });
     if (response.ok) return "ok";
-    if (response.status === 409) {
+    // 404 is a renter removed meanwhile, billed for after their last day.
+    if (response.status === 404 || response.status === 409) {
       return { refused: ((await response.json()) as { error: string }).error };
     }
     return response.status === 401 ? "loggedOut" : "failed";
@@ -634,36 +747,13 @@ export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedO
   }
 }
 
-// A change that gets no answer in this time counts as one without an answer.
-const answerTimeout = 15_000;
-
-async function sendItem(id: string, options: RequestInit): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), answerTimeout);
-  // Renewing the login may hang too, and the signal does not reach it.
-  const gaveUp = new Promise<never>((_, reject) =>
-    controller.signal.addEventListener("abort", () => reject(new Error("no answer"))),
-  );
-  try {
-    // keepalive lets a change arrive even when the page is closed.
-    const answer = fetchPrivate(`/api/inventory/${id}`, {
-      ...options,
-      signal: controller.signal,
-      keepalive: true,
-    });
-    return await Promise.race([answer, gaveUp]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 // Stores the whole item. Sending the same again changes nothing.
 export async function saveItem(
   id: string,
   values: ItemValues,
 ): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
   try {
-    const response = await sendItem(id, {
+    const response = await sendWithTimeout(`/api/inventory/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(values),
@@ -679,7 +769,7 @@ export async function saveItem(
 
 export async function removeItem(id: string): Promise<"ok" | "loggedOut" | "failed"> {
   try {
-    const response = await sendItem(id, { method: "DELETE" });
+    const response = await sendWithTimeout(`/api/inventory/${id}`, { method: "DELETE" });
     // 404 means that it is already gone.
     if (response.status === 204 || response.status === 404) return "ok";
     return response.status === 401 ? "loggedOut" : "failed";

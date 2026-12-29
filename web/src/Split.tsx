@@ -5,9 +5,12 @@ import {
   fetchClosedThrough,
   fetchCorrections,
   fetchShares,
+  fetchSplits,
   fetchWorkers,
+  saveSplit,
   type Correction,
   type Share,
+  type Split as Percentages,
   type Worker,
 } from "@/api";
 import { Corrections } from "@/Corrections";
@@ -15,16 +18,20 @@ import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { addMonths, formatDate, formatMonth, isClosed, today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
+import { nameOf } from "@/lib/name";
 import { amountClass, cardClass, totalClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
+import { PercentageSetting } from "@/PercentageSetting";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { ScreenHeading } from "@/ScreenHeading";
+import { monthInAddress } from "@/useMonth";
 
 interface Loaded {
   shares: Share[];
   workers: Worker[];
   corrections: Correction[];
+  splits: Percentages[];
   // The newest closed month.
   closedThrough: string | null;
 }
@@ -42,13 +49,20 @@ export function Split({
   onLoginEnded: () => void;
 }) {
   const thisMonth = today().slice(0, 7);
-  const [month, setMonth] = useState(thisMonth);
+  const [month, setMonth] = useState(() => monthInAddress() ?? thisMonth);
   const [loaded, setLoaded] = useState<Loaded | "loading" | "failed">("loading");
   // What is on screen could not be loaded again after a change.
   const [outdated, setOutdated] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const [sendingCorrection, setSendingCorrection] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // The forms here that hold something unsaved: the correction and removed employees' percentages.
+  const unsaved = useRef(new Set<string>());
+  const report = (form: string, isUnsaved: boolean) => {
+    if (isUnsaved) unsaved.current.add(form);
+    else unsaved.current.delete(form);
+    onUnsavedChange(unsaved.current.size > 0);
+  };
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -59,26 +73,29 @@ export function Split({
       fetchWorkers(signal),
       fetchCorrections(month, signal),
       fetchClosedThrough(signal),
-    ]).then(([shares, workers, corrections, closedThrough]) => {
+      fetchSplits(signal),
+    ]).then(([shares, workers, corrections, closedThrough, splits]) => {
       if (signal.aborted) return;
       if (
         shares === "loggedOut" ||
         workers === "loggedOut" ||
         corrections === "loggedOut" ||
-        closedThrough === "loggedOut"
+        closedThrough === "loggedOut" ||
+        splits === "loggedOut"
       ) {
         onLoginEnded();
       } else if (
         shares === "failed" ||
         workers === "failed" ||
         corrections === "failed" ||
-        closedThrough === "failed"
+        closedThrough === "failed" ||
+        splits === "failed"
       ) {
         // Keeps a month that is already shown, because its form may hold something unsaved.
         setLoaded((previous) => (previous === "loading" ? "failed" : previous));
         setOutdated(true);
       } else {
-        setLoaded({ shares, workers, corrections, closedThrough: closedThrough.month });
+        setLoaded({ shares, workers, corrections, splits, closedThrough: closedThrough.month });
         setOutdated(false);
       }
     });
@@ -150,13 +167,24 @@ export function Split({
             <p className="font-medium">No sales in this month</p>
           ) : (
             <>
-              <ShareList month={month} shares={loaded.shares} workers={loaded.workers} />
+              <ShareList
+                month={month}
+                closedThrough={closedThrough}
+                shares={loaded.shares}
+                workers={loaded.workers}
+                splits={loaded.splits}
+                confirmLeaving={confirmLeaving}
+                onUnsavedChange={report}
+                onSent={load}
+                onLoginEnded={onLoginEnded}
+              />
               {!closed && !correcting && month < thisMonth && (
                 <CloseMonth
                   key={month}
                   month={month}
                   shares={loaded.shares}
                   workers={loaded.workers}
+                  confirmLeaving={confirmLeaving}
                   onClosed={() => headingRef.current?.focus()}
                   onSent={load}
                   onLoginEnded={onLoginEnded}
@@ -191,7 +219,7 @@ export function Split({
                 return true;
               }}
               onSendingChange={setSendingCorrection}
-              onUnsavedChange={onUnsavedChange}
+              onUnsavedChange={(isUnsaved) => report("correction", isUnsaved)}
               onSent={load}
               onLoginEnded={onLoginEnded}
             />
@@ -212,16 +240,25 @@ export function Unknown() {
 
 function ShareList({
   month,
+  closedThrough,
   shares,
   workers,
+  ...percentageProps
 }: {
   month: string;
+  closedThrough: string | null;
   shares: Share[];
   workers: Worker[];
-}) {
-  const names = new Map(workers.map(({ id, name }) => [id, name]));
+} & Omit<
+  React.ComponentProps<typeof RemovedPercentage>,
+  "worker" | "from" | "month" | "closedThrough"
+>) {
+  const byId = new Map(workers.map((worker) => [worker.id, worker]));
   const rows = shares
-    .map((share) => ({ ...share, name: names.get(share.workerId) ?? "Unknown employee" }))
+    .map((share) => {
+      const worker = byId.get(share.workerId);
+      return { ...share, worker, name: worker ? nameOf(worker) : "Unknown employee" };
+    })
     .toSorted((a, b) => a.name.localeCompare(b.name, "fi"));
   const withoutSales = employeesWithoutSales(shares, workers);
   const total = totalShares(shares);
@@ -232,6 +269,7 @@ function ShareList({
           ({
             workerId,
             name,
+            worker,
             salesCents,
             correctionCents,
             salesWithoutVatCents,
@@ -271,12 +309,14 @@ function ShareList({
               {missing?.what === "percentage" && (
                 <>
                   <p className="font-medium">No percentage on {formatDate(missing.day)}</p>
-                  <a
-                    href={`#workers/${month}`}
-                    className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
-                  >
-                    Set a percentage
-                  </a>
+                  {!worker?.lastDay && (
+                    <a
+                      href={`#workers/${month}`}
+                      className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+                    >
+                      Set a percentage
+                    </a>
+                  )}
                 </>
               )}
               {missing?.what === "vatRate" && (
@@ -290,6 +330,24 @@ function ShareList({
                   </a>
                 </>
               )}
+              {/* The workers screen does not list a removed employee, so theirs is set here. */}
+              {worker?.lastDay &&
+                !isClosed(month, closedThrough) &&
+                (salesCents !== 0 || missing?.what === "percentage") && (
+                  <RemovedPercentage
+                    worker={worker}
+                    month={month}
+                    closedThrough={closedThrough}
+                    from={percentageStart(
+                      month,
+                      closedThrough,
+                      worker.lastDay,
+                      missing,
+                      percentageProps.splits.filter(({ workerId: id }) => id === worker.id),
+                    )}
+                    {...percentageProps}
+                  />
+                )}
             </li>
           ),
         )}
@@ -302,6 +360,69 @@ function ShareList({
         <span className={totalClass}>{total === null ? <Unknown /> : formatEuros(total)}</span>
       </p>
     </>
+  );
+}
+
+// A removed employee is not on the workers screen, so their missing percentage is set here.
+// The day a removed employee's form starts with. That of the percentage they have, so that saving
+// replaces it, unless days are missing one or its month is closed.
+function percentageStart(
+  month: string,
+  closedThrough: string | null,
+  lastDay: string,
+  missing: Share["missing"],
+  own: Percentages[],
+): string {
+  if (missing?.what === "percentage") return `${missing.day.slice(0, 7)}-01`;
+  // One from after their last day counts for nothing they sold.
+  const current = own.findLast(({ from }) => from.slice(0, 7) <= month && from <= lastDay);
+  return current && !isClosed(current.from.slice(0, 7), closedThrough)
+    ? current.from
+    : `${month}-01`;
+}
+
+function RemovedPercentage({
+  worker: { id, name },
+  from,
+  month,
+  closedThrough,
+  splits,
+  confirmLeaving,
+  onUnsavedChange,
+  onSent,
+  onLoginEnded,
+}: {
+  worker: Worker;
+  // The day the form starts with.
+  from: string;
+  month: string;
+  closedThrough: string | null;
+  splits: Percentages[];
+  confirmLeaving: () => boolean;
+  // Each form reports for itself, or saving one would drop the warning for another.
+  onUnsavedChange: (form: string, unsaved: boolean) => void;
+  onSent: () => void;
+  onLoginEnded: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  return (
+    <PercentageSetting
+      of={{ employee: name }}
+      list={splits.filter(({ workerId }) => workerId === id)}
+      defaultFrom={from}
+      shown={{ month, closedThrough }}
+      onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
+      open={open}
+      sending={sending}
+      onToggle={() => {
+        if (confirmLeaving()) setOpen(!open);
+      }}
+      onSendingChange={setSending}
+      onUnsavedChange={(isUnsaved) => onUnsavedChange(`percentage-${id}`, isUnsaved)}
+      onSent={onSent}
+      onLoginEnded={onLoginEnded}
+    />
   );
 }
 
@@ -321,7 +442,7 @@ function employeesWithoutSales(shares: Share[], workers: Worker[]): string | nul
       .map(({ workerId }) => workerId),
   );
   const names = workers
-    .filter(({ id, kind }) => kind === "employee" && !withSales.has(id))
+    .filter(({ id, kind, lastDay }) => kind === "employee" && !lastDay && !withSales.has(id))
     .map(({ name }) => name);
   return names.length === 0 ? null : `No sales entered for ${names.join(", ")}`;
 }
@@ -330,6 +451,7 @@ function CloseMonth({
   month,
   shares,
   workers,
+  confirmLeaving,
   onClosed,
   onSent,
   onLoginEnded,
@@ -337,6 +459,8 @@ function CloseMonth({
   month: string;
   shares: Share[];
   workers: Worker[];
+  // Closing takes away the forms, so it asks about what is typed in one.
+  confirmLeaving: () => boolean;
   onClosed: () => void;
   // The month may be closed, also when the answer got lost.
   onSent: () => void;
@@ -349,7 +473,7 @@ function CloseMonth({
   const name = formatMonth(month);
 
   async function handleClick() {
-    if (sending || total === null) return;
+    if (sending || total === null || !confirmLeaving()) return;
     const withoutSales = employeesWithoutSales(shares, workers);
     const question = [
       `Close ${name} with ${formatEuros(total)} in shares?`,

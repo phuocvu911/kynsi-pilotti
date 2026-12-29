@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchSplits, fetchWorkers, type Split, type Worker } from "@/api";
 import { AddWorkerForm } from "@/AddWorkerForm";
 import { Button } from "@/components/ui/button";
+import { formatDate } from "@/lib/day";
 import { cardClass } from "@/lib/styles";
 import { OutdatedWarning } from "@/OutdatedWarning";
+import { RemoveDialog } from "@/RemoveDialog";
 import { ScreenHeading } from "@/ScreenHeading";
 import { WorkerList } from "@/WorkerList";
 
@@ -24,6 +26,10 @@ export function Workers({
   // The list on screen could not be loaded again after a change.
   const [outdated, setOutdated] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [removingId, setRemovingId] = useState<number | null>(null);
+  // What was last done to a worker.
+  const [done, setDone] = useState<string | null>(null);
+  const doneRef = useRef<HTMLParagraphElement>(null);
   // Two forms can hold something unsaved here: the new worker's and one percentage.
   const unsaved = useRef({ name: false, percentage: false });
   const report = useCallback(
@@ -62,6 +68,30 @@ export function Workers({
 
   const load = () => setAttempt((previous) => previous + 1);
 
+  // Shows a change at once, so that a removed worker is gone even if the list can't be loaded.
+  function change(id: number, changes: Partial<Worker>) {
+    setLoaded((previous) => {
+      if (typeof previous !== "object") return previous;
+      const workers = previous.workers.map((worker) =>
+        worker.id === id ? { ...worker, ...changes } : worker,
+      );
+      return { ...previous, workers };
+    });
+  }
+
+  // The button that had the focus is gone.
+  useEffect(() => {
+    if (done) doneRef.current?.focus();
+  }, [done]);
+
+  const workers = typeof loaded === "object" ? loaded.workers : [];
+  const removing = workers.find(({ id }) => id === removingId);
+  // Also when the answer got lost, and the list shows that they are removed.
+  if (removing?.lastDay) {
+    setRemovingId(null);
+    setDone(`${removing.name} is removed. Their last day was ${formatDate(removing.lastDay)}.`);
+  }
+
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>Workers</ScreenHeading>
@@ -92,7 +122,18 @@ export function Workers({
           {typeof loaded === "object" && outdated && <OutdatedWarning onRetry={load} />}
           {typeof loaded === "object" && (
             <WorkerList
-              {...loaded}
+              workers={loaded.workers.filter(({ lastDay }) => !lastDay)}
+              splits={loaded.splits}
+              onRenamed={(id, before, name) => {
+                change(id, { name });
+                setDone(`${before} is now ${name}.`);
+                load();
+              }}
+              onRemove={({ id }) => {
+                setDone(null);
+                setRemovingId(id);
+              }}
+              onSent={load}
               // Closing a percentage keeps the typed name, so it asks only about the percentage.
               confirmLeaving={() => !unsaved.current.percentage || confirmLeaving()}
               onUnsavedChange={onPercentageUnsavedChange}
@@ -100,7 +141,25 @@ export function Workers({
               onLoginEnded={onLoginEnded}
             />
           )}
+          {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
+          <p
+            ref={doneRef}
+            role="status"
+            tabIndex={-1}
+            className="text-center font-medium wrap-anywhere outline-none empty:-mt-5"
+          >
+            {done}
+          </p>
         </section>
+        {removing && !removing.lastDay && (
+          <RemoveDialog
+            worker={removing}
+            onRemoved={(lastDay) => change(removing.id, { lastDay })}
+            onCancel={() => setRemovingId(null)}
+            onSent={load}
+            onLoginEnded={onLoginEnded}
+          />
+        )}
         <AddWorkerForm
           onAdded={load}
           onUnsavedChange={onNameUnsavedChange}

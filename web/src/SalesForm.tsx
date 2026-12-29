@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDay, formatMonth } from "@/lib/day";
 import { centsToInput, formatEuros, inputToCents } from "@/lib/money";
+import { nameOf } from "@/lib/name";
 import { inputClass, totalClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,7 @@ const errorMessages = {
   unreadable: "Not saved. Write it like 1310,50.",
   invalid: "Not saved. One day can’t be more than 100 000 €.",
   closed: "Not saved. This month is closed.",
+  gone: "Not saved. They were removed, and this day is after their last one.",
   failed: "Could not confirm that this is saved. Check your connection, then save again.",
 };
 type RowError = keyof typeof errorMessages;
@@ -116,7 +118,8 @@ export function SalesForm({
     <form noValidate className="flex flex-col gap-5" onSubmit={(event) => void handleSubmit(event)}>
       <p className="-mt-3 text-sm text-muted-foreground">What each employee sold, with VAT.</p>
       <ul role="list" className="flex flex-col gap-4">
-        {rows.map(({ employee: { id, name }, text }) => {
+        {rows.map(({ employee, text }) => {
+          const { id } = employee;
           const error = errors.get(id);
           return (
             <li key={id} className="flex flex-col gap-2">
@@ -125,7 +128,7 @@ export function SalesForm({
                   htmlFor={`sales-${id}`}
                   className="block grow basis-16 text-lg font-medium wrap-anywhere"
                 >
-                  {name}
+                  {nameOf(employee)}
                 </Label>
                 <div className="relative ml-auto w-36 max-w-full shrink-0">
                   <Input
