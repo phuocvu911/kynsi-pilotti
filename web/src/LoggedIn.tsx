@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
+import { More } from "@/More";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
@@ -9,13 +10,21 @@ import { Vat } from "@/Vat";
 import { Workers } from "@/Workers";
 
 // The address holds the open screen, so that reloading and the back button work.
+// Each screen names the tab that stays marked while it is open.
 const screens = {
-  "#sales": { label: "Sales", Screen: Sales },
-  "#split": { label: "Split", Screen: Split },
-  "#rent": { label: "Rent", Screen: Rent },
-  "#vat": { label: "VAT", Screen: Vat },
-  "#workers": { label: "Workers", Screen: Workers },
+  "#sales": { tab: "#sales", Screen: Sales },
+  "#split": { tab: "#split", Screen: Split },
+  "#more": { tab: "#more", Screen: More },
+  "#rent": { tab: "#more", Screen: Rent },
+  "#vat": { tab: "#more", Screen: Vat },
+  "#workers": { tab: "#more", Screen: Workers },
 };
+
+const tabs = [
+  { hash: "#sales", label: "Sales" },
+  { hash: "#split", label: "Split" },
+  { hash: "#more", label: "More" },
+];
 
 type ScreenHash = keyof typeof screens;
 
@@ -76,7 +85,7 @@ export function LoggedIn({
 }) {
   const { onUnsavedChange, confirmLeaving } = useUnsaved();
   const { current, moved } = useScreen(confirmLeaving);
-  const { Screen } = screens[current];
+  const { Screen, tab: currentTab } = screens[current];
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -96,12 +105,12 @@ export function LoggedIn({
     <>
       {/* With large text the tabs wrap to a second row. */}
       <nav aria-label="Screens" className="mb-8 flex flex-wrap gap-1 rounded-2xl bg-secondary p-1">
-        {Object.entries(screens).map(([screenHash, { label }]) => (
+        {tabs.map(({ hash, label }) => (
           <a
-            key={screenHash}
-            href={screenHash}
-            aria-current={screenHash === current ? "page" : undefined}
-            className="flex min-h-11 min-w-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-[current=page]:bg-card aria-[current=page]:shadow-sm"
+            key={hash}
+            href={hash}
+            aria-current={hash !== currentTab ? undefined : hash === current ? "page" : "true"}
+            className="flex min-h-11 min-w-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-current:bg-card aria-current:shadow-sm"
           >
             {label}
           </a>
