@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
+import { Inventory } from "@/Inventory";
 import { Button } from "@/components/ui/button";
 import { More } from "@/More";
 import { Rent } from "@/Rent";
@@ -18,6 +19,7 @@ const screens = {
   "#rent": { tab: "#more", Screen: Rent },
   "#vat": { tab: "#more", Screen: Vat },
   "#workers": { tab: "#more", Screen: Workers },
+  "#inventory": { tab: "#more", Screen: Inventory },
 };
 
 const tabs = [

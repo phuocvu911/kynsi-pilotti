@@ -507,3 +507,30 @@ async function sendInvoiceChange(
     return "failed";
   }
 }
+
+export type ItemKind = "usedUp" | "lasts";
+
+// Something in stock, as it is saved.
+export interface ItemValues {
+  name: string;
+  kind: ItemKind;
+  count: number;
+  // At this count or below, what is used up is low. Null for what lasts.
+  warnAt: number | null;
+}
+
+export interface Item extends ItemValues {
+  // A UUID made here, so that sending it again after a lost answer adds nothing twice.
+  id: string;
+}
+
+export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/inventory", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { items: Item[] }).items;
+  } catch {
+    return "failed";
+  }
+}
