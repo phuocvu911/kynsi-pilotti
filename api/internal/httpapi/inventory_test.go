@@ -71,3 +71,15 @@ func TestItemChangesKind(t *testing.T) {
 	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"warnAt":5}`)
 	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"usedUp","count":12,"warnAt":5,"low":false}]}`)
 }
+
+func TestItemIsDeleted(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+	api.saveItem(item2, `{"name":"Scissors","kind":"lasts","count":4}`)
+
+	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
+	const noItem = `{"error":"there is no such item"}`
+	api.wantAnswer(http.MethodDelete, item1, "", http.StatusNotFound, noItem)
+	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","count":4,"warnAt":null,"low":false}]}`)
+}
