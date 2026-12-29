@@ -69,6 +69,8 @@ export function ItemForm({
   const [sent, setSent] = useState<ItemValues | null>(null);
   // The last try got none.
   const [unanswered, setUnanswered] = useState(false);
+  // This form's own save is on its way, and not some other change.
+  const [saving, setSaving] = useState(false);
   const locked = sent !== null;
   const changed = Object.entries(typed).some(([key, value]) => value !== initial[key as Field]);
   const state: FormState = locked ? "unconfirmed" : changed ? "typed" : null;
@@ -109,10 +111,12 @@ export function ItemForm({
     setSent(values);
     setUnanswered(false);
     setError(null);
+    setSaving(true);
     onSendingChange(true);
     const result = await track(saveItem(id, values));
     // The owner has left the screen meanwhile.
     if (!formRef.current) return;
+    setSaving(false);
     onSendingChange(false);
     if (result === "loggedOut") onLoginEnded();
     else if (result === "ok") onSaved({ id, ...values });
@@ -217,7 +221,7 @@ export function ItemForm({
         focusableWhenDisabled
         className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
       >
-        {sending ? "Sending…" : unanswered ? "Try again" : "Save item"}
+        {saving ? "Sending…" : unanswered ? "Try again" : "Save item"}
       </Button>
     </form>
   );

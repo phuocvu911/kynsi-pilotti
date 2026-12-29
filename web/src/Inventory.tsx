@@ -46,6 +46,7 @@ export function Inventory({
   const [openForm, setOpenForm] = useState<string | null>(null);
   const [formState, setFormState] = useState<FormState>(null);
   const [sending, setSending] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   // The items whose removal got no answer.
   const [notRemoved, setNotRemoved] = useState<ReadonlySet<string>>(new Set());
   const [done, setDone] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export function Inventory({
     if (focus) document.getElementById(focus.id)?.focus();
   }, [focus]);
 
-  const { counts, change, sendNow, forget } = useCounts({
+  const { counts, change, sendNow, sendWaiting, keepOnly, forget } = useCounts({
     onSaved: ({ id, name }, count) => {
       setItems((previous) =>
         typeof previous === "object"
@@ -90,6 +91,7 @@ export function Inventory({
         if (controller.signal.aborted) return;
         if (result === "loggedOut") return onLoginEnded();
         setItems(result);
+        if (result !== "failed") keepOnly(new Set(result.map((item) => item.id)));
         const id = focusAfterLoad.current;
         if (id && result !== "failed") setFocus({ id });
       });
@@ -99,6 +101,8 @@ export function Inventory({
   }, [attempt]);
 
   function load() {
+    // So that the list is loaded after they are saved.
+    sendWaiting();
     setItems("loading");
     setAttempt((previous) => previous + 1);
     // What had the focus goes away.
@@ -143,12 +147,14 @@ export function Inventory({
   async function handleRemove({ id, name }: Item) {
     if (sending || !confirm(`Remove ${name}?`)) return;
     setSending(true);
+    setRemoving(id);
     setDone(null);
     setNotRemoved((previous) => new Set([...previous].filter((other) => other !== id)));
     const result = await track(removeItem(id));
     // The owner has left the screen meanwhile.
     if (!sectionRef.current) return;
     setSending(false);
+    setRemoving(null);
     if (result === "loggedOut") onLoginEnded();
     else if (result === "failed") setNotRemoved((previous) => new Set(previous).add(id));
     else {
@@ -237,6 +243,7 @@ export function Inventory({
                           open={openForm === item.id}
                           sending={sending}
                           unconfirmed={openForm === item.id && formState === "unconfirmed"}
+                          removing={removing === item.id}
                           notRemoved={notRemoved.has(item.id)}
                           onToggle={() => toggle(item.id)}
                           onRemove={() => void handleRemove(item)}
@@ -293,6 +300,7 @@ function ItemRow({
   open,
   sending,
   unconfirmed,
+  removing,
   notRemoved,
   onToggle,
   onRemove,
@@ -308,6 +316,7 @@ function ItemRow({
   sending: boolean;
   // Its form holds a save without an answer, which could bring a removed item back.
   unconfirmed: boolean;
+  removing: boolean;
   // Its removal got no answer, so saving it could bring it back.
   notRemoved: boolean;
   onToggle: () => void;
@@ -317,8 +326,8 @@ function ItemRow({
   const low = isLow(item);
   const nameRef = useRef<HTMLHeadingElement>(null);
   const saving = state !== undefined && !state.failed;
-  // The open form holds the count.
-  const fixed = open || notRemoved;
+  // The open form holds the count, and counting an item that is being removed would bring it back.
+  const fixed = open || removing || notRemoved;
   return (
     <li className="flex flex-col gap-1 py-3">
       <h3 ref={nameRef} tabIndex={-1} className="text-lg font-medium wrap-anywhere outline-none">

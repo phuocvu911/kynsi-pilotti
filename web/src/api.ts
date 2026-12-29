@@ -541,13 +541,18 @@ const answerTimeout = 15_000;
 async function sendItem(id: string, options: RequestInit): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), answerTimeout);
+  // Renewing the login may hang too, and the signal does not reach it.
+  const gaveUp = new Promise<never>((_, reject) =>
+    controller.signal.addEventListener("abort", () => reject(new Error("no answer"))),
+  );
   try {
     // keepalive lets a change arrive even when the page is closed.
-    return await fetchPrivate(`/api/inventory/${id}`, {
+    const answer = fetchPrivate(`/api/inventory/${id}`, {
       ...options,
       signal: controller.signal,
       keepalive: true,
     });
+    return await Promise.race([answer, gaveUp]);
   } finally {
     clearTimeout(timer);
   }

@@ -16,7 +16,10 @@ export function track<T>(change: Promise<T>): Promise<T> {
   return change;
 }
 
-export const changesAnswered = () => Promise.allSettled(onTheirWay);
+export async function changesAnswered() {
+  // An answer can send a newer count.
+  while (onTheirWay.size > 0) await Promise.allSettled(onTheirWay);
+}
 
 // A count that the server has not confirmed.
 interface Unconfirmed {
@@ -95,16 +98,20 @@ export function useCounts({
     sendRef.current = send;
   });
 
+  // Sends what still waits for more taps.
+  function sendWaiting() {
+    for (const [id, { timer }] of entries.current) {
+      if (timer !== undefined) void sendRef.current(id);
+    }
+  }
+
   useEffect(() => {
     const map = entries.current;
     onScreen.current = true;
     for (const [id, entry] of beforeLogin) map.set(id, entry);
     beforeLogin.clear();
     publish();
-    // Sends what still waits for more taps: the page or the screen may not be there later.
-    const sendWaiting = () => {
-      for (const [id, { timer }] of map) if (timer !== undefined) void sendRef.current(id);
-    };
+    // The page or the screen may not be there when the wait is over.
     const whenHidden = () => {
       if (document.visibilityState === "hidden") sendWaiting();
     };
@@ -136,6 +143,12 @@ export function useCounts({
       publish();
     },
     sendNow: (id: string) => void send(id),
+    sendWaiting,
+    // For the counts of items that are not there any more.
+    keepOnly: (ids: ReadonlySet<string>) => {
+      for (const id of entries.current.keys()) if (!ids.has(id)) entries.current.delete(id);
+      publish();
+    },
     // For an item whose count no longer matters, or is saved some other way.
     forget: (id: string) => {
       clearTimeout(entries.current.get(id)?.timer);
