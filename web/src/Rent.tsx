@@ -214,6 +214,8 @@ export function Rent({
                     {renters.map((renter) => (
                       <li key={renter.id} className="flex flex-col gap-4 py-5">
                         <Details
+                          // A new one for each month, so that "Saved" does not follow along.
+                          key={`details-${month}`}
                           title={nameOf(renter)}
                           what={`details for ${renter.name}`}
                           workerId={renter.id}
@@ -253,6 +255,7 @@ export function Rent({
         {typeof loaded === "object" && (
           <section className={cardClass}>
             <Details
+              key={month}
               title="Your business"
               what="business details"
               details={loaded.business}

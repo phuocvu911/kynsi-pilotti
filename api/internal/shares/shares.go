@@ -54,6 +54,8 @@ func ForMonth(ctx context.Context, db Database, first time.Time) ([]Share, error
 				ORDER BY start_date DESC LIMIT 1)
 		FROM (
 			SELECT worker_id, day, amount_cents, false AS is_correction FROM sales WHERE day >= $1 AND day < $2
+				-- Nothing sold after a removed worker's last day is what is left of a mistake.
+				AND (amount_cents <> 0 OR NOT EXISTS (SELECT FROM workers WHERE id = worker_id AND last_day < day))
 			UNION ALL
 			SELECT worker_id, sales_day, amount_cents, true FROM corrections WHERE paid_month = $1
 		) AS entries ORDER BY worker_id, day`, first, first.AddDate(0, 1, 0))

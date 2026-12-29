@@ -34,6 +34,8 @@ func Save(ctx context.Context, pool *pgxpool.Pool, day time.Time, total Total) e
 	tag, err := pool.Exec(ctx, `INSERT INTO sales (day, worker_id, amount_cents)
 		SELECT $1, id, $3 FROM workers WHERE id = $2 AND kind = 'employee'
 			AND (last_day IS NULL OR $1 <= last_day)
+		-- Waits for a removal in progress, and then sees the last day that it saved.
+		FOR SHARE
 		ON CONFLICT (day, worker_id) DO UPDATE SET amount_cents = excluded.amount_cents`,
 		day, total.WorkerID, total.AmountCents)
 	if err == nil && tag.RowsAffected() == 0 {

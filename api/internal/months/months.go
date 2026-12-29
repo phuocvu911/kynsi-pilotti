@@ -58,7 +58,12 @@ func Close(ctx context.Context, pool *pgxpool.Pool, first, now time.Time, seen [
 		err := tx.QueryRow(ctx, `SELECT
 			EXISTS (SELECT FROM closed_months WHERE first_day >= $1),
 			(SELECT to_char(min(day), 'YYYY-MM')
-				FROM (SELECT day FROM sales UNION ALL SELECT paid_month FROM corrections) AS entries
+				FROM (
+					SELECT day FROM sales
+						WHERE amount_cents <> 0 OR NOT EXISTS (SELECT FROM workers WHERE id = worker_id AND last_day < day)
+					UNION ALL
+					SELECT paid_month FROM corrections
+				) AS entries
 				WHERE day < $1 AND day >= COALESCE(
 				(SELECT max(first_day) + interval '1 month' FROM closed_months), '-infinity'))`,
 			first).Scan(&closed, &earlier)
