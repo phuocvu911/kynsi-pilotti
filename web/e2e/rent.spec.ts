@@ -239,6 +239,23 @@ test("each month has its own invoices, up to the next one", async ({ page }) => 
   await expect(invoices(page).getByRole("listitem")).toContainText(["Invoice 1002"]);
 });
 
+test("changing the month clears the word that details are saved", async ({ page }) => {
+  await saveDetails(page);
+  await openRent(page);
+  for (const [open, field] of [
+    ["Change details for Anh", "City"],
+    ["Change business details", "City"],
+  ] as const) {
+    await page.getByRole("button", { name: open }).click();
+    await page.getByLabel(field).fill("Turku");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Next month" }).click();
+    await expect(page.getByText("Saved", { exact: true })).toBeHidden();
+    await page.getByRole("button", { name: "Previous month" }).click();
+  }
+});
+
 test("leaving asks before typed details are lost", async ({ page }) => {
   await saveDetails(page);
   await openRent(page);
