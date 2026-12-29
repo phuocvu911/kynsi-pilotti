@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { addWorker, type WorkerKind } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
@@ -18,11 +18,16 @@ const errorMessages = {
   failed: () => "Could not add the worker. Check your connection, or try again in a moment.",
 };
 
+// Any whitespace becomes a plain space, the only kind the server takes.
+const cleanName = (typed: string) => typed.replaceAll(/\s/g, " ").trim();
+
 export function AddWorkerForm({
   onAdded,
+  onUnsavedChange,
   onLoginEnded,
 }: {
   onAdded: () => void;
+  onUnsavedChange: (unsaved: boolean) => void;
   onLoginEnded: () => void;
 }) {
   const [sending, setSending] = useState(false);
@@ -30,14 +35,21 @@ export function AddWorkerForm({
     null,
   );
   const [added, setAdded] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
   const nameRef = useRef<HTMLInputElement>(null);
+  const unsaved = sending || cleanName(typed) !== "";
+
+  useEffect(() => {
+    onUnsavedChange(unsaved);
+    return () => onUnsavedChange(false);
+  }, [unsaved, onUnsavedChange]);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const name = (fields.get("name") as string).trim();
+    const name = cleanName(fields.get("name") as string);
     setSending(true);
     setError(null);
     setAdded(null);
@@ -52,7 +64,10 @@ export function AddWorkerForm({
     setSending(false);
     if (result === "ok") {
       // Keeps the next name if the owner has already started typing it.
-      if (nameRef.current?.value.trim() === name) form.reset();
+      if (cleanName(nameRef.current?.value ?? "") === name) {
+        form.reset();
+        setTyped("");
+      }
       setAdded(name);
       onAdded();
       return;
@@ -73,6 +88,8 @@ export function AddWorkerForm({
           ref={nameRef}
           id="worker-name"
           name="name"
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
           autoComplete="off"
           autoCapitalize="words"
           spellCheck={false}
