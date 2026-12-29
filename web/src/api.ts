@@ -572,3 +572,14 @@ export async function saveItem(
     return "failed";
   }
 }
+
+export async function removeItem(id: string): Promise<"ok" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendItem(id, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
