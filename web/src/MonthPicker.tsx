@@ -25,39 +25,42 @@ export function MonthPicker({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <Button
-        variant="outline"
-        aria-label="Previous month"
-        disabled={disabled}
-        focusableWhenDisabled
-        className={arrowClass}
-        onClick={() => onChange(addMonths(month, -1))}
-      >
-        <ChevronLeft aria-hidden="true" className="size-5" />
-      </Button>
-      <div className="min-w-0 flex-1 text-center">
-        <h2
-          ref={headingRef}
-          id={id}
-          tabIndex={-1}
-          aria-live="polite"
-          className="text-lg font-medium outline-none"
+    <div className="@container">
+      {/* With large text the month takes a row of its own, above the arrows. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          variant="outline"
+          aria-label="Previous month"
+          disabled={disabled}
+          focusableWhenDisabled
+          className={arrowClass}
+          onClick={() => onChange(addMonths(month, -1))}
         >
-          {formatMonth(month)}
-        </h2>
-        {children}
+          <ChevronLeft aria-hidden="true" className="size-5" />
+        </Button>
+        <div className="min-w-0 flex-1 text-center @max-[12rem]:-order-1 @max-[12rem]:basis-full">
+          <h2
+            ref={headingRef}
+            id={id}
+            tabIndex={-1}
+            aria-live="polite"
+            className="text-lg font-medium outline-none"
+          >
+            {formatMonth(month)}
+          </h2>
+          {children}
+        </div>
+        <Button
+          variant="outline"
+          aria-label="Next month"
+          disabled={disabled || month >= lastMonth}
+          focusableWhenDisabled
+          className={arrowClass}
+          onClick={() => onChange(addMonths(month, 1))}
+        >
+          <ChevronRight aria-hidden="true" className="size-5" />
+        </Button>
       </div>
-      <Button
-        variant="outline"
-        aria-label="Next month"
-        disabled={disabled || month >= lastMonth}
-        focusableWhenDisabled
-        className={arrowClass}
-        onClick={() => onChange(addMonths(month, 1))}
-      >
-        <ChevronRight aria-hidden="true" className="size-5" />
-      </Button>
     </div>
   );
 }

@@ -64,16 +64,19 @@ export function PercentageSetting({
     <div className="flex flex-col gap-4">
       {/* An employee's is indented to line up with their name. */}
       <div
-        className={cn("flex items-center justify-between gap-3", of !== "vat" && "pl-[1.875rem]")}
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-3",
+          of !== "vat" && "pl-[1.875rem]",
+        )}
       >
-        <span className="text-muted-foreground">{summary}</span>
+        <span className="grow basis-16 text-muted-foreground">{summary}</span>
         <Button
           variant="outline"
           aria-expanded={open}
           aria-controls={open ? formId : undefined}
           disabled={sending}
           focusableWhenDisabled
-          className="h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
+          className="ml-auto h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
           onClick={onToggle}
         >
           {open ? "Close" : list.length > 0 ? "Change" : "Set"}
@@ -170,7 +173,7 @@ function PercentageForm({
       onChange={() => setDone(null)}
       onSubmit={(event) => void handleSubmit(event)}
     >
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <div className="flex w-28 shrink-0 flex-col gap-2">
           <Label htmlFor={`${id}-percentage`}>Percentage</Label>
           <div className="relative">
@@ -195,7 +198,7 @@ function PercentageForm({
             </span>
           </div>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex min-w-0 grow basis-24 flex-col gap-2">
           <Label htmlFor={`${id}-from`}>From</Label>
           <Input
             ref={fromRef}

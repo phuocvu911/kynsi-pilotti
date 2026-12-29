@@ -18,6 +18,7 @@ import { addMonths, formatDate, formatMonth, today } from "@/lib/day";
 import { formatIban } from "@/lib/iban";
 import { formatEuros } from "@/lib/money";
 import { cardClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { ScreenHeading } from "@/ScreenHeading";
@@ -277,8 +278,8 @@ function Details({
   const [saved, setSaved] = useState(false);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 grow basis-16">
           <h3 className="text-lg font-medium wrap-anywhere">{title}</h3>
           {children}
         </div>
@@ -287,7 +288,7 @@ function Details({
           variant="outline"
           aria-expanded={open}
           aria-controls={open ? formId : undefined}
-          className={outlineClass}
+          className={cn(outlineClass, "ml-auto h-auto min-h-11 py-2 whitespace-normal")}
           onClick={() => {
             setSaved(false);
             onToggle();
@@ -432,13 +433,15 @@ function Invoices({
             return (
               <li key={invoice.number} className="flex flex-col gap-3 rounded-2xl bg-secondary p-4">
                 <div>
-                  <p className="flex items-baseline justify-between gap-3 font-medium">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-medium">
                     <span>{title}</span>{" "}
-                    <span className="shrink-0 tabular-nums">{formatEuros(invoice.totalCents)}</span>
+                    <span className="ml-auto shrink-0 tabular-nums">
+                      {formatEuros(invoice.totalCents)}
+                    </span>
                   </p>
                   <p className="text-sm text-secondary-foreground">{describeState(invoice)}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
                     className={`${outlineClass} flex-1`}

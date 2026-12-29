@@ -94,13 +94,14 @@ export function LoggedIn({
 
   return (
     <>
-      <nav aria-label="Screens" className="mb-8 flex gap-1 rounded-2xl bg-secondary p-1">
+      {/* With large text the tabs wrap to a second row. */}
+      <nav aria-label="Screens" className="mb-8 flex flex-wrap gap-1 rounded-2xl bg-secondary p-1">
         {Object.entries(screens).map(([screenHash, { label }]) => (
           <a
             key={screenHash}
             href={screenHash}
             aria-current={screenHash === current ? "page" : undefined}
-            className="flex min-h-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-[current=page]:bg-card aria-[current=page]:shadow-sm"
+            className="flex min-h-11 min-w-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-[current=page]:bg-card aria-[current=page]:shadow-sm"
           >
             {label}
           </a>

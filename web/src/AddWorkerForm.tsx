@@ -84,7 +84,7 @@ export function AddWorkerForm({
           className={inputClass}
         />
       </div>
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-2 font-medium">Works as</legend>
         {kindOptions.map(({ kind, label, hint }) => (
           <label

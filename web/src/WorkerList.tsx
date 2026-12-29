@@ -39,12 +39,14 @@ export function WorkerList({
     <ul role="list" className="-my-3 divide-y">
       {workers.map(({ id, name, kind }) => (
         <li key={id} className="py-3">
-          <div className="flex items-center gap-3.5">
+          <div className="flex flex-wrap items-center gap-3.5">
             <svg viewBox="0 0 32 72" aria-hidden="true" className="h-9 shrink-0">
               <Nail color={kinds[kind].color} />
             </svg>
-            <span className="min-w-0 flex-1 text-lg font-medium wrap-anywhere">{name}</span>{" "}
-            <span className="shrink-0 text-sm text-muted-foreground">{kinds[kind].label}</span>
+            <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
+            <span className="ml-auto shrink-0 text-sm text-muted-foreground">
+              {kinds[kind].label}
+            </span>
           </div>{" "}
           {kind === "employee" && (
             <PercentageSetting

@@ -37,7 +37,7 @@ function App() {
   }
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:justify-center">
+    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col px-[20px] pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:justify-center">
       {session.status !== "loggedIn" && (
         <header className="mb-8 flex flex-col items-center gap-5 text-center">
           <NailRow />

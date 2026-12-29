@@ -166,7 +166,7 @@ export function Split({
         {correctionMonth && month !== correctionMonth && (
           <Button
             variant="outline"
-            className="h-12 w-full rounded-xl border-input bg-card text-base"
+            className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal"
             onClick={() => handleMonth(correctionMonth)}
           >
             Corrections go in {formatMonth(correctionMonth)}
@@ -230,24 +230,26 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
             missing,
           }) => (
             <li key={workerId} className="flex flex-col gap-1 py-3">
-              <p className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 text-lg font-medium wrap-anywhere">{name}</span>{" "}
-                <span className="shrink-0 text-xl font-semibold tabular-nums">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
+                <span className="ml-auto shrink-0 text-xl font-semibold tabular-nums">
                   {shareCents === null ? <Unknown /> : formatEuros(shareCents)}
                 </span>
               </p>
-              <p className="flex justify-between gap-3 text-sm text-muted-foreground tabular-nums">
-                <span>Sales with VAT</span> <span>{formatEuros(salesCents)}</span>
+              <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground tabular-nums">
+                <span>Sales with VAT</span>{" "}
+                <span className="ml-auto">{formatEuros(salesCents)}</span>
               </p>
               {correctionCents !== 0 && (
-                <p className="flex justify-between gap-3 text-sm text-muted-foreground tabular-nums">
-                  <span>Corrections with VAT</span> <span>{formatEuros(correctionCents)}</span>
+                <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground tabular-nums">
+                  <span>Corrections with VAT</span>{" "}
+                  <span className="ml-auto">{formatEuros(correctionCents)}</span>
                 </p>
               )}
               {salesWithoutVatCents !== null && (
-                <p className="flex justify-between gap-3 text-sm text-muted-foreground tabular-nums">
+                <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground tabular-nums">
                   <span>{correctionCents === 0 ? "Sales" : "Together"} without VAT</span>{" "}
-                  <span>{formatEuros(salesWithoutVatCents)}</span>
+                  <span className="ml-auto">{formatEuros(salesWithoutVatCents)}</span>
                 </p>
               )}
               {shareCents !== null && shareCents < 0 && (
@@ -284,9 +286,9 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
       {withoutSales && (
         <p className="border-t pt-4 text-muted-foreground wrap-anywhere">{withoutSales}</p>
       )}
-      <p className="flex items-baseline justify-between gap-3 border-t pt-4">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-4">
         <span className="font-medium">Total shares</span>{" "}
-        <span className="text-2xl font-semibold tabular-nums">
+        <span className="ml-auto text-2xl font-semibold tabular-nums">
           {total === null ? <Unknown /> : formatEuros(total)}
         </span>
       </p>
@@ -371,7 +373,7 @@ function CloseMonth({
       <Button
         disabled={sending}
         focusableWhenDisabled
-        className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
+        className="h-auto min-h-12 w-full rounded-xl py-2 text-base whitespace-normal aria-disabled:opacity-50"
         onClick={() => void handleClick()}
       >
         {sending ? "Closing…" : `Close ${name}`}
