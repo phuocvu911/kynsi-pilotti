@@ -269,3 +269,17 @@ func TestItemHasAWarningLimitOnlyWhenItIsUsedUp(t *testing.T) {
 	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":1,"warnAt":100000}`)
 	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","count":1,"warnAt":100000,"low":true}]}`)
 }
+
+func TestItemThatIsNotTheExpectedJSONIsRefused(t *testing.T) {
+	t.Parallel()
+	newLoggedInAPI(t).wantItemRefused(`"send name, kind, count and warnAt as JSON"`,
+		`{"name":`,
+		`[]`,
+		`{"name":"Gel","kind":"lasts","count":1.5}`,
+		`{"name":"Gel","kind":"lasts","count":"1"}`,
+		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":1.5}`,
+		`{"name":"`+strings.Repeat("a", 20_000)+`","kind":"lasts","count":1}`,
+		// A field that would be left out of the item without a word.
+		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":1,"price":5}`,
+		`{"name":"Gel","kind":"usedUp","count":1,"warnat_":1,"warnAt":1}`)
+}
