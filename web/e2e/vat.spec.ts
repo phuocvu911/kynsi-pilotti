@@ -297,6 +297,11 @@ for (const width of [320, 390]) {
       await expect(link).toHaveAttribute("aria-current", "page");
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
       await expect(page.getByText("Loading…")).toBeHidden();
+      if (name === "Sales") {
+        // Wide enough to read the day, also with the arrows around it.
+        const day = await page.getByLabel("Day", { exact: true }).boundingBox();
+        expect(day?.width).toBeGreaterThanOrEqual(200);
+      }
       const box = await link.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
