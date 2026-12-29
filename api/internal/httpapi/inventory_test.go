@@ -283,3 +283,29 @@ func TestItemThatIsNotTheExpectedJSONIsRefused(t *testing.T) {
 		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":1,"price":5}`,
 		`{"name":"Gel","kind":"usedUp","count":1,"warnat_":1,"warnAt":1}`)
 }
+
+func TestDatabaseRefusesAnItemThatMakesNoSense(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":1}`)
+
+	for _, values := range []string{
+		`'', 'lasts', 1, NULL`,
+		`repeat('a', 101), 'lasts', 1, NULL`,
+		`'GEL', 'lasts', 1, NULL`,
+		`'Files', 'other', 1, NULL`,
+		`'Files', 'lasts', -1, NULL`,
+		`'Files', 'lasts', 100001, NULL`,
+		`'Files', 'lasts', 1, 1`,
+		`'Files', 'usedUp', 1, NULL`,
+		`'Files', 'usedUp', 1, -1`,
+		`'Files', 'usedUp', 1, 100001`,
+	} {
+		query := "INSERT INTO inventory (id, name, kind, count, warn_at) VALUES ('" + item2ID + "', " + values + ")"
+		if _, err := api.pool.Exec(t.Context(), query); err == nil {
+			t.Errorf("%s: want the database to refuse it", values)
+			api.wantStatus(http.MethodDelete, item2, http.StatusNoContent)
+		}
+	}
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","count":1,"warnAt":null,"low":false}]}`)
+}
