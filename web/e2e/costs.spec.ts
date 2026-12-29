@@ -351,6 +351,17 @@ test("an ended login leads to the login screen", async ({ page, context }) => {
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });
 
+test("the day and the VAT rate of a cost are on lines of their own", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await putGel(page);
+  await openCosts(page);
+  const day = await costs(page).getByText("3 Feb 2027", { exact: true }).boundingBox();
+  const rate = await costs(page)
+    .getByText(/^VAT 25,5\s%$/)
+    .boundingBox();
+  expect(rate?.y).toBeGreaterThanOrEqual((day?.y ?? 0) + (day?.height ?? 0));
+});
+
 test("the Costs tab looks open", async ({ page }) => {
   await openCosts(page);
   await expect.poll(() => page.evaluate(markedTabs)).toEqual(["Costs"]);
