@@ -158,6 +158,20 @@ An invoice bills one month's rent with the details, rent and VAT setting at the 
 
 Numbers start at 1001 and count up without gaps. An invoice can't be changed or deleted. A wrong one is cancelled with a credit note, and then the month can be billed again.
 
+## Costs
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/costs/2027-01` | 200 with `{"costs": [{"id", "day", "name", "amountCents", "vatBasisPoints"}]}`, ordered by day, then name, or 400 if the month is invalid |
+| `PUT /api/costs/{id}` with `{"day", "name", "amountCents", "vatBasisPoints"}` | 204, 400 if a value is invalid or missing, or 404 if the id is not a UUID |
+| `DELETE /api/costs/{id}` | 204, or 404 if there is none |
+
+A cost is something the salon paid for, such as gel, premises rent or a phone bill. `day` is the day on the receipt, `amountCents` includes VAT, up to €100,000, and `vatBasisPoints` is the receipt's VAT rate: 2550 is 25.5%. The name is 1 to 100 characters, without the spaces around it.
+
+The id is a UUID that the app makes. Saving again with the same id replaces the cost, so the owner can correct it, and a repeat after a lost answer adds nothing twice.
+
+Closing a month does not lock its costs: closing is about the pay, and receipts often arrive late. Costs don't change the VAT estimate, which doesn't take off the VAT on purchases.
+
 ## Schema
 
 Add a numbered file to `internal/db/migrations/`. Never edit one that has been merged.
