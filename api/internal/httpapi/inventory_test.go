@@ -175,3 +175,24 @@ func TestItemNameIsUsedOnlyOnce(t *testing.T) {
 		`{"id":"` + item2ID + `","name":"Gel","kind":"lasts","count":1,"warnAt":null,"low":false},` +
 		`{"id":"` + item1ID + `","name":"ÄÄNETÖN viila","kind":"lasts","count":3,"warnAt":null,"low":false}]}`)
 }
+
+func TestNewItemsWithOneNameSentAtOnceAreStoredOnce(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	for round := range 10 {
+		name := "Gel " + strconv.Itoa(round)
+		done := make(chan int)
+		for _, path := range []string{item1, item2} {
+			go func() {
+				status, _ := api.do(http.MethodPut, path[:len(path)-2]+strconv.Itoa(round)+path[len(path)-1:],
+					`{"name":"`+name+`","kind":"lasts","count":1}`)
+				done <- status
+			}()
+		}
+		got := []int{<-done, <-done}
+		slices.Sort(got)
+		if !slices.Equal(got, []int{http.StatusNoContent, http.StatusConflict}) {
+			t.Errorf("%s: got %v, want one stored and one refused", name, got)
+		}
+	}
+}
