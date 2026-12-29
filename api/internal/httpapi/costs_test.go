@@ -63,3 +63,22 @@ func TestCostsAreInOrderOfDayThenName(t *testing.T) {
 		`{"id":"`+cost2ID+`","day":"2027-02-01","name":"Öljy","amountCents":100,"vatBasisPoints":0},`+
 		`{"id":"`+cost1ID+`","day":"2027-02-02","name":"Acetone","amountCents":100,"vatBasisPoints":0}]}`)
 }
+
+func TestSavingACostAgainReplacesIt(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.saveCost(cost1, `{"day":"2027-02-01","name":"Gel","amountCents":1000,"vatBasisPoints":2550}`)
+	api.saveCost(cost2, `{"day":"2027-02-01","name":"Gel","amountCents":1000,"vatBasisPoints":2550}`)
+
+	const corrected = `{"day":"2027-02-02","name":"Gel polish","amountCents":1200,"vatBasisPoints":1400}`
+	api.saveCost(cost1, corrected)
+	// Sending it again after a lost answer must not add it twice.
+	api.saveCost(cost1, corrected)
+	api.wantCosts("2027-02", `{"costs":[`+
+		`{"id":"`+cost2ID+`","day":"2027-02-01","name":"Gel","amountCents":1000,"vatBasisPoints":2550},`+
+		`{"id":"`+cost1ID+`","day":"2027-02-02","name":"Gel polish","amountCents":1200,"vatBasisPoints":1400}]}`)
+
+	api.saveCost(cost1, `{"day":"2027-03-05","name":"Gel polish","amountCents":1200,"vatBasisPoints":1400}`)
+	api.wantCosts("2027-02", `{"costs":[{"id":"`+cost2ID+`","day":"2027-02-01","name":"Gel","amountCents":1000,"vatBasisPoints":2550}]}`)
+	api.wantCosts("2027-03", `{"costs":[{"id":"`+cost1ID+`","day":"2027-03-05","name":"Gel polish","amountCents":1200,"vatBasisPoints":1400}]}`)
+}
