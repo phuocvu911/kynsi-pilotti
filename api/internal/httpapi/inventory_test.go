@@ -218,3 +218,21 @@ func TestOneNewItemSentTwiceAtOnceIsStored(t *testing.T) {
 		}
 	}
 }
+
+// wantItemRefused checks that each body is answered 400 with the same error, and stores nothing.
+func (a *testAPI) wantItemRefused(message string, bodies ...string) {
+	a.t.Helper()
+	for _, body := range bodies {
+		a.wantAnswer(http.MethodPut, item1, body, http.StatusBadRequest, `{"error":`+message+`}`)
+	}
+	a.wantInventory(`{"items":[]}`)
+}
+
+func TestItemOfNoKindIsRefused(t *testing.T) {
+	t.Parallel()
+	newLoggedInAPI(t).wantItemRefused(`"the kind must be \"usedUp\" or \"lasts\""`,
+		`{"name":"Gel","kind":"used_up","count":1,"warnAt":1}`,
+		`{"name":"Gel","kind":"","count":1}`,
+		`{"name":"Gel","kind":null,"count":1}`,
+		`{"name":"Gel","count":1}`)
+}
