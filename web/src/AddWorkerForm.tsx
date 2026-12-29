@@ -18,6 +18,9 @@ const errorMessages = {
   failed: () => "Could not add the worker. Check your connection, or try again in a moment.",
 };
 
+// Any whitespace becomes a plain space, the only kind the server takes.
+const cleanName = (typed: string) => typed.replaceAll(/\s/g, " ").trim();
+
 export function AddWorkerForm({
   onAdded,
   onLoginEnded,
@@ -37,7 +40,7 @@ export function AddWorkerForm({
     if (sending) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
-    const name = (fields.get("name") as string).trim();
+    const name = cleanName(fields.get("name") as string);
     setSending(true);
     setError(null);
     setAdded(null);
@@ -52,7 +55,7 @@ export function AddWorkerForm({
     setSending(false);
     if (result === "ok") {
       // Keeps the next name if the owner has already started typing it.
-      if (nameRef.current?.value.trim() === name) form.reset();
+      if (cleanName(nameRef.current?.value ?? "") === name) form.reset();
       setAdded(name);
       onAdded();
       return;
