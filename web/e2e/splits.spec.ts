@@ -54,9 +54,15 @@ test("a percentage entered by mistake is removed after a question", async ({ pag
   await savePercentage(page, "50", "2026-01-01");
   const remove = page.getByRole("button", { name: "Remove 50 % from 1 Jan 2026" });
 
-  page.once("dialog", (dialog) => void dialog.dismiss());
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.dismiss();
+  });
   await remove.click();
   await expect(remove).toBeVisible();
+  // Rent has nothing to do with a percentage.
+  expect(question).not.toContain("rent");
 
   page.once("dialog", (dialog) => void dialog.accept());
   await remove.click();

@@ -85,8 +85,17 @@ test("the owner changes the VAT rate from a day", async ({ page }) => {
   await expect(page.getByText("10 % since 1 Feb 2027")).toBeVisible();
   await expect(estimate(page)).toContainText("10,00 €");
 
-  page.once("dialog", (dialog) => void dialog.accept());
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.accept();
+  });
   await page.getByRole("button", { name: "Remove 10 % from 1 Feb 2027" }).click();
+  await expect
+    .poll(() => question)
+    .toContain(
+      "Sales since then will use the rate before it, if there is one. New rent invoices with VAT need a rate.",
+    );
   await expect(page.getByText("25,5 % since 1 Sept 2024")).toBeVisible();
   await expect(estimate(page)).toContainText("22,35 €");
 });
