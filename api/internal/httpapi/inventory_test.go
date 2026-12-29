@@ -278,10 +278,7 @@ func TestItemThatIsNotTheExpectedJSONIsRefused(t *testing.T) {
 		`{"name":"Gel","kind":"lasts","count":1.5}`,
 		`{"name":"Gel","kind":"lasts","count":"1"}`,
 		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":1.5}`,
-		`{"name":"`+strings.Repeat("a", 20_000)+`","kind":"lasts","count":1}`,
-		// A field that would be left out of the item without a word.
-		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":1,"price":5}`,
-		`{"name":"Gel","kind":"usedUp","count":1,"warnat_":1,"warnAt":1}`)
+		`{"name":"`+strings.Repeat("a", 20_000)+`","kind":"lasts","count":1}`)
 }
 
 func TestDatabaseRefusesAnItemThatMakesNoSense(t *testing.T) {

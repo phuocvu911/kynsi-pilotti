@@ -32,10 +32,7 @@ func saveItem(db *pgxpool.Pool) http.HandlerFunc {
 			// Hides the field in Item, to notice when it is missing: 0 is a valid count.
 			Count *int `json:"count"`
 		}
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
-		// A misspelt field must not go unnoticed: the whole item is replaced.
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&body); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "send name, kind, count and warnAt as JSON")
 			return
 		}

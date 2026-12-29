@@ -177,12 +177,12 @@ Closing a month does not lock its costs: closing is about the pay, and receipts 
 | Request | Answer |
 | --- | --- |
 | `GET /api/inventory` | 200 with `{"items": [{"id", "name", "kind", "count", "warnAt", "low"}]}`, the low ones first, then by name |
-| `PUT /api/inventory/{id}` with `{"name", "kind", "count", "warnAt"}` | 204, 400 if a value is invalid or missing or a field is unknown, 404 if the id is not a UUID, or 409 if the name is taken |
+| `PUT /api/inventory/{id}` with `{"name", "kind", "count", "warnAt"}` | 204, 400 if a value is invalid or missing, 404 if the id is not a UUID, or 409 if the name is taken |
 | `DELETE /api/inventory/{id}` | 204, or 404 if there is none |
 
 `kind` is `usedUp` for what runs out, such as gel and paper, and `lasts` for what is only counted, such as scissors. `count` is a whole number from 0 to 100,000. So is `warnAt`, which what is used up must have, and what lasts must not (`null` or left out). `low` is true when a used-up item's count is at or below `warnAt`. The name is 1 to 100 characters, without the spaces around it. Two names that differ only in capital letters count as the same.
 
-The id is a UUID that the app makes. A `PUT` stores the whole item, or replaces the one with that id, and unlike for costs an unknown field is refused. The app sends the new count, not "one less", so a repeat after a lost answer changes nothing.
+The id is a UUID that the app makes. A `PUT` stores the whole item, or replaces the one with that id. The app sends the new count, not "one less", so a repeat after a lost answer changes nothing.
 
 No earlier counts or prices are kept, and the inventory is not linked to the costs.
 
