@@ -17,7 +17,7 @@ export function useMonth<Data, Setting = never>(
   fetchSetting?: (signal: AbortSignal) => Answer<Setting>,
 ) {
   const thisMonth = today().slice(0, 7);
-  const [month, setMonth] = useState(thisMonth);
+  const [month, setMonth] = useState(() => monthInAddress() ?? thisMonth);
   const [data, setData] = useState<Data | "loading" | "failed">("loading");
   // Not about the month, so it stays while another month loads.
   const [setting, setSetting] = useState<Setting | null>(null);

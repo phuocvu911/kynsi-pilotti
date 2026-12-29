@@ -283,7 +283,7 @@ function ShareList({
                 <>
                   <p className="font-medium">No VAT rate on {formatDate(missing.day)}</p>
                   <a
-                    href="#vat"
+                    href={`#vat/${month}`}
                     className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
                   >
                     Set a VAT rate

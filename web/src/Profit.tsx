@@ -186,7 +186,7 @@ function Estimate({
       {missing?.what === "vatRate" && (
         <div>
           <p className="font-medium">No VAT rate on {formatDate(missing.day)}</p>
-          <a href="#vat" className={linkClass}>
+          <a href={`#vat/${month}`} className={linkClass}>
             Set a VAT rate
           </a>
         </div>
