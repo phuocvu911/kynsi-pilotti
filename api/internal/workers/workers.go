@@ -43,6 +43,7 @@ var (
 	ErrNoWorker    = errors.New("there is no such worker")
 	ErrInvalidDay  = errors.New("write the last day as YYYY-MM-DD")
 	ErrFutureDay   = errors.New("the last day can't be after today")
+	ErrKept        = errors.New("they have been removed, so nothing of theirs can be deleted")
 )
 
 // SoldLaterError is returned for a last day before one that the worker sold something on.
@@ -52,6 +53,16 @@ type SoldLaterError struct {
 }
 
 func (e *SoldLaterError) Error() string { return "the last day can't be before their latest sale" }
+
+// InvoicedLaterError is returned for a last day before a month that rent has been invoiced for.
+type InvoicedLaterError struct {
+	// InvoicedMonth is written as YYYY-MM.
+	InvoicedMonth string
+}
+
+func (e *InvoicedLaterError) Error() string {
+	return "the last day can't be before the month of their latest invoice"
+}
 
 // RemovedError is returned for a worker who has been removed with another last day.
 type RemovedError struct {
@@ -124,7 +135,8 @@ func Remove(ctx context.Context, pool *pgxpool.Pool, id int64, lastDay, today ti
 		}
 		var latest *time.Time
 		if err := tx.QueryRow(ctx, `SELECT max(day) FROM (
-				SELECT day FROM sales WHERE worker_id = $1
+				-- A day entered by mistake is taken back by setting it to nothing.
+				SELECT day FROM sales WHERE worker_id = $1 AND amount_cents <> 0
 				UNION ALL
 				SELECT sales_day FROM corrections WHERE worker_id = $1
 			) AS entries`, id).Scan(&latest); err != nil {
@@ -132,6 +144,18 @@ func Remove(ctx context.Context, pool *pgxpool.Pool, id int64, lastDay, today ti
 		}
 		if latest != nil && lastDay.Before(*latest) {
 			return &SoldLaterError{LatestSale: latest.Format(time.DateOnly)}
+		}
+		// Rent is billed up to the month of the last day, so it can't end before a month that has
+		// been invoiced already. An invoice for a month still to come can be credited.
+		var invoiced *time.Time
+		if err := tx.QueryRow(ctx, `SELECT max(month) FROM invoices
+			WHERE worker_id = $1 AND month <= $2 AND credits IS NULL
+				AND NOT EXISTS (SELECT FROM invoices AS notes WHERE notes.credits = invoices.number)`,
+			id, today).Scan(&invoiced); err != nil {
+			return err
+		}
+		if invoiced != nil && lastDay.Before(*invoiced) {
+			return &InvoicedLaterError{InvoicedMonth: invoiced.Format("2006-01")}
 		}
 		_, err = tx.Exec(ctx, "UPDATE workers SET last_day = $2 WHERE id = $1", id, lastDay)
 		return err

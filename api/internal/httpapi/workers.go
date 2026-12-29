@@ -106,6 +106,10 @@ func removeWorker(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "latestSale": later.LatestSale})
 			return
 		}
+		if later, ok := errors.AsType[*workers.InvoicedLaterError](err); ok {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "invoicedMonth": later.InvoicedMonth})
+			return
+		}
 		if removed, ok := errors.AsType[*workers.RemovedError](err); ok {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "lastDay": removed.LastDay})
 			return

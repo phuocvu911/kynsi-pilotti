@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sales"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/workers"
 )
 
 // Correction adds an amount to what an employee sold on a day in a closed month.
@@ -92,9 +93,19 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, id string) error {
 		if err := takeTurn(ctx, tx); err != nil {
 			return err
 		}
+		var isRemoved bool
+		// The lock waits for a removal in progress.
+		err := tx.QueryRow(ctx, `SELECT w.last_day IS NOT NULL FROM corrections AS c
+			JOIN workers AS w ON w.id = c.worker_id WHERE c.id = $1 FOR SHARE OF w`, id).Scan(&isRemoved)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if isRemoved {
+			return workers.ErrKept
+		}
 		var workerID int64
 		var day time.Time
-		err := tx.QueryRow(ctx, "DELETE FROM corrections WHERE id = $1 RETURNING worker_id, sales_day", id).
+		err = tx.QueryRow(ctx, "DELETE FROM corrections WHERE id = $1 RETURNING worker_id, sales_day", id).
 			Scan(&workerID, &day)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoCorrection

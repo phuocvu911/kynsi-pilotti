@@ -81,7 +81,9 @@ func Create(ctx context.Context, pool *pgxpool.Pool, workerID int64, month, toda
 			FROM workers LEFT JOIN renters ON worker_id = id LEFT JOIN business ON true
 			WHERE id = $1 AND kind = 'chair_renter'
 				-- A removed renter pays for the months up to the one of their last day.
-				AND (last_day IS NULL OR $3 <= last_day)`, workerID, lastDay(month), month).
+				AND (last_day IS NULL OR $3 <= last_day)
+			-- Waits for a removal in progress, and then sees the last day that it saved.
+			FOR SHARE OF workers`, workerID, lastDay(month), month).
 			Scan(&hasBusiness, &hasRenter,
 				&seller.Name, &seller.BusinessID, &seller.Street, &seller.PostalCode, &seller.City, &seller.IBAN,
 				&buyer.Name, &buyer.BusinessID, &buyer.Street, &buyer.PostalCode, &buyer.City,
