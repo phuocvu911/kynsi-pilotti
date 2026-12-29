@@ -15,7 +15,8 @@ import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { addMonths, formatDate, formatMonth, isClosed, today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
-import { cardClass } from "@/lib/styles";
+import { amountClass, cardClass, totalClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { ScreenHeading } from "@/ScreenHeading";
@@ -232,24 +233,26 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
             <li key={workerId} className="flex flex-col gap-1 py-3">
               <p className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
-                <span className="ml-auto shrink-0 text-xl font-semibold tabular-nums">
+                <span className="ml-auto shrink-0 text-[length:min(1.25rem,6.5vw)]/[calc(1.75/1.25)] font-semibold whitespace-nowrap tabular-nums">
                   {shareCents === null ? <Unknown /> : formatEuros(shareCents)}
                 </span>
               </p>
               <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground tabular-nums">
                 <span>Sales with VAT</span>{" "}
-                <span className="ml-auto">{formatEuros(salesCents)}</span>
+                <span className={cn("ml-auto", amountClass)}>{formatEuros(salesCents)}</span>
               </p>
               {correctionCents !== 0 && (
                 <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground tabular-nums">
                   <span>Corrections with VAT</span>{" "}
-                  <span className="ml-auto">{formatEuros(correctionCents)}</span>
+                  <span className={cn("ml-auto", amountClass)}>{formatEuros(correctionCents)}</span>
                 </p>
               )}
               {salesWithoutVatCents !== null && (
                 <p className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground tabular-nums">
                   <span>{correctionCents === 0 ? "Sales" : "Together"} without VAT</span>{" "}
-                  <span className="ml-auto">{formatEuros(salesWithoutVatCents)}</span>
+                  <span className={cn("ml-auto", amountClass)}>
+                    {formatEuros(salesWithoutVatCents)}
+                  </span>
                 </p>
               )}
               {shareCents !== null && shareCents < 0 && (
@@ -288,9 +291,7 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
       )}
       <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-4">
         <span className="font-medium">Total shares</span>{" "}
-        <span className="ml-auto text-2xl font-semibold tabular-nums">
-          {total === null ? <Unknown /> : formatEuros(total)}
-        </span>
+        <span className={totalClass}>{total === null ? <Unknown /> : formatEuros(total)}</span>
       </p>
     </>
   );

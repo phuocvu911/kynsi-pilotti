@@ -3,7 +3,8 @@ import { fetchVat, fetchVatRates, removeVatRate, saveVatRate, type VatEstimate }
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
-import { cardClass } from "@/lib/styles";
+import { amountClass, cardClass, totalClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { PercentageSetting } from "@/PercentageSetting";
@@ -137,7 +138,7 @@ function Estimate({ estimate }: { estimate: VatEstimate }) {
       {/* A large amount goes below its label on a narrow phone. */}
       <p className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="font-medium">Estimated VAT</span>{" "}
-        <span className="ml-auto text-2xl font-semibold whitespace-nowrap tabular-nums">
+        <span className={totalClass}>
           {totalCents === null ? <Unknown /> : formatEuros(totalCents)}
         </span>
       </p>
@@ -146,7 +147,7 @@ function Estimate({ estimate }: { estimate: VatEstimate }) {
         {rows.map(({ label, cents }) => (
           <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-3">
             <dt className="grow basis-24 text-muted-foreground">{label}</dt>
-            <dd className="ml-auto shrink-0 font-medium">
+            <dd className={cn("ml-auto shrink-0 font-medium", amountClass)}>
               {cents === null ? <Unknown /> : formatEuros(cents)}
             </dd>
           </div>

@@ -57,7 +57,10 @@ test("pressing More asks before typed text is lost", async ({ page }) => {
 
 test("More fits a narrow phone with large text", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  // Wider letters too, as Linux and many Android phones draw the same text wider than a Mac.
+  await page.addStyleTag({
+    content: "html { font-size: 200% } *:not(.font-heading) { letter-spacing: 0.08em !important }",
+  });
   await tab(page, "More").click();
   await expect(screenLink(page, "Workers")).toBeVisible();
   // As text, because these files are type-checked without the DOM.

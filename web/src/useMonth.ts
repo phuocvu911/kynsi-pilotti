@@ -32,7 +32,7 @@ export function useMonth<Data, Setting = never>(
           onLoginEnded();
           return;
         }
-        // Each is shown when it arrives, also without the other.
+        // Once both have answered, one that failed does not hold back the other.
         if (nextData !== "failed") setData(() => nextData);
         else setData((previous) => (previous === "loading" ? "failed" : previous));
         if (nextSetting !== "failed") setSetting(() => nextSetting);
