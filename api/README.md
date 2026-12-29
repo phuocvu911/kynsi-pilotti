@@ -95,6 +95,18 @@ Each day's sales use the VAT rate and percentage of that day. The fractions are 
 
 When a day with sales has no percentage or VAT rate, the share is `null` and `missing` says which: `{"what": "percentage" or "vatRate", "day"}`.
 
+## VAT estimate
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/vat/2027-01` | 200 with `{"salesCents", "salesVatCents", "rentCents", "rentVatCents", "noRateOn"}`, or 400 if the month is invalid |
+
+This is the VAT the salon owes for the month, before it deducts the VAT on what it bought. `salesCents` includes VAT, and `rentCents` doesn't. Chair renters' own sales are not in it.
+
+- Sales use the VAT rate of their day. The fractions are added up exactly and rounded once. A correction counts in the month it is paid in.
+- Rent counts once it is invoiced, in the month it is for. A credit note takes its invoice off.
+- If a day with sales has no VAT rate, `salesVatCents` is `null` and `noRateOn` is the first such day.
+
 ## Closed months
 
 | Request | Answer |
