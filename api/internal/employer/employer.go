@@ -50,3 +50,16 @@ func List(ctx context.Context, pool *pgxpool.Pool) ([]Rate, error) {
 	rows, _ := pool.Query(ctx, "SELECT to_char(start_date, 'YYYY-MM-DD'), basis_points FROM employer_cost_rates ORDER BY start_date")
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Rate])
 }
+
+// Database is a pool or a transaction.
+type Database interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// RateOn returns the basis points that apply on a day, or nil when no rate has started by then.
+func RateOn(ctx context.Context, db Database, day time.Time) (*int64, error) {
+	var basisPoints *int64
+	err := db.QueryRow(ctx, `SELECT (SELECT basis_points FROM employer_cost_rates
+		WHERE start_date <= $1 ORDER BY start_date DESC LIMIT 1)`, day).Scan(&basisPoints)
+	return basisPoints, err
+}
