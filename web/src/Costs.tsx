@@ -245,8 +245,8 @@ function CostList({
               </p>
               <div className="flex flex-wrap items-center justify-between gap-x-3">
                 <p className="grow basis-24 text-sm text-muted-foreground">
-                  {formatDate(day)} ·{" "}
-                  <span className="whitespace-nowrap">VAT {formatPercentage(vatBasisPoints)}</span>
+                  <span className="block">{formatDate(day)}</span>
+                  <span className="block">VAT {formatPercentage(vatBasisPoints)}</span>
                 </p>
                 <div className="ml-auto flex flex-wrap justify-end gap-2">
                   <Button
