@@ -109,3 +109,90 @@ test("a removed renter is billed up to the month of their last day", async ({ pa
   await page.getByRole("button", { name: "Make invoice for Anh" }).click();
   await expect(page.getByRole("list", { name: "Invoices for Anh" })).toContainText("Invoice 1001");
 });
+
+// Two removed employees who sold in November and never had a percentage.
+async function twoRemovedWithoutPercentage(page: Page) {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await send(page, "put", `sales/${lastDay}/2`, { amountCents: 10000 });
+  await remove(page, 1);
+  await remove(page, 2);
+}
+
+async function openSplitOfNovember(page: Page) {
+  await page.getByRole("link", { name: "Split" }).click();
+  await page.getByRole("button", { name: "Previous month" }).click();
+}
+
+test("saving one removed employee's percentage keeps the warning for the other", async ({
+  page,
+}) => {
+  await twoRemovedWithoutPercentage(page);
+  await openSplitOfNovember(page);
+  const shares = page.getByRole("list", { name: "Shares" }).getByRole("listitem");
+  const minna = shares.filter({ hasText: "Minna" });
+  const sofia = shares.filter({ hasText: "Sofia" });
+  await minna.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await minna.getByLabel("Percentage").fill("50");
+  // Opening the second asks about the first, which stays open with what was typed.
+  page.once("dialog", (question) => void question.accept());
+  await sofia.getByRole("button", { name: "Set percentage for Sofia" }).click();
+  await sofia.getByLabel("Percentage").fill("40");
+  await sofia.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sofia).toContainText("31,87");
+
+  let asked = "";
+  page.once("dialog", (question) => {
+    asked = question.message();
+    void question.dismiss();
+  });
+  await page.getByRole("link", { name: "Costs" }).click();
+  await expect.poll(() => asked).toContain("not saved");
+});
+
+test("a removed employee's percentage and correction can't be deleted", async ({ page }) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await send(page, "put", "splits/2026-11-01/1", { basisPoints: 5000 });
+  await send(page, "put", "closed-months/2026-11", {
+    shares: [{ workerId: 1, shareCents: 3984 }],
+  });
+  await send(page, "put", "corrections/11111111-1111-1111-1111-111111111111", {
+    workerId: 1,
+    day: lastDay,
+    amountCents: 1000,
+  });
+  await remove(page, 1);
+  await page.getByRole("link", { name: "Split" }).click();
+
+  const corrections = page.getByRole("list", { name: "Corrections" });
+  await expect(corrections).toContainText("Minna (removed)");
+  await expect(corrections.getByRole("button")).toHaveCount(0);
+});
+
+test("a correction for someone removed meanwhile says so", async ({ page }) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await send(page, "put", "splits/2026-11-01/1", { basisPoints: 5000 });
+  await send(page, "put", "closed-months/2026-11", {
+    shares: [{ workerId: 1, shareCents: 3984 }],
+  });
+  await page.getByRole("link", { name: "Split" }).click();
+  await page.getByRole("button", { name: "Correct a closed month" }).click();
+  await page.getByLabel("Employee").selectOption({ label: "Minna" });
+  await page.getByLabel("Day of the sales").fill("2026-11-17");
+  await page.getByLabel("Amount with VAT").fill("10");
+  await remove(page, 1);
+  await page.getByRole("button", { name: "Save correction" }).click();
+
+  await expect(page.getByRole("alert")).toContainText("Not saved. They were removed");
+});
+
+test("a missing percentage of a removed employee is set on the split", async ({ page }) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await remove(page, 1);
+  await page.getByRole("link", { name: "Profit" }).click();
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await page.getByRole("link", { name: "Set a percentage" }).click();
+
+  await expect(page.getByRole("heading", { name: "Split" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "November 2026" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set percentage for Minna" })).toBeVisible();
+});

@@ -16,18 +16,27 @@ This starts PostgreSQL 18 on `127.0.0.1:5432` with the databases `kynsi` and `ky
 docker compose -f ../compose.yaml exec postgres createdb -U kynsi kynsi_test
 ```
 
+Without Docker, use your own PostgreSQL. Make the databases with `createdb kynsi` and `createdb kynsi_test`, and change the user, password and port in `DATABASE_URL` and `TEST_DATABASE_URL` below to your server's.
+
 ## Run
 
 ```sh
 export DATABASE_URL='postgres://kynsi:kynsi-local-only@localhost:5432/kynsi?sslmode=disable'
-go run ./cmd/set-owner -email owner@example.com   # asks for a password
+go run ./cmd/set-owner -email owner@example.com   # asks for a password of 12 to 72 bytes
 JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
+```
+
+The server keeps the terminal busy until you stop it with Ctrl+C. To check that it answers, run this in a second terminal:
+
+```sh
 curl http://localhost:8080/healthz
 ```
 
-Both commands bring the database schema up to date first.
+The web app runs in that second terminal too, see [Run it locally](../README.md#run-it-locally).
 
-To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs, some inventory and some rent invoices. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
+`set-owner` and `server` both bring the database schema up to date first.
+
+To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs, some inventory and some rent invoices. It also closes the oldest of those months, which can't be opened again, and adds one correction to it, so there is a closed month to look at. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
 
 - `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
@@ -63,7 +72,7 @@ Every other path under `/api/` answers 401 without a valid access token. Add new
 | `GET /api/workers` | 200 with `{"workers": [{"id", "name", "kind", "lastDay"}]}` in alphabetical order |
 | `POST /api/workers` with `{"name", "kind"}` | 201 with the worker, 400 if the name or kind is invalid, or 409 if the name is taken |
 | `PUT /api/workers/{id}` with `{"name"}` | 200 with the worker, 400 if the name is invalid, 404 if there is no such worker, or 409 if the name is taken |
-| `PUT /api/workers/{id}/last-day` with `{"lastDay"}` | 204, also if already removed with that day, 400 if the day is invalid or after today, 404 if there is no such worker, or 409 with `latestSale` if they sold something later, or with `lastDay` if they were removed with another day |
+| `PUT /api/workers/{id}/last-day` with `{"lastDay"}` | 204, also if already removed with that day, 400 if the day is invalid or after today, 404 if there is no such worker, or 409 with `latestSale` if they sold something later, with `invoicedMonth` if rent is invoiced for a later month, or with `lastDay` if they were removed with another day |
 | `GET /api/workers/{id}/record` | 200 with everything kept about the worker, or 404 if there is no such worker |
 
 Renaming follows the rules for a new name. It does not change invoices already made: they carry the renter's billing name, copied when they were made.
@@ -76,7 +85,9 @@ Saving a `lastDay`, the worker's last day at the salon, removes them from the ap
 
 A removed worker stays in `GET /api/workers`, with `lastDay`, because past months still show their name. The field is left out for the others. They can't be renamed, and their name is free for someone else.
 
-What can still be done for them, so that no month is left unable to close: sales up to `lastDay` can be saved and corrected, a percentage can start on a day up to it, a renter's details can be saved, and rent can be invoiced for months up to its month. Anything else answers 404, as for a worker who never existed.
+What can still be done for them, so that no month is left unable to close: sales up to `lastDay` can be saved and corrected, a percentage can start on a day up to it, a renter's details can be saved, and rent can be invoiced for months up to its month. Deleting a percentage or a correction of theirs answers 409. Anything else answers 404, as for a worker who never existed.
+
+The last day can't be before a day they sold something or had a correction for, where a total of nothing doesn't count, or before the month of their latest invoice that is not credited. Invoices for months after the current one don't count.
 
 ### A worker's record
 
@@ -97,7 +108,7 @@ Amounts include VAT, up to €100,000. Saving again replaces the total. A chair 
 | --- | --- |
 | `GET /api/splits` | 200 with `{"splits": [{"workerId", "from", "basisPoints"}]}` |
 | `PUT /api/splits/2027-01-01/{workerId}` with `{"basisPoints"}` | 204, 400 if the day or percentage is invalid, or 404 if there is no such employee |
-| `DELETE /api/splits/2027-01-01/{workerId}` | 204, 400 if the day is invalid, or 404 if no percentage of that employee starts then |
+| `DELETE /api/splits/2027-01-01/{workerId}` | 204, 400 if the day is invalid, or 404 if no percentage of that employee starts then, or 409 if they have been removed |
 
 A percentage applies to sales without VAT, from its day until the employee's next one. It is written in basis points, hundredths of a percent: 5000 is 50%. Saving again for the same day replaces it.
 
@@ -143,7 +154,7 @@ Sales, percentages and VAT rates that start or fall in a closed month can't be s
 | --- | --- |
 | `GET /api/corrections/2027-02` | 200 with `{"corrections": [{"id", "workerId", "day", "amountCents"}]}`, those paid in that month, or 400 if the month is invalid |
 | `PUT /api/corrections/{id}` with `{"workerId", "day", "amountCents"}` | 204, 400 if a value is invalid, 404 if there is no such employee, or 409 if it can't be corrected |
-| `DELETE /api/corrections/{id}` | 204, 404 if there is none, or 409 if it is in a closed month or if the other corrections would take back more than was sold |
+| `DELETE /api/corrections/{id}` | 204, 404 if there is none, or 409 if its employee has been removed, if it is in a closed month or if the other corrections would take back more than was sold |
 
 A correction adds `amountCents`, including VAT, to an employee's sales on a day in a closed month. A negative amount takes sales back, but never more than was sold that day. The VAT rate and percentage of that day apply, and the share is paid in the month after the newest closed one.
 

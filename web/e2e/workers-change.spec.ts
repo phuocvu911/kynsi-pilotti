@@ -160,3 +160,64 @@ test("a rename whose answer got lost shows the new name", async ({ page }) => {
   await expect(page.getByText("Minna is now Mina.")).toBeVisible();
   await expect(page.getByLabel("New name")).toBeHidden();
 });
+
+async function save(page: Page, path: string, data: object) {
+  const response = await page.request.put(`/api/${path}`, { data });
+  expect(response.ok()).toBe(true);
+}
+
+test("a total set back to nothing does not hold the last day", async ({ page }) => {
+  await sell(page);
+  await save(page, "sales/2026-12-11/1", { amountCents: 0 });
+  await openScreen(page, "Workers");
+  await page.getByRole("button", { name: "Remove Minna" }).click();
+  await expect(lastDay(page)).toHaveValue(soldOn);
+});
+
+test("the last day can't be before a month already invoiced", async ({ page }) => {
+  await save(page, "business", {
+    name: "Kynsistudio Malli",
+    businessId: "1234567-1",
+    street: "Mallikatu 1 A",
+    postalCode: "00100",
+    city: "Helsinki",
+    iban: "FI2112345600000785",
+  });
+  await save(page, "renters/2", {
+    name: "Tmi Anh",
+    businessId: "",
+    street: "Esimerkkitie 5",
+    postalCode: "33100",
+    city: "Tampere",
+    rentCents: 50000,
+    chargesVat: true,
+  });
+  const invoice = await page.request.post("/api/invoices", {
+    data: { workerId: 2, month: "2026-12" },
+  });
+  expect(invoice.status()).toBe(201);
+  await openScreen(page, "Workers");
+  await page.getByRole("button", { name: "Remove Anh" }).click();
+  await lastDay(page).fill("2026-11-30");
+  await confirmRemove(page).click();
+
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "Rent is invoiced for December 2026, so their last day can’t be before that month.",
+  );
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test("deleting a percentage of someone removed meanwhile says why not", async ({ page }) => {
+  await save(page, "splits/2026-12-01/1", { basisPoints: 5000 });
+  await openScreen(page, "Workers");
+  await page.getByRole("button", { name: "Change percentage for Minna" }).click();
+  await save(page, "workers/1/last-day", { lastDay: today() });
+  // The list stays as it was, so that the message can be read.
+  await page.route("**/api/workers", (route) => route.abort());
+  page.once("dialog", (confirmation) => void confirmation.accept());
+  await page.getByRole("button", { name: "Remove 50 % from 1 Dec 2026" }).click();
+
+  await expect(page.getByRole("alert").filter({ hasText: "Not removed" })).toContainText(
+    "Not removed. They were removed, so nothing of theirs can be deleted.",
+  );
+});

@@ -7,7 +7,6 @@ import {
   fetchShares,
   fetchSplits,
   fetchWorkers,
-  removeSplit,
   saveSplit,
   type Correction,
   type Share,
@@ -26,6 +25,7 @@ import { MonthPicker } from "@/MonthPicker";
 import { PercentageSetting } from "@/PercentageSetting";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { ScreenHeading } from "@/ScreenHeading";
+import { monthInAddress } from "@/useMonth";
 
 interface Loaded {
   shares: Share[];
@@ -49,13 +49,20 @@ export function Split({
   onLoginEnded: () => void;
 }) {
   const thisMonth = today().slice(0, 7);
-  const [month, setMonth] = useState(thisMonth);
+  const [month, setMonth] = useState(() => monthInAddress() ?? thisMonth);
   const [loaded, setLoaded] = useState<Loaded | "loading" | "failed">("loading");
   // What is on screen could not be loaded again after a change.
   const [outdated, setOutdated] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const [sendingCorrection, setSendingCorrection] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // The forms here that hold something unsaved: the correction and removed employees' percentages.
+  const unsaved = useRef(new Set<string>());
+  const report = (form: string, isUnsaved: boolean) => {
+    if (isUnsaved) unsaved.current.add(form);
+    else unsaved.current.delete(form);
+    onUnsavedChange(unsaved.current.size > 0);
+  };
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -161,11 +168,12 @@ export function Split({
           ) : (
             <>
               <ShareList
+                month={month}
                 shares={loaded.shares}
                 workers={loaded.workers}
                 splits={loaded.splits}
                 confirmLeaving={confirmLeaving}
-                onUnsavedChange={onUnsavedChange}
+                onUnsavedChange={report}
                 onSent={load}
                 onLoginEnded={onLoginEnded}
               />
@@ -209,7 +217,7 @@ export function Split({
                 return true;
               }}
               onSendingChange={setSendingCorrection}
-              onUnsavedChange={onUnsavedChange}
+              onUnsavedChange={(isUnsaved) => report("correction", isUnsaved)}
               onSent={load}
               onLoginEnded={onLoginEnded}
             />
@@ -229,10 +237,12 @@ export function Unknown() {
 }
 
 function ShareList({
+  month,
   shares,
   workers,
   ...percentageProps
 }: {
+  month: string;
   shares: Share[];
   workers: Worker[];
 } & Omit<React.ComponentProps<typeof RemovedPercentage>, "worker" | "day">) {
@@ -296,7 +306,7 @@ function ShareList({
                     <RemovedPercentage worker={worker} day={missing.day} {...percentageProps} />
                   ) : (
                     <a
-                      href="#workers"
+                      href={`#workers/${month}`}
                       className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
                     >
                       Set a percentage
@@ -308,7 +318,7 @@ function ShareList({
                 <>
                   <p className="font-medium">No VAT rate on {formatDate(missing.day)}</p>
                   <a
-                    href="#vat"
+                    href={`#vat/${month}`}
                     className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
                   >
                     Set a VAT rate
@@ -345,7 +355,8 @@ function RemovedPercentage({
   day: string;
   splits: Percentages[];
   confirmLeaving: () => boolean;
-  onUnsavedChange: (unsaved: boolean) => void;
+  // Each form reports for itself, or saving one would drop the warning for another.
+  onUnsavedChange: (form: string, unsaved: boolean) => void;
   onSent: () => void;
   onLoginEnded: () => void;
 }) {
@@ -357,14 +368,13 @@ function RemovedPercentage({
       list={splits.filter(({ workerId }) => workerId === id)}
       defaultFrom={`${day.slice(0, 7)}-01`}
       onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
-      onRemove={(percentage) => removeSplit({ workerId: id, ...percentage })}
       open={open}
       sending={sending}
       onToggle={() => {
         if (confirmLeaving()) setOpen(!open);
       }}
       onSendingChange={setSending}
-      onUnsavedChange={onUnsavedChange}
+      onUnsavedChange={(isUnsaved) => onUnsavedChange(`percentage-${id}`, isUnsaved)}
       onSent={onSent}
       onLoginEnded={onLoginEnded}
     />

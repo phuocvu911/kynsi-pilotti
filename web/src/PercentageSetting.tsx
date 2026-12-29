@@ -9,6 +9,7 @@ import { formatDate, today } from "@/lib/day";
 import { formatPercentage, inputToBasisPoints } from "@/lib/percent";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
+import { monthInAddress } from "@/useMonth";
 
 const errorMessages = {
   percentage: "Not saved. Enter a percentage from 0 to 100, like 50 or 55,5.",
@@ -17,6 +18,7 @@ const errorMessages = {
   closedSaving: "Not saved. That day is in a closed month.",
   gone: "Not saved. They were removed, and that day is after their last one.",
   closedRemoving: "Not removed. That day is in a closed month.",
+  keptRemoving: "Not removed. They were removed, so nothing of theirs can be deleted.",
   removing: "Could not confirm that this is removed. Check your connection, then try again.",
 };
 
@@ -32,7 +34,8 @@ const words = {
   vat: {
     one: "VAT rate",
     list: "VAT rates",
-    removing: "Sales since then will use the rate before it, if there is one.",
+    removing:
+      "Sales since then will use the rate before it, if there is one. New rent invoices with VAT need a rate.",
   },
   employerCosts: {
     one: "employer cost rate",
@@ -43,7 +46,7 @@ const words = {
 
 const wordsFor = (of: PercentageOf) => words[typeof of === "string" ? of : "employee"];
 
-type Sent = Promise<"ok" | "closed" | "gone" | "loggedOut" | "failed">;
+type Sent = Promise<"ok" | "closed" | "gone" | "kept" | "loggedOut" | "failed">;
 
 interface FormProps {
   of: PercentageOf;
@@ -52,7 +55,8 @@ interface FormProps {
   // The day the form starts with, when it is not the first of this month.
   defaultFrom?: string;
   onSave: (percentage: Percentage) => Sent;
-  onRemove: (percentage: Percentage) => Sent;
+  // Left out when none can be deleted.
+  onRemove?: (percentage: Percentage) => Sent;
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
   onUnsavedChange: (unsaved: boolean) => void;
@@ -127,6 +131,8 @@ function PercentageForm({
   const fromRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const unsaved = sending || percentage.trim() !== "";
+  // A first percentage or VAT rate has to cover the month the owner came to set it for.
+  const firstMonth = list.length === 0 ? monthInAddress() : null;
 
   useEffect(() => {
     onUnsavedChange(unsaved);
@@ -173,7 +179,7 @@ function PercentageForm({
   }
 
   async function handleRemove(entry: Percentage) {
-    if (sending) return;
+    if (sending || !onRemove) return;
     const what = `${formatPercentage(entry.basisPoints)} from ${formatDate(entry.from)}`;
     if (!confirm(`Remove ${what}? ${wordsFor(of).removing}`)) return;
     const result = await send(() => onRemove(entry));
@@ -182,6 +188,7 @@ function PercentageForm({
       // The button that had the focus is gone.
       statusRef.current?.focus();
     } else if (result === "closed") setError("closedRemoving");
+    else if (result === "kept") setError("keptRemoving");
     else if (result === "failed") setError("removing");
   }
 
@@ -226,8 +233,8 @@ function PercentageForm({
             id={`${id}-from`}
             type="date"
             readOnly={sending}
-            // The first day of this month, because shares and VAT are counted by the month.
-            defaultValue={defaultFrom ?? `${today().slice(0, 7)}-01`}
+            // The first day of a month, because shares and VAT are counted by the month.
+            defaultValue={defaultFrom ?? `${firstMonth ?? today().slice(0, 7)}-01`}
             aria-invalid={error === "from"}
             aria-describedby={error ? `${id}-error` : undefined}
             className={cn(inputClass, "min-w-0")}
@@ -259,14 +266,16 @@ function PercentageForm({
             return (
               <li key={entry.from} className="flex items-center justify-between gap-3 py-1">
                 <span className="tabular-nums">{what}</span>
-                <Button
-                  variant="ghost"
-                  aria-label={`Remove ${what}`}
-                  className="size-11 shrink-0 rounded-xl text-muted-foreground"
-                  onClick={() => void handleRemove(entry)}
-                >
-                  <Trash2 aria-hidden="true" className="size-5" />
-                </Button>
+                {onRemove && (
+                  <Button
+                    variant="ghost"
+                    aria-label={`Remove ${what}`}
+                    className="size-11 shrink-0 rounded-xl text-muted-foreground"
+                    onClick={() => void handleRemove(entry)}
+                  >
+                    <Trash2 aria-hidden="true" className="size-5" />
+                  </Button>
+                )}
               </li>
             );
           })}

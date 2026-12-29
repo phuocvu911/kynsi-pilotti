@@ -15,7 +15,8 @@ import { Vat } from "@/Vat";
 import { Workers } from "@/Workers";
 
 // The address holds the open screen, so that reloading and the back button work.
-// Each screen names the tab that stays marked while it is open.
+// Each screen names the tab that stays marked while it is open. A link may name a month after the
+// screen, as in #vat/2026-11.
 const screens = {
   "#sales": { tab: "#sales", Screen: Sales },
   "#split": { tab: "#split", Screen: Split },
@@ -39,8 +40,10 @@ const tabs = [
 
 type ScreenHash = keyof typeof screens;
 
-function screenInAddress(): ScreenHash {
-  return Object.hasOwn(screens, location.hash) ? (location.hash as ScreenHash) : "#sales";
+const screenOf = (address: string) => address.split("/")[0] as ScreenHash;
+
+function screenInAddress(): string {
+  return Object.hasOwn(screens, screenOf(location.hash)) ? location.hash : "#sales";
 }
 
 // Asks before anything typed but not saved is lost.
@@ -97,7 +100,8 @@ export function LoggedIn({
 }) {
   const { onUnsavedChange, confirmLeaving } = useUnsaved();
   const { current, moved } = useScreen(confirmLeaving);
-  const { Screen, tab: currentTab } = screens[current];
+  const screen = screenOf(current);
+  const { Screen, tab: currentTab } = screens[screen];
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -126,7 +130,7 @@ export function LoggedIn({
           <a
             key={hash}
             href={hash}
-            aria-current={hash !== currentTab ? undefined : hash === current ? "page" : "true"}
+            aria-current={hash !== currentTab ? undefined : hash === screen ? "page" : "true"}
             className="flex min-h-11 min-w-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-[current]:bg-card aria-[current]:shadow-sm"
           >
             {label}

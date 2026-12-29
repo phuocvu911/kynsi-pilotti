@@ -3,6 +3,12 @@ import { today } from "@/lib/day";
 
 type Answer<T> = Promise<T | "loggedOut" | "failed">;
 
+// The month that the link to a screen named, as in #workers/2026-11. A month to come is not one.
+export function monthInAddress(): string | null {
+  const month = /\/(20\d\d-(?:0[1-9]|1[0-2]))$/.exec(location.hash)?.[1];
+  return month && month <= today().slice(0, 7) ? month : null;
+}
+
 // The month a screen shows, what the server says about it, and a setting beside it that is not about
 // the month. The fetch functions must stay the same between renders.
 export function useMonth<Data, Setting = never>(
@@ -11,7 +17,7 @@ export function useMonth<Data, Setting = never>(
   fetchSetting?: (signal: AbortSignal) => Answer<Setting>,
 ) {
   const thisMonth = today().slice(0, 7);
-  const [month, setMonth] = useState(thisMonth);
+  const [month, setMonth] = useState(() => monthInAddress() ?? thisMonth);
   const [data, setData] = useState<Data | "loading" | "failed">("loading");
   // Not about the month, so it stays while another month loads.
   const [setting, setSetting] = useState<Setting | null>(null);

@@ -10,6 +10,7 @@ import (
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/corrections"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sales"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/workers"
 )
 
 func listCorrections(db *pgxpool.Pool) http.HandlerFunc {
@@ -72,7 +73,7 @@ func answerCorrectionChange(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, corrections.ErrNoCorrection), errors.Is(err, sales.ErrNoEmployee):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, corrections.ErrDayIsOpen), errors.Is(err, corrections.ErrNoPercentage),
-		errors.Is(err, corrections.ErrTooMuch), errors.Is(err, corrections.ErrIDUsed):
+		errors.Is(err, corrections.ErrTooMuch), errors.Is(err, corrections.ErrIDUsed), errors.Is(err, workers.ErrKept):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		changeError(w, r, err)

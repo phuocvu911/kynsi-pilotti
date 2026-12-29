@@ -212,7 +212,7 @@ func TestNothingIsEnteredForAfterTheLastDay(t *testing.T) {
 	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":1}`)
 	api.saveSales("/api/sales/2027-02-02/1", `{"amountCents":2}`)
 	api.saveSplit("/api/splits/2027-02-02/1", `{"basisPoints":4000}`)
-	api.wantStatus(http.MethodDelete, "/api/splits/2027-02-02/1", http.StatusNoContent)
+	api.wantStatusFor(http.MethodDelete, "/api/splits/2027-02-02/1", "", http.StatusConflict)
 	api.wantStatusFor(http.MethodPut, "/api/renters/2", strings.Replace(renter, "50000", "40000", 1), http.StatusNoContent)
 	api.wantStatusFor(http.MethodPost, "/api/invoices", `{"workerId":2,"month":"2027-02"}`, http.StatusCreated)
 }
