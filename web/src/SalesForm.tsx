@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDay, formatMonth } from "@/lib/day";
 import { centsToInput, formatEuros, inputToCents } from "@/lib/money";
-import { inputClass } from "@/lib/styles";
+import { inputClass, totalClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
 const errorMessages = {
@@ -120,14 +120,14 @@ export function SalesForm({
           const error = errors.get(id);
           return (
             <li key={id} className="flex flex-col gap-2">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Label
                   htmlFor={`sales-${id}`}
-                  className="block min-w-0 flex-1 text-lg font-medium wrap-anywhere"
+                  className="block grow basis-16 text-lg font-medium wrap-anywhere"
                 >
                   {name}
                 </Label>
-                <div className="relative w-36 shrink-0">
+                <div className="relative ml-auto w-36 max-w-full shrink-0">
                   <Input
                     id={`sales-${id}`}
                     value={text}
@@ -155,9 +155,9 @@ export function SalesForm({
           );
         })}
       </ul>
-      <p className="flex items-baseline justify-between gap-3 border-t pt-4">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-4">
         <span className="font-medium">Day total</span>
-        <span className="text-2xl font-semibold tabular-nums">
+        <span className={totalClass}>
           {canAdd ? formatEuros(rows.reduce((sum, { cents }) => sum + (cents ?? 0), 0)) : "–"}
         </span>
       </p>

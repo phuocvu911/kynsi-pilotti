@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addDays, addMonths, formatDate } from "@/lib/day";
 import { formatEuros, inputToCents } from "@/lib/money";
-import { cardClass, inputClass } from "@/lib/styles";
+import { amountClass, cardClass, inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
 const maxCents = 10_000_000;
@@ -193,16 +193,16 @@ export function Corrections({
             const name = names.get(correction.workerId) ?? "Unknown employee";
             const what = `${name}, ${formatDate(correction.day)}`;
             return (
-              <li key={correction.id} className="flex min-h-14 items-center gap-3 py-1">
-                <span className="min-w-0 flex-1 wrap-anywhere">{what}</span>{" "}
-                <span className="shrink-0 font-medium tabular-nums">
+              <li key={correction.id} className="flex min-h-14 flex-wrap items-center gap-3 py-1">
+                <span className="grow basis-16 wrap-anywhere">{what}</span>{" "}
+                <span className={cn("ml-auto shrink-0 font-medium tabular-nums", amountClass)}>
                   {formatEuros(correction.amountCents)}
                 </span>
                 {canChange && (
                   <Button
                     variant="ghost"
                     aria-label={`Remove the correction for ${what}, ${formatEuros(correction.amountCents)}`}
-                    className="size-11 shrink-0 rounded-xl text-muted-foreground"
+                    className="ml-auto size-11 shrink-0 rounded-xl text-muted-foreground"
                     onClick={() => void handleRemove(correction, what)}
                   >
                     <Trash2 aria-hidden="true" className="size-5" />
@@ -219,7 +219,7 @@ export function Corrections({
           aria-expanded={open}
           disabled={sending}
           focusableWhenDisabled
-          className="h-12 w-full rounded-xl border-input bg-card text-base aria-disabled:opacity-50"
+          className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50"
           onClick={() => {
             if (onToggle()) setTyped(nothingTyped);
           }}
@@ -324,7 +324,7 @@ export function Corrections({
             type="submit"
             disabled={sending}
             focusableWhenDisabled
-            className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
+            className="h-auto min-h-12 w-full rounded-xl py-2 text-base whitespace-normal aria-disabled:opacity-50"
           >
             {sending ? "Sending…" : "Save correction"}
           </Button>

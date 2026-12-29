@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { Split, Worker, WorkerKind } from "@/api";
-import { EmployeeSplit } from "@/EmployeeSplit";
+import { removeSplit, saveSplit, type Split, type Worker, type WorkerKind } from "@/api";
+import { PercentageSetting } from "@/PercentageSetting";
 import { Nail } from "@/Nail";
 
 const kinds: Record<WorkerKind, { label: string; color: string }> = {
@@ -39,18 +39,21 @@ export function WorkerList({
     <ul role="list" className="-my-3 divide-y">
       {workers.map(({ id, name, kind }) => (
         <li key={id} className="py-3">
-          <div className="flex items-center gap-3.5">
+          <div className="flex flex-wrap items-center gap-3.5">
             <svg viewBox="0 0 32 72" aria-hidden="true" className="h-9 shrink-0">
               <Nail color={kinds[kind].color} />
             </svg>
-            <span className="min-w-0 flex-1 text-lg font-medium wrap-anywhere">{name}</span>{" "}
-            <span className="shrink-0 text-sm text-muted-foreground">{kinds[kind].label}</span>
+            <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
+            <span className="ml-auto shrink-0 text-sm text-muted-foreground">
+              {kinds[kind].label}
+            </span>
           </div>{" "}
           {kind === "employee" && (
-            <EmployeeSplit
-              workerId={id}
-              name={name}
-              splits={splits.filter(({ workerId }) => workerId === id)}
+            <PercentageSetting
+              of={{ employee: name }}
+              list={splits.filter(({ workerId }) => workerId === id)}
+              onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
+              onRemove={(percentage) => removeSplit({ workerId: id, ...percentage })}
               open={openId === id}
               sending={sending}
               onToggle={() => {
