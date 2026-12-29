@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, openScreen, startFresh } from "./test-app.ts";
+import {
+  largeWideText,
+  logIn,
+  measureAmounts,
+  openScreen,
+  startFresh,
+  type Amount,
+} from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -271,11 +278,6 @@ test("the numbers are said to be updating until the saved rate is loaded", async
   await expect(rateCard(page)).not.toContainText("Updating");
 });
 
-// Fonts differ between computers: Linux and many Android phones draw the same text wider than a
-// Mac. The headings' font comes with the app, so it is the same everywhere.
-const largeWideText =
-  "html { font-size: 200% } *:not(.font-heading) { letter-spacing: 0.08em !important }";
-
 for (const width of [320, 390]) {
   test(`with text twice as large, the screens fit ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
@@ -311,34 +313,6 @@ for (const width of [320, 390]) {
     }
   });
 }
-
-// Every amount on the screen, with its font size and whether it stays inside the card or box
-// around it. As text, because these files are type-checked without the DOM.
-const measureAmounts = `(() => {
-  const amounts = [];
-  const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (!node.textContent.includes("€") || !/\\d/.test(node.textContent)) continue;
-    const box = node.parentElement.closest("li.rounded-2xl, section");
-    if (!box) continue;
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const around = box.getBoundingClientRect();
-    const style = getComputedStyle(box);
-    const fits = [...range.getClientRects()].every(
-      (r) =>
-        r.left >= around.left + parseFloat(style.paddingLeft) - 0.5 &&
-        r.right <= around.right - parseFloat(style.paddingRight) + 0.5,
-    );
-    amounts.push({
-      text: node.textContent,
-      size: parseFloat(getComputedStyle(node.parentElement).fontSize),
-      fits,
-    });
-  }
-  return amounts;
-})()`;
 
 for (const width of [320, 390]) {
   test(`six-digit amounts fit their cards at ${width} px with large, wide text`, async ({
@@ -427,8 +401,7 @@ for (const width of [320, 390]) {
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
       await expect(page.getByText("Loading…")).toBeHidden();
       await expect(page.getByText("000,00 €").first()).toBeVisible();
-      const amounts =
-        await page.evaluate<{ text: string; size: number; fits: boolean }[]>(measureAmounts);
+      const amounts = await page.evaluate<Amount[]>(measureAmounts);
       expect(amounts.length, name).toBeGreaterThan(0);
       expect(
         amounts.filter(({ fits }) => !fits),

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { largeWideText, logIn, measureAmounts, startFresh, type Amount } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -221,18 +221,18 @@ test("an estimate that is not loaded again after a change says so", async ({ pag
   await expect(result(page)).toContainText("1 005,00 €");
 });
 
-for (const { width, fontSize } of [
-  { width: 320, fontSize: "100%" },
-  { width: 320, fontSize: "200%" },
-  { width: 390, fontSize: "200%" },
+for (const { width, text, css } of [
+  { width: 320, text: "usual", css: "html {}" },
+  { width: 320, text: "large, wide", css: largeWideText },
+  { width: 390, text: "large, wide", css: largeWideText },
 ]) {
-  test(`profit and its form fit ${width} px with text at ${fontSize}`, async ({ page }) => {
+  test(`profit and its form fit ${width} px with ${text} text`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     await workedMonth(page);
     // A large loss takes the most room.
     await addCost(page, 4, 10_000_000, 0);
     await addCost(page, 5, 10_000_000, 0);
-    await page.addStyleTag({ content: `html { font-size: ${fontSize} }` });
+    await page.addStyleTag({ content: css });
     await openProfit(page);
     await expect(result(page, "loss")).toContainText("−198 850,00 €");
     const fits = async () =>
@@ -242,5 +242,36 @@ for (const { width, fontSize } of [
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("alert")).toBeVisible();
     await fits();
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`six-digit amounts fit their card at ${width} px with large, wide text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const cents = 10_000_000;
+    await page.route("**/api/profit/*", (route) =>
+      route.fulfill({
+        json: {
+          salesCents: -cents,
+          rentCents: -cents,
+          payCents: cents,
+          employerCostsCents: cents,
+          costsCents: cents,
+          profitCents: -5 * cents,
+          missing: null,
+        },
+      }),
+    );
+    await page.addStyleTag({ content: largeWideText });
+    await openProfit(page);
+    await expect(result(page, "loss")).toContainText("−500 000,00 €");
+    const amounts = await page.evaluate<Amount[]>(measureAmounts);
+    expect(amounts).toHaveLength(6);
+    expect(amounts.filter(({ fits }) => !fits)).toEqual([]);
+    // The profit comes first and is the largest.
+    expect(amounts[0]?.size).toBe(Math.max(...amounts.map(({ size }) => size)));
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
   });
 }

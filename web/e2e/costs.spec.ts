@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { largeWideText, logIn, measureAmounts, startFresh, type Amount } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -344,18 +344,18 @@ test("an ended login leads to the login screen", async ({ page, context }) => {
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });
 
-for (const { width, fontSize } of [
-  { width: 320, fontSize: "100%" },
-  { width: 320, fontSize: "200%" },
-  { width: 390, fontSize: "200%" },
+for (const { width, text, css } of [
+  { width: 320, text: "usual", css: "html {}" },
+  { width: 320, text: "large, wide", css: largeWideText },
+  { width: 390, text: "large, wide", css: largeWideText },
 ]) {
-  test(`costs and their forms fit ${width} px with text at ${fontSize}`, async ({ page }) => {
+  test(`costs and their forms fit ${width} px with ${text} text`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     const response = await page.request.put(`/api/costs/${gelId}`, {
       data: { ...gel, name: "Gelgelgelgelgelgelgelgelgelgel", amountCents: 10_000_000 },
     });
     expect(response.status()).toBe(204);
-    await page.addStyleTag({ content: `html { font-size: ${fontSize} }` });
+    await page.addStyleTag({ content: css });
     await openCosts(page);
     const fits = async () =>
       expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
@@ -368,7 +368,7 @@ for (const { width, fontSize } of [
     await page.getByRole("button", { name: /^Change Gel/ }).click();
     await expect(page.getByLabel("Name")).toBeVisible();
     await fits();
-    if (fontSize === "100%") {
+    if (text === "usual") {
       const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
       const tops = new Set<number>();
       for (const link of await links.all()) {
@@ -379,5 +379,28 @@ for (const { width, fontSize } of [
       }
       expect(tops.size).toBe(1);
     }
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`six-digit amounts fit their card at ${width} px with large, wide text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    // More than the API takes for one cost, so that both a row and the total have six digits.
+    const costs = [1, 2].map((number) => ({
+      ...gel,
+      id: `${number}`,
+      amountCents: -10_000_000,
+    }));
+    await page.route("**/api/costs/*", (route) => route.fulfill({ json: { costs } }));
+    await page.addStyleTag({ content: largeWideText });
+    await openCosts(page);
+    await expect(total(page)).toContainText("−200 000,00 €");
+    const amounts = await page.evaluate<Amount[]>(measureAmounts);
+    expect(amounts).toHaveLength(3);
+    expect(amounts.filter(({ fits }) => !fits)).toEqual([]);
+    expect(amounts.at(-1)?.size).toBe(Math.max(...amounts.map(({ size }) => size)));
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
   });
 }
