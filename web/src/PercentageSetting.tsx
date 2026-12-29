@@ -32,7 +32,7 @@ interface FormProps {
 }
 
 // The percentage that applies today, and a form that opens below it to change it.
-export function EmployeeSplit({
+export function PercentageSetting({
   name,
   open,
   onToggle,
@@ -63,12 +63,12 @@ export function EmployeeSplit({
           <span className="sr-only"> percentage for {name}</span>
         </Button>
       </div>
-      {open && <SplitForm id={formId} {...formProps} />}
+      {open && <PercentageForm id={formId} {...formProps} />}
     </div>
   );
 }
 
-function SplitForm({
+function PercentageForm({
   id,
   workerId,
   splits,

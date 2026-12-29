@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Split, Worker, WorkerKind } from "@/api";
-import { EmployeeSplit } from "@/EmployeeSplit";
+import { PercentageSetting } from "@/PercentageSetting";
 import { Nail } from "@/Nail";
 
 const kinds: Record<WorkerKind, { label: string; color: string }> = {
@@ -47,7 +47,7 @@ export function WorkerList({
             <span className="shrink-0 text-sm text-muted-foreground">{kinds[kind].label}</span>
           </div>{" "}
           {kind === "employee" && (
-            <EmployeeSplit
+            <PercentageSetting
               workerId={id}
               name={name}
               splits={splits.filter(({ workerId }) => workerId === id)}
