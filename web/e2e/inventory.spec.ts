@@ -848,6 +848,8 @@ for (const { text, css } of [
   { text: "usual", css: "html {}" },
   { text: "large", css: "html { font-size: 200% }" },
   { text: "large, wide", css: largeWideText },
+  // Wider still, to have room to spare where the fonts are wider than here.
+  { text: "large, wider", css: largeWideText.replace("0.08em", "0.15em") },
 ]) {
   test(`the inventory fits a narrow phone with ${text} text, forms open too`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
@@ -887,6 +889,8 @@ for (const { text, css } of [
 test("on a usual phone the counter is beside the item's buttons", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openInventory(page, gel);
+  // As Linux and many Android phones draw it.
+  await page.addStyleTag({ content: "*:not(.font-heading) { letter-spacing: 0.08em !important }" });
   const middle = async (button: ReturnType<typeof more>) => {
     const box = await button.boundingBox();
     return Math.round((box?.y ?? 0) + (box?.height ?? 0) / 2);
