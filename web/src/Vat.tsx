@@ -54,7 +54,7 @@ export function Vat({
           onLoginEnded();
           return;
         }
-        // Each is shown when it arrives, also without the other.
+        // Once both have answered, one that failed does not hold back the other.
         if (nextEstimate !== "failed") setEstimate(nextEstimate);
         else setEstimate((previous) => (previous === "loading" ? "failed" : previous));
         if (nextRates !== "failed") setRates(nextRates);
