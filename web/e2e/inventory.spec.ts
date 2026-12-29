@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, openScreen, startFresh } from "./test-app.ts";
+import { logIn, openScreen, owner, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -254,4 +254,121 @@ test("a count that gets no answer at all ends as not saved", async ({ page }) =>
   await page.clock.runFor(20_000);
   await expect(row(page, "Gel polish")).toContainText("Not saved");
   await expect(more(page, "Gel polish")).toBeEnabled();
+});
+
+const tab = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name, exact: true });
+
+// From here on no time passes in the app, so the wait after a tap never ends.
+async function stopClock(page: Page) {
+  await page.clock.install();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Inventory" })).toBeVisible();
+  await page.clock.pauseAt(Date.now() + 60_000);
+}
+
+// Holds back the answer to each save until release is called.
+async function holdSaves(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  });
+  return () => release();
+}
+
+test("leaving before a count is saved asks, and staying keeps it", async ({ page }) => {
+  await openInventory(page, gel);
+  const release = await holdSaves(page);
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.dismiss();
+  });
+  await more(page, "Gel polish").click();
+  await tab(page, "Sales").click();
+  await expect.poll(() => question).toBe("A count is not saved yet. Leave anyway?");
+  await expect(page).toHaveURL(/#inventory$/);
+  await expect(count(page, "Gel polish")).toHaveText("15");
+
+  release();
+  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  // Nothing is left to ask about.
+  await tab(page, "Sales").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
+});
+
+test("leaving anyway sends the count at once, and no older one comes back", async ({ page }) => {
+  await openInventory(page, gel);
+  await stopClock(page);
+  const release = await holdSaves(page);
+  const sent = sentCounts(page);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await tab(page, "Sales").click();
+  // Without waiting for more taps: the clock has not moved.
+  await expect.poll(() => sent).toEqual([15]);
+
+  await openScreen(page, "Inventory");
+  await expect(page.getByText("Loading…")).toBeVisible();
+  release();
+  await expect(count(page, "Gel polish")).toHaveText("15");
+});
+
+test("a count is sent at once when the app is put away", async ({ page }) => {
+  await openInventory(page, gel);
+  await stopClock(page);
+  const sent = sentCounts(page);
+  await more(page, "Gel polish").click();
+  await page.evaluate(`
+    Object.defineProperty(document, "visibilityState", { value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  `);
+  await expect.poll(() => sent).toEqual([15]);
+});
+
+test("reloading before a count is saved asks", async ({ page }) => {
+  await openInventory(page, gel);
+  await holdSaves(page);
+  await more(page, "Gel polish").click();
+  const asked = page.waitForEvent("dialog");
+  void page.evaluate("location.reload()");
+  const dialog = await asked;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+});
+
+test("a count tapped after the login ended is kept for the next one", async ({ page }) => {
+  await openInventory(page, gel);
+  // The list has to be there before the login goes.
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  await page.context().clearCookies();
+  await more(page, "Gel polish").click();
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+
+  await page.getByLabel("Email").fill(owner.email);
+  await page.getByRole("textbox", { name: "Password" }).fill(owner.password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(count(page, "Gel polish")).toHaveText("15");
+  await expect(row(page, "Gel polish")).toContainText("Not saved");
+  await page.getByRole("button", { name: "Try again to save Gel polish" }).click();
+  await expect(row(page, "Gel polish")).not.toContainText("Not saved");
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 15 });
+});
+
+test("logging out with an unsaved count asks, and then logs out", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.route("**/api/inventory/*", (route) => route.abort());
+  await more(page, "Gel polish").click();
+  await expect(row(page, "Gel polish")).toContainText("Not saved");
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.accept();
+  });
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByText("You are logged out.")).toBeVisible();
+  expect(question).toBe("A count is not saved yet. Leave anyway?");
 });
