@@ -105,6 +105,13 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, id string) error {
 	return err
 }
 
+// Any reports whether there is an item.
+func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var found bool
+	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM inventory)").Scan(&found)
+	return found, err
+}
+
 // List returns every item, the low ones first.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.

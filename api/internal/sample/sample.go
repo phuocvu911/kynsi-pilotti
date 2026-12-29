@@ -16,6 +16,7 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/corrections"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/costs"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/db"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/inventory"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/invoices"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/months"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sales"
@@ -28,7 +29,7 @@ import (
 var ErrNotLocal = errors.New("the database is not on this computer")
 
 // ErrNotEmpty means that the database may hold a real salon's data.
-var ErrNotEmpty = errors.New("the database already has workers, business details, costs or a closed month")
+var ErrNotEmpty = errors.New("the database already has workers, business details, costs, inventory or a closed month")
 
 type employee struct {
 	name string
@@ -177,7 +178,11 @@ func checkEmpty(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("look for costs: %w", err)
 	}
-	if len(list) > 0 || business != nil || closed != nil || hasCosts {
+	hasInventory, err := inventory.Any(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("look for inventory: %w", err)
+	}
+	if len(list) > 0 || business != nil || closed != nil || hasCosts || hasInventory {
 		return ErrNotEmpty
 	}
 	return nil
