@@ -1,4 +1,4 @@
-import { ChevronRight, Percent, ReceiptText, Users } from "lucide-react";
+import { Boxes, ChevronRight, Percent, ReceiptText, Users } from "lucide-react";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
@@ -17,6 +17,12 @@ const links = [
     label: "Workers",
     line: "Employees, chair renters and percentages",
     Icon: Users,
+  },
+  {
+    href: "#inventory",
+    label: "Inventory",
+    line: "What you have, and what is running low",
+    Icon: Boxes,
   },
 ];
 

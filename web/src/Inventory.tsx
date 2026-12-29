@@ -1,0 +1,425 @@
+import { CircleAlert, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { fetchItems, removeItem, type Item, type ItemKind } from "@/api";
+import { Button } from "@/components/ui/button";
+import { ErrorMessage } from "@/ErrorMessage";
+import { ItemForm, type FormState } from "@/ItemForm";
+import { cardClass } from "@/lib/styles";
+import { ScreenHeading } from "@/ScreenHeading";
+import { changesAnswered, maxCount, track, useCounts, type CountState } from "@/useCounts";
+
+const groups: { kind: ItemKind; title: string }[] = [
+  { kind: "usedUp", title: "Used up" },
+  { kind: "lasts", title: "Lasts" },
+];
+
+const isLow = ({ kind, count, warnAt }: Item) =>
+  kind === "usedUp" && warnAt !== null && count <= warnAt;
+
+const counts = new Intl.NumberFormat("fi-FI");
+const formatCount = (count: number) => counts.format(count);
+
+export function Inventory({
+  focusOnOpen,
+  confirmLeaving,
+  onUnsavedChange,
+  onLoginEnded,
+}: {
+  focusOnOpen: boolean;
+  confirmLeaving: () => boolean;
+  onUnsavedChange: (unsaved: boolean, question?: string) => void;
+  onLoginEnded: () => void;
+}) {
+  const [items, setItems] = useState<Item[] | "loading" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  const sectionRef = useRef<HTMLElement>(null);
+  // For screen readers, which are not told about the numbers themselves.
+  const [announcement, setAnnouncement] = useState("");
+  // The items whose "Try again" was pressed.
+  const retried = useRef(new Set<string>());
+
+  // One form at a time, so that only one can hold something unsaved.
+  const [openForm, setOpenForm] = useState<string | null>(null);
+  const [formState, setFormState] = useState<FormState>(null);
+  const [sending, setSending] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  // The items whose removal got no answer.
+  const [notRemoved, setNotRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [done, setDone] = useState<string | null>(null);
+  // Where the focus goes after the next render. A new object each time.
+  const [focus, setFocus] = useState<{ id: string } | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  // Where the focus goes when the list has been loaded again.
+  const focusAfterLoad = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (focus) document.getElementById(focus.id)?.focus();
+  }, [focus]);
+
+  const { counts, change, sendNow, sendWaiting, refresh, forget } = useCounts({
+    onSaved: ({ id, name }, count) => {
+      setItems((previous) =>
+        typeof previous === "object"
+          ? previous.map((item) => (item.id === id ? { ...item, count } : item))
+          : previous,
+      );
+      if (retried.current.delete(id)) setAnnouncement(`${name} is saved`);
+    },
+    onFailed: ({ name }) => setAnnouncement(`${name} is not saved`),
+    onLoginEnded,
+  });
+  const unconfirmed = counts.size > 0;
+
+  // Nothing means the usual question, about something typed.
+  let question: string | undefined;
+  if (formState === "unconfirmed") question = "This item may or may not be saved. Leave anyway?";
+  else if (!formState && unconfirmed) question = "A count is not saved yet. Leave anyway?";
+  const unsaved = formState !== null || unconfirmed;
+
+  useEffect(() => {
+    onUnsavedChange(unsaved, question);
+    return () => onUnsavedChange(false);
+  }, [unsaved, question, onUnsavedChange]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void changesAnswered()
+      .then(() => fetchItems(controller.signal))
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result === "loggedOut") return onLoginEnded();
+        setItems(result);
+        if (result !== "failed") refresh(result);
+        const id = focusAfterLoad.current;
+        if (id && result !== "failed") setFocus({ id });
+      });
+    return () => controller.abort();
+    // onLoginEnded changes on every render of App, and must not fetch again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
+
+  function load() {
+    // So that the list is loaded after they are saved.
+    sendWaiting();
+    setItems("loading");
+    setAttempt((previous) => previous + 1);
+    // What had the focus goes away.
+    sectionRef.current?.focus();
+  }
+
+  // With the counts as they are on screen.
+  const shown =
+    typeof items === "object"
+      ? items.map((item) => ({ ...item, count: counts.get(item.id)?.count ?? item.count }))
+      : [];
+  const low = shown.filter(isLow).length;
+
+  function toggle(form: string) {
+    if (sending) return;
+    // A count on its way stays on the screen, so only the form is asked about.
+    if (formState && !confirmLeaving()) return;
+    setDone(null);
+    setOpenForm((previous) => (previous === form ? null : form));
+    // The list may not show what the server has. Counting on from it could undo the save.
+    if (formState === "unconfirmed" && openForm) {
+      forget(openForm);
+      focusAfterLoad.current = form === "new" ? "add-item" : `change-${form}`;
+      load();
+    }
+  }
+
+  function handleSaved(saved: Item) {
+    const isNew = openForm === "new";
+    setItems((previous) => {
+      if (typeof previous !== "object") return previous;
+      return isNew
+        ? [...previous, saved]
+        : previous.map((item) => (item.id === saved.id ? saved : item));
+    });
+    // The form's count is newer than one that was tapped before.
+    forget(saved.id);
+    setOpenForm(null);
+    setDone(`${saved.name} is ${isNew ? "added" : "saved"}.`);
+    setFocus({ id: isNew ? "add-item" : `change-${saved.id}` });
+  }
+
+  async function handleRemove({ id, name }: Item) {
+    if (sending || !confirm(`Remove ${name}?`)) return;
+    setSending(true);
+    setRemoving(id);
+    setDone(null);
+    setNotRemoved((previous) => new Set([...previous].filter((other) => other !== id)));
+    const result = await track(removeItem(id));
+    // The owner has left the screen meanwhile.
+    if (!sectionRef.current) return;
+    setSending(false);
+    setRemoving(null);
+    if (result === "loggedOut") onLoginEnded();
+    else if (result === "failed") setNotRemoved((previous) => new Set(previous).add(id));
+    else {
+      setItems((previous) =>
+        typeof previous === "object" ? previous.filter((item) => item.id !== id) : previous,
+      );
+      forget(id);
+      setDone(`${name} is removed.`);
+      // The button that had the focus is gone.
+      statusRef.current?.focus();
+    }
+  }
+
+  const formProps = {
+    sending,
+    onSendingChange: setSending,
+    onStateChange: setFormState,
+    onSaved: handleSaved,
+    onLoginEnded,
+  };
+
+  function handleStep(item: Item, step: 1 | -1) {
+    setDone(null);
+    const next = { ...item, count: item.count + step };
+    change(item, step);
+    const lowNote = isLow(next) ? ", low" : isLow(item) ? ", no longer low" : "";
+    setAnnouncement(`${item.name}: ${formatCount(next.count)}${lowNote}`);
+  }
+
+  return (
+    <>
+      <ScreenHeading focusOnOpen={focusOnOpen}>Inventory</ScreenHeading>
+      <section
+        ref={sectionRef}
+        aria-label="Inventory"
+        tabIndex={-1}
+        className="flex flex-col gap-5 outline-none"
+      >
+        {items === "loading" && (
+          <p role="status" className={cardClass}>
+            Loading…
+          </p>
+        )}
+        {items === "failed" && (
+          <div className={cardClass}>
+            <p role="alert">
+              The inventory can’t be shown right now. Check your connection, or try again in a
+              moment.
+            </p>
+            <Button className="h-12 w-full rounded-xl text-base" onClick={load}>
+              Try again
+            </Button>
+          </div>
+        )}
+        {typeof items === "object" && (
+          <>
+            {low > 0 && (
+              <p className="flex gap-2.5 font-medium">
+                <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                {low === 1 ? "1 thing is running low" : `${low} things are running low`}
+              </p>
+            )}
+            {shown.length === 0 && (
+              <p className={cardClass}>Add your first item to keep count of it here.</p>
+            )}
+            {groups.map(({ kind, title }) => {
+              const list = shown.filter((item) => item.kind === kind);
+              return (
+                list.length > 0 && (
+                  <div key={kind} className={cardClass}>
+                    <h2 id={`group-${kind}`} className="font-heading text-2xl font-semibold">
+                      {title}
+                    </h2>
+                    <ul role="list" aria-labelledby={`group-${kind}`} className="-my-3 divide-y">
+                      {list.map((item) => (
+                        <ItemRow
+                          key={item.id}
+                          item={item}
+                          state={counts.get(item.id)}
+                          onStep={(step) => handleStep(item, step)}
+                          onRetry={() => {
+                            retried.current.add(item.id);
+                            // Or a second failure says the same words, which are not read again.
+                            setAnnouncement("");
+                            sendNow(item.id);
+                          }}
+                          open={openForm === item.id}
+                          sending={sending}
+                          removing={removing === item.id}
+                          notRemoved={notRemoved.has(item.id)}
+                          onToggle={() => toggle(item.id)}
+                          onRemove={() => void handleRemove(item)}
+                          form={<ItemForm formId={`item-${item.id}`} item={item} {...formProps} />}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                )
+              );
+            })}
+            <Button
+              id="add-item"
+              variant="outline"
+              aria-expanded={openForm === "new"}
+              disabled={sending}
+              focusableWhenDisabled
+              className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50"
+              onClick={() => toggle("new")}
+            >
+              {openForm === "new" ? "Close the form" : "Add an item"}
+            </Button>
+            {openForm === "new" && (
+              <div className={cardClass}>
+                <ItemForm formId="new-item" {...formProps} />
+              </div>
+            )}
+          </>
+        )}
+        {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
+        <p
+          ref={statusRef}
+          role="status"
+          tabIndex={-1}
+          className="text-center font-medium wrap-anywhere outline-none empty:-mt-5"
+        >
+          {done}
+        </p>
+        <p role="status" data-testid="announcement" className="sr-only">
+          {announcement}
+        </p>
+      </section>
+    </>
+  );
+}
+
+const stepClass = "size-[48px] shrink-0 rounded-xl border-input bg-card aria-disabled:opacity-50";
+
+function ItemRow({
+  item,
+  state,
+  onStep,
+  onRetry,
+  open,
+  sending,
+  removing,
+  notRemoved,
+  onToggle,
+  onRemove,
+  form,
+}: {
+  item: Item;
+  // Set while its count is not confirmed.
+  state?: CountState;
+  onStep: (step: 1 | -1) => void;
+  onRetry: () => void;
+  // Its form is open.
+  open: boolean;
+  sending: boolean;
+  removing: boolean;
+  // Its removal got no answer, so saving it could bring it back.
+  notRemoved: boolean;
+  onToggle: () => void;
+  onRemove: () => void;
+  form: ReactNode;
+}) {
+  const low = isLow(item);
+  const nameRef = useRef<HTMLHeadingElement>(null);
+  const saving = state !== undefined && !state.failed;
+  // The open form holds the count, and counting an item that is being removed would bring it back.
+  const fixed = open || removing || notRemoved;
+  return (
+    <li className="flex flex-col gap-1 py-3">
+      <h3 ref={nameRef} tabIndex={-1} className="text-lg font-medium wrap-anywhere outline-none">
+        {item.name}
+      </h3>
+      {low && (
+        <p className="flex flex-wrap items-center gap-x-2 text-destructive">
+          <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+          <span className="font-semibold">Low</span>{" "}
+          <span className="text-sm text-muted-foreground">
+            Warns at {formatCount(item.warnAt ?? 0)}
+          </span>
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-[8px]">
+        <div className="flex flex-wrap gap-[8px]">
+          <Button
+            id={`change-${item.id}`}
+            variant="outline"
+            aria-label={`Change ${item.name}`}
+            aria-expanded={open}
+            disabled={sending || saving || notRemoved}
+            focusableWhenDisabled
+            className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[10px] text-base aria-disabled:opacity-50"
+            onClick={onToggle}
+          >
+            {open ? "Close" : "Change"}
+          </Button>
+          <Button
+            variant="ghost"
+            aria-label={`Remove ${item.name}`}
+            // Saving the open form could bring back an item whose removal got no answer.
+            disabled={sending || saving || open}
+            focusableWhenDisabled
+            className="h-[48px] w-[44px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
+            onClick={onRemove}
+          >
+            <Trash2 aria-hidden="true" className="size-5" />
+          </Button>
+        </div>
+        <div className="ml-auto flex items-center gap-[4px]">
+          <Button
+            variant="outline"
+            aria-label={`One less ${item.name}`}
+            disabled={fixed || item.count <= 0}
+            focusableWhenDisabled
+            className={stepClass}
+            onClick={() => onStep(-1)}
+          >
+            <Minus aria-hidden="true" className="size-5" />
+          </Button>
+          <p className="min-w-[36px] text-center text-[length:min(1.5rem,7.5vw)] font-semibold whitespace-nowrap tabular-nums">
+            <span className="sr-only">Count </span>
+            <span data-testid="count">{formatCount(item.count)}</span>
+          </p>
+          <Button
+            variant="outline"
+            aria-label={`One more ${item.name}`}
+            disabled={fixed || item.count >= maxCount}
+            focusableWhenDisabled
+            className={stepClass}
+            onClick={() => onStep(1)}
+          >
+            <Plus aria-hidden="true" className="size-5" />
+          </Button>
+        </div>
+      </div>
+      {state && !state.failed && <p className="text-right text-sm">Saving…</p>}
+      {state?.failed && (
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+          <p className="flex items-center gap-1.5 font-medium text-destructive">
+            <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+            Not saved
+          </p>
+          <Button
+            variant="outline"
+            aria-label={`Try again to save ${item.name}`}
+            disabled={fixed}
+            focusableWhenDisabled
+            className="h-11 rounded-xl border-input bg-card px-4 text-base"
+            onClick={() => {
+              // The button goes away.
+              nameRef.current?.focus();
+              onRetry();
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+      {notRemoved && (
+        <ErrorMessage>
+          Could not confirm that this is removed. Check your connection, then try again.
+        </ErrorMessage>
+      )}
+      {open && <div className="pt-3">{form}</div>}
+    </li>
+  );
+}

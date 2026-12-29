@@ -1,0 +1,187 @@
+import { useEffect, useSyncExternalStore } from "react";
+import { saveItem, type Item } from "@/api";
+
+// How long after the last tap the count is sent.
+const tapPause = 500;
+
+export const maxCount = 100_000;
+
+// The changes that are on their way. A list is loaded only after they have answered, or it could
+// show what was there before them.
+const onTheirWay = new Set<Promise<unknown>>();
+
+export function track<T>(change: Promise<T>): Promise<T> {
+  onTheirWay.add(change);
+  void change.finally(() => onTheirWay.delete(change));
+  return change;
+}
+
+export async function changesAnswered() {
+  // An answer can send a newer count.
+  while (onTheirWay.size > 0) await Promise.allSettled(onTheirWay);
+}
+
+// A count that the server has not confirmed.
+interface Unconfirmed {
+  item: Item;
+  count: number;
+  failed: boolean;
+  sending: boolean;
+  // Waits for more taps.
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+export type CountState = { count: number; failed: boolean };
+
+// What the screen does about an answer.
+interface Screen {
+  onSaved: (item: Item, count: number) => void;
+  onFailed: (item: Item) => void;
+  onLoginEnded: () => void;
+}
+
+// Kept here, so that no count is lost when the screen closes or the login ends.
+const entries = new Map<string, Unconfirmed>();
+// Nothing while it is closed.
+let screen: Screen | undefined;
+// Nothing is sent while logging out.
+let held = false;
+
+// The entries as the screen draws them.
+let shown: ReadonlyMap<string, CountState> = new Map();
+let redraw: (() => void) | undefined;
+
+function publish() {
+  shown = new Map([...entries].map(([id, { count, failed }]) => [id, { count, failed }] as const));
+  redraw?.();
+}
+
+function subscribe(onChange: () => void) {
+  redraw = onChange;
+  return () => {
+    redraw = undefined;
+  };
+}
+
+const getShown = () => shown;
+
+// For each item, one request is on its way at most, and the newest count goes next, so an older
+// one can't arrive after it.
+async function send(id: string) {
+  const entry = entries.get(id);
+  if (!entry || held) return;
+  clearTimeout(entry.timer);
+  entry.timer = undefined;
+  // Its answer sends what is newer.
+  if (entry.sending) return;
+  entry.sending = true;
+  entry.failed = false;
+  publish();
+  const { item, count } = entry;
+  const { name, kind, warnAt } = item;
+  const result = await track(saveItem(id, { name, kind, warnAt, count }));
+  entry.sending = false;
+  // Replaced meanwhile by a form or a removal, or dropped by logging out.
+  if (entries.get(id) !== entry) return;
+  if (result === "loggedOut") {
+    clearTimeout(entry.timer);
+    entry.timer = undefined;
+    entry.failed = true;
+    publish();
+    screen?.onLoginEnded();
+    return;
+  }
+  if (result === "ok") screen?.onSaved(item, count);
+  // Still waiting for more taps.
+  if (entry.timer !== undefined) return publish();
+  if (entry.count !== count) return send(id);
+  if (result === "ok") entries.delete(id);
+  else {
+    entry.failed = true;
+    screen?.onFailed(item);
+  }
+  publish();
+}
+
+// Sends what still waits for more taps.
+function sendWaiting() {
+  for (const [id, { timer }] of entries) if (timer !== undefined) void send(id);
+}
+
+export function holdCounts() {
+  held = true;
+}
+
+// When logging out did not work.
+export function releaseCounts() {
+  held = false;
+  for (const [id, { failed }] of entries) if (!failed) void send(id);
+}
+
+// After logging out, which the owner was asked about.
+export function clearCounts() {
+  for (const { timer } of entries.values()) clearTimeout(timer);
+  entries.clear();
+  held = false;
+  publish();
+}
+
+// The counts changed by tapping.
+export function useCounts({ onSaved, onFailed, onLoginEnded }: Screen) {
+  const counts = useSyncExternalStore(subscribe, getShown);
+
+  // With the newest of what the screen does.
+  useEffect(() => {
+    screen = { onSaved, onFailed, onLoginEnded };
+  });
+
+  useEffect(() => {
+    // The page or the screen may not be there when the wait is over.
+    const whenHidden = () => {
+      if (document.visibilityState === "hidden") sendWaiting();
+    };
+    document.addEventListener("visibilitychange", whenHidden);
+    return () => {
+      document.removeEventListener("visibilitychange", whenHidden);
+      screen = undefined;
+      sendWaiting();
+    };
+  }, []);
+
+  return {
+    counts,
+    // The item holds the count that is on screen.
+    change: (item: Item, step: 1 | -1) => {
+      const { id } = item;
+      let entry = entries.get(id);
+      const before = entry?.count ?? item.count;
+      const count = Math.min(maxCount, Math.max(0, before + step));
+      if (count === before) return;
+      entry ??= { item, count, failed: false, sending: false };
+      entries.set(id, entry);
+      entry.count = count;
+      entry.failed = false;
+      clearTimeout(entry.timer);
+      entry.timer = setTimeout(() => void send(id), tapPause);
+      publish();
+    },
+    sendNow: (id: string) => void send(id),
+    sendWaiting,
+    // After the list is loaded: a kept count goes with the item as it is now, or is dropped with it.
+    refresh: (items: Item[]) => {
+      const byId = new Map(items.map((item) => [item.id, item]));
+      for (const [id, entry] of entries) {
+        const item = byId.get(id);
+        if (item) entry.item = item;
+        else entries.delete(id);
+      }
+      publish();
+    },
+    // For an item whose count no longer matters, or is saved some other way.
+    forget: (id: string) => {
+      clearTimeout(entries.get(id)?.timer);
+      entries.delete(id);
+      publish();
+    },
+  };
+}

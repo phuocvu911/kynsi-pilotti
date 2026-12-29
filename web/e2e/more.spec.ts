@@ -21,6 +21,7 @@ test("More lists the other screens, and leads back to the list", async ({ page }
     ["Rent", "Invoices for your chair renters"],
     ["VAT", "The estimate for a month, and the VAT rate"],
     ["Workers", "Employees, chair renters and percentages"],
+    ["Inventory", "What you have, and what is running low"],
   ] as const) {
     await expect(screenLink(page, name)).toContainText(line);
     const box = await screenLink(page, name).boundingBox();
@@ -105,7 +106,7 @@ test("each dividing line has the same space above and below it", async ({ page }
       return [above, below];
     });
   })()`);
-  expect(spaces).toHaveLength(2);
+  expect(spaces).toHaveLength(3);
   // The line itself takes a pixel.
   for (const [above = 0, below = 0] of spaces) {
     expect(Math.abs(above - below)).toBeLessThanOrEqual(1);

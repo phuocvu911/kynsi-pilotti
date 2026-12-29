@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
 import { Costs } from "@/Costs";
 import { ErrorMessage } from "@/ErrorMessage";
+import { Inventory } from "@/Inventory";
 import { Button } from "@/components/ui/button";
 import { More } from "@/More";
 import { Profit } from "@/Profit";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
+import { clearCounts, holdCounts, releaseCounts, track } from "@/useCounts";
 import { Vat } from "@/Vat";
 import { Workers } from "@/Workers";
 
@@ -22,6 +24,7 @@ const screens = {
   "#rent": { tab: "#more", Screen: Rent },
   "#vat": { tab: "#more", Screen: Vat },
   "#workers": { tab: "#more", Screen: Workers },
+  "#inventory": { tab: "#more", Screen: Inventory },
 };
 
 const tabs = [
@@ -100,10 +103,15 @@ export function LoggedIn({
     if (!confirmLeaving()) return;
     setSending(true);
     setFailed(false);
-    if ((await logOut()) === "ok") {
+    // A count that waits for more taps must not be sent once the owner has chosen to leave it.
+    holdCounts();
+    // A list loaded meanwhile waits, or it would miss the counts that are sent if this fails.
+    if ((await track(logOut())) === "ok") {
+      clearCounts();
       onLoggedOut();
       return;
     }
+    releaseCounts();
     setSending(false);
     setFailed(true);
   }

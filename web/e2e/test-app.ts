@@ -47,8 +47,8 @@ export async function logIn(page: Page, password = owner.password) {
   await page.getByRole("button", { name: "Log in" }).click();
 }
 
-// Rent, VAT and Workers are behind the More tab.
-export async function openScreen(page: Page, name: "Rent" | "VAT" | "Workers") {
+// Rent, VAT, Workers and Inventory are behind the More tab.
+export async function openScreen(page: Page, name: "Rent" | "VAT" | "Workers" | "Inventory") {
   await page.getByRole("link", { name: "More", exact: true }).click();
   await page.getByRole("link", { name, exact: true }).click();
 }

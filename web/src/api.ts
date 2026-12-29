@@ -606,3 +606,84 @@ export async function fetchProfit(
     return "failed";
   }
 }
+
+export type ItemKind = "usedUp" | "lasts";
+
+// Something in stock, as it is saved.
+export interface ItemValues {
+  name: string;
+  kind: ItemKind;
+  count: number;
+  // At this count or below, what is used up is low. Null for what lasts.
+  warnAt: number | null;
+}
+
+export interface Item extends ItemValues {
+  // A UUID made here, so that sending it again after a lost answer adds nothing twice.
+  id: string;
+}
+
+export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/inventory", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { items: Item[] }).items;
+  } catch {
+    return "failed";
+  }
+}
+
+// A change that gets no answer in this time counts as one without an answer.
+const answerTimeout = 15_000;
+
+async function sendItem(id: string, options: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), answerTimeout);
+  // Renewing the login may hang too, and the signal does not reach it.
+  const gaveUp = new Promise<never>((_, reject) =>
+    controller.signal.addEventListener("abort", () => reject(new Error("no answer"))),
+  );
+  try {
+    // keepalive lets a change arrive even when the page is closed.
+    const answer = fetchPrivate(`/api/inventory/${id}`, {
+      ...options,
+      signal: controller.signal,
+      keepalive: true,
+    });
+    return await Promise.race([answer, gaveUp]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Stores the whole item. Sending the same again changes nothing.
+export async function saveItem(
+  id: string,
+  values: ItemValues,
+): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendItem(id, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(values),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) return "invalid";
+    if (response.status === 401) return "loggedOut";
+    return response.status === 409 ? "nameTaken" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function removeItem(id: string): Promise<"ok" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendItem(id, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
