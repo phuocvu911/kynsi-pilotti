@@ -145,11 +145,11 @@ func TestCorrectionsTakeTurns(t *testing.T) {
 			t.Fatalf("save the other correction: %v", err)
 		}
 	}
-	status := api.doWaiting(other, http.MethodPut, correction1, `{"workerId":1,"day":"2027-01-04","amountCents":-10000}`)
+	answers := api.doWaiting(other, http.MethodPut, correction1, `{"workerId":1,"day":"2027-01-04","amountCents":-10000}`)
 	if err := other.Commit(t.Context()); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	if got := <-status; got != http.StatusConflict {
+	if got := (<-answers).status; got != http.StatusConflict {
 		t.Errorf("take the sales back twice: got %d, want 409", got)
 	}
 }

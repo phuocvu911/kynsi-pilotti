@@ -259,6 +259,18 @@ func TestSampleDataIsRefusedWhenTheDatabaseHasAWorker(t *testing.T) {
 	api.wantAnswer(http.MethodGet, "/api/splits", "", http.StatusOK, `{"splits":[]}`)
 }
 
+func TestSampleDataIsRefusedWhenTheDatabaseHasACost(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-02-10T10:00:00+02:00"))
+	const cost = `{"day":"2025-03-01","name":"Gel","amountCents":1000,"vatBasisPoints":2550}`
+	api.saveCost(cost1, cost)
+
+	if err := api.fill("2027-02-10T10:00:00+02:00"); !errors.Is(err, sample.ErrNotEmpty) {
+		t.Fatalf("got %v, want ErrNotEmpty", err)
+	}
+	api.wantAnswer(http.MethodGet, "/api/workers", "", http.StatusOK, `{"workers":[]}`)
+}
+
 func TestSampleDataIsRefusedWhenTheDatabaseHasBusinessDetails(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t, at(t, "2027-02-10T10:00:00+02:00"))
@@ -299,6 +311,59 @@ func TestSampleDataHasRentInvoicesAndACreditNote(t *testing.T) {
 	api.wantStatusFor(http.MethodPost, "/api/invoices", `{"workerId":1,"month":"2027-02"}`, http.StatusCreated)
 }
 
+// sampleCosts returns the days and names of a month's costs.
+func (a *testAPI) sampleCosts(month string) []string {
+	a.t.Helper()
+	var answer struct{ Costs []struct{ Day, Name string } }
+	a.get("/api/costs/"+month, &answer)
+	list := []string{}
+	for _, cost := range answer.Costs {
+		list = append(list, cost.Day+" "+cost.Name)
+	}
+	return list
+}
+
+func TestSampleDataHasCostsAndABelievableProfit(t *testing.T) {
+	t.Parallel()
+	const now = "2027-02-10T10:00:00+02:00"
+	api := newLoggedInAPI(t, at(t, now))
+	if err := api.fill(now); err != nil {
+		t.Fatalf("fill: %v", err)
+	}
+
+	for month, want := range map[string][]string{
+		"2026-12": {
+			"2026-12-01 Premises rent", "2026-12-05 Gel and supplies", "2026-12-10 Coffee for customers",
+			"2026-12-15 Phone bill", "2026-12-20 Gel and supplies",
+		},
+		"2027-01": {
+			"2027-01-01 Premises rent", "2027-01-05 Gel and supplies", "2027-01-10 Coffee for customers",
+			"2027-01-15 Phone bill", "2027-01-20 Gel and supplies",
+		},
+		// Only up to yesterday.
+		"2027-02": {"2027-02-01 Premises rent", "2027-02-05 Gel and supplies"},
+	} {
+		if got := api.sampleCosts(month); !slices.Equal(got, want) {
+			t.Errorf("%s: got costs %v, want %v", month, got, want)
+		}
+	}
+
+	// Full months leave something but not a fortune. The current one has little in it yet.
+	for month, within := range map[string][2]int64{
+		"2026-12": {500_00, 6000_00}, "2027-01": {500_00, 6000_00}, "2027-02": {-3000_00, 3000_00},
+	} {
+		var answer struct {
+			ProfitCents *int64
+			Missing     any
+		}
+		api.get("/api/profit/"+month, &answer)
+		if answer.Missing != nil || answer.ProfitCents == nil ||
+			*answer.ProfitCents < within[0] || *answer.ProfitCents > within[1] {
+			t.Errorf("%s: got %+v, want a profit between %d and %d cents", month, answer, within[0], within[1])
+		}
+	}
+}
+
 // On the first of a month it has no sales yet, and early in a year the months before are in the last one.
 func TestSampleDataWorksOnTheFirstOfAMonth(t *testing.T) {
 	t.Parallel()
@@ -320,6 +385,7 @@ func TestSampleDataWorksOnTheFirstOfAMonth(t *testing.T) {
 			api.wantSampleShares(test.closed)
 			api.wantSampleShares(test.open)
 			api.wantShares(test.current, `{"shares":[]}`)
+			api.wantCosts(test.current, `{"costs":[]}`)
 			if totals := api.salesOn(test.yesterday); len(totals) == 0 {
 				t.Errorf("no sales on %s", test.yesterday.Format(time.DateOnly))
 			}

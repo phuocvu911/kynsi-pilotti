@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/cents"
 )
@@ -24,17 +23,23 @@ type Estimate struct {
 	NoRateOn *string `json:"noRateOn"`
 }
 
+// Database is a pool or a transaction.
+type Database interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // EstimateMonth estimates the VAT for the month that starts on first.
-func EstimateMonth(ctx context.Context, pool *pgxpool.Pool, first time.Time) (Estimate, error) {
+func EstimateMonth(ctx context.Context, db Database, first time.Time) (Estimate, error) {
 	var estimate Estimate
-	err := pool.QueryRow(ctx, `SELECT COALESCE(SUM(rent_cents), 0)::bigint, COALESCE(SUM(vat_cents), 0)::bigint
+	err := db.QueryRow(ctx, `SELECT COALESCE(SUM(rent_cents), 0)::bigint, COALESCE(SUM(vat_cents), 0)::bigint
 		FROM invoices WHERE month = $1`, first).Scan(&estimate.RentCents, &estimate.RentVATCents)
 	if err != nil {
 		return Estimate{}, err
 	}
 
 	// A failed query is reported by CollectRows.
-	rows, _ := pool.Query(ctx, `SELECT rate, SUM(amount_cents)::bigint, to_char(MIN(day), 'YYYY-MM-DD')
+	rows, _ := db.Query(ctx, `SELECT rate, SUM(amount_cents)::bigint, to_char(MIN(day), 'YYYY-MM-DD')
 		FROM (
 			SELECT day, amount_cents FROM sales WHERE day >= $1 AND day < $2
 			UNION ALL
