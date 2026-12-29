@@ -247,6 +247,9 @@ test("a percentage from a closed month is changed from this month on", async ({ 
   await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
 
   await expect(minna.getByLabel("From")).toHaveValue("2026-11-01");
+  // A closed month can't be changed, so nothing is said about it.
+  await minna.getByLabel("From").fill("2026-10-01");
+  await expect(minna).not.toContainText("This changes pay");
 });
 
 test("a closed month offers no percentage for a removed employee", async ({ page }) => {
@@ -268,4 +271,63 @@ test("the split tab opens this month after a link to another one", async ({ page
   await page.getByRole("link", { name: "Split" }).click();
 
   await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
+});
+
+test("a percentage dated before the month says which earlier months it changes", async ({
+  page,
+}) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await send(page, "put", "splits/2026-10-15/1", { basisPoints: 500 });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+  const minna = minnasShare(page);
+  await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
+  const from = minna.getByLabel("From");
+
+  await expect(from).toHaveAccessibleDescription(
+    "This changes pay from 15 Oct 2026, including October 2026.",
+  );
+  await from.fill("2026-09-01");
+  await expect(minna).toContainText(
+    "This changes pay from 1 Sept 2026, including September 2026 and October 2026.",
+  );
+  await from.fill("2026-07-01");
+  await expect(minna).toContainText(
+    "This changes pay from 1 Jul 2026, including every month from July 2026 to October 2026.",
+  );
+  await from.fill("2026-11-01");
+  await expect(minna).not.toContainText("This changes pay");
+});
+
+test("closing a month asks before dropping a typed percentage", async ({ page }) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await send(page, "put", "splits/2026-11-01/1", { basisPoints: 5000 });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+  const minna = minnasShare(page);
+  await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
+  await minna.getByRole("textbox", { name: "Percentage" }).fill("5");
+
+  const asked: string[] = [];
+  page.on("dialog", (question) => {
+    asked.push(question.message());
+    void question.dismiss();
+  });
+  await page.getByRole("button", { name: "Close November 2026" }).click();
+
+  await expect.poll(() => asked).toHaveLength(1);
+  expect(asked[0]).toContain("not saved");
+  await expect(minna.getByRole("textbox", { name: "Percentage" })).toHaveValue("5");
+});
+
+test("the form does not start on a percentage from after the last day", async ({ page }) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await send(page, "put", "splits/2026-11-01/1", { basisPoints: 5000 });
+  await send(page, "put", "splits/2026-11-20/1", { basisPoints: 4000 });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+  const minna = minnasShare(page);
+  await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
+
+  await expect(minna.getByLabel("From")).toHaveValue("2026-11-01");
 });
