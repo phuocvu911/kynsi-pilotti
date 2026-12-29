@@ -190,7 +190,7 @@ export function CostForm({
         <p className="text-sm text-muted-foreground">As on the receipt.</p>
       </div>
       <div className="flex flex-wrap gap-3">
-        <div className="flex w-28 shrink-0 flex-col gap-2">
+        <div className="flex w-28 max-w-full shrink-0 flex-col gap-2">
           <Label htmlFor={`${formId}-rate`}>VAT rate</Label>
           <div className="relative">
             <Input

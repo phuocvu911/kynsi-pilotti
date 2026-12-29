@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { formatDate, formatMonth, today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { formatPercentage } from "@/lib/percent";
-import { cardClass } from "@/lib/styles";
+import { amountClass, cardClass, totalClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { ScreenHeading } from "@/ScreenHeading";
@@ -236,9 +237,9 @@ function CostList({
           const open = openForm === id;
           return (
             <li key={id} className="flex flex-col gap-1 py-3">
-              <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
-                <span className="ml-auto shrink-0 text-lg font-semibold tabular-nums">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-lg">
+                <span className="grow basis-16 font-medium wrap-anywhere">{name}</span>{" "}
+                <span className={cn("ml-auto shrink-0 font-semibold tabular-nums", amountClass)}>
                   {formatEuros(amountCents)}
                 </span>
               </p>
@@ -277,10 +278,7 @@ function CostList({
       </ul>
       <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-4">
         <span className="font-medium">Total with VAT</span>{" "}
-        {/* Smaller when the text is so large that the amount would not fit a narrow phone. */}
-        <span className="ml-auto text-[min(1.5rem,9vw)] font-semibold tabular-nums">
-          {formatEuros(total)}
-        </span>
+        <span className={totalClass}>{formatEuros(total)}</span>
       </p>
     </>
   );

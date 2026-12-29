@@ -9,7 +9,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
-import { cardClass } from "@/lib/styles";
+import { amountClass, cardClass, totalClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { PercentageSetting } from "@/PercentageSetting";
@@ -169,13 +170,13 @@ function Estimate({
     { label: "Costs without VAT", cents: minus(costsCents) },
   ];
   return (
-    <div className="@container flex flex-col gap-5">
-      {/* A large amount goes below its label on a narrow phone, and shrinks only if it must. */}
+    <>
+      {/* A large amount goes below its label on a narrow phone. */}
       <p className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="font-medium">
           Estimated {profitCents !== null && profitCents < 0 ? "loss" : "profit"}
         </span>{" "}
-        <span className="ml-auto text-[min(2.25rem,12cqw)] font-semibold whitespace-nowrap tabular-nums">
+        <span className={totalClass}>
           {profitCents === null ? <Unknown /> : formatEuros(profitCents)}
         </span>
       </p>
@@ -207,7 +208,7 @@ function Estimate({
         {rows.map(({ label, cents }) => (
           <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-3">
             <dt className="grow basis-24 text-muted-foreground">{label}</dt>
-            <dd className="ml-auto shrink-0 text-[min(1em,9cqw)] font-medium">
+            <dd className={cn("ml-auto shrink-0 font-medium", amountClass)}>
               {cents === null ? <Unknown /> : formatEuros(cents)}
             </dd>
           </div>
@@ -217,6 +218,6 @@ function Estimate({
         {current && <p>Rent counts once it is invoiced, and costs once they are typed in.</p>}
         <p>This is an estimate, not bookkeeping.</p>
       </div>
-    </div>
+    </>
   );
 }
