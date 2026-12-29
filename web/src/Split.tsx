@@ -169,6 +169,7 @@ export function Split({
             <>
               <ShareList
                 month={month}
+                closedThrough={closedThrough}
                 shares={loaded.shares}
                 workers={loaded.workers}
                 splits={loaded.splits}
@@ -238,14 +239,16 @@ export function Unknown() {
 
 function ShareList({
   month,
+  closedThrough,
   shares,
   workers,
   ...percentageProps
 }: {
   month: string;
+  closedThrough: string | null;
   shares: Share[];
   workers: Worker[];
-} & Omit<React.ComponentProps<typeof RemovedPercentage>, "worker" | "day">) {
+} & Omit<React.ComponentProps<typeof RemovedPercentage>, "worker" | "from">) {
   const byId = new Map(workers.map((worker) => [worker.id, worker]));
   const rows = shares
     .map((share) => {
@@ -302,9 +305,7 @@ function ShareList({
               {missing?.what === "percentage" && (
                 <>
                   <p className="font-medium">No percentage on {formatDate(missing.day)}</p>
-                  {worker?.lastDay ? (
-                    <RemovedPercentage worker={worker} day={missing.day} {...percentageProps} />
-                  ) : (
+                  {!worker?.lastDay && (
                     <a
                       href={`#workers/${month}`}
                       className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
@@ -325,6 +326,21 @@ function ShareList({
                   </a>
                 </>
               )}
+              {/* The workers screen does not list a removed employee, so theirs is set here. */}
+              {worker?.lastDay &&
+                !isClosed(month, closedThrough) &&
+                (salesCents !== 0 || missing?.what === "percentage") && (
+                  <RemovedPercentage
+                    worker={worker}
+                    from={percentageStart(
+                      month,
+                      closedThrough,
+                      missing,
+                      percentageProps.splits.filter(({ workerId: id }) => id === worker.id),
+                    )}
+                    {...percentageProps}
+                  />
+                )}
             </li>
           ),
         )}
@@ -341,9 +357,24 @@ function ShareList({
 }
 
 // A removed employee is not on the workers screen, so their missing percentage is set here.
+// The day a removed employee's form starts with. That of the percentage they have, so that saving
+// replaces it, unless days are missing one or its month is closed.
+function percentageStart(
+  month: string,
+  closedThrough: string | null,
+  missing: Share["missing"],
+  own: Percentages[],
+): string {
+  if (missing?.what === "percentage") return `${missing.day.slice(0, 7)}-01`;
+  const current = own.findLast(({ from }) => from.slice(0, 7) <= month);
+  return current && !isClosed(current.from.slice(0, 7), closedThrough)
+    ? current.from
+    : `${month}-01`;
+}
+
 function RemovedPercentage({
   worker: { id, name },
-  day,
+  from,
   splits,
   confirmLeaving,
   onUnsavedChange,
@@ -351,8 +382,8 @@ function RemovedPercentage({
   onLoginEnded,
 }: {
   worker: Worker;
-  // The first day without a percentage.
-  day: string;
+  // The day the form starts with.
+  from: string;
   splits: Percentages[];
   confirmLeaving: () => boolean;
   // Each form reports for itself, or saving one would drop the warning for another.
@@ -366,7 +397,7 @@ function RemovedPercentage({
     <PercentageSetting
       of={{ employee: name }}
       list={splits.filter(({ workerId }) => workerId === id)}
-      defaultFrom={`${day.slice(0, 7)}-01`}
+      defaultFrom={from}
       onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
       open={open}
       sending={sending}

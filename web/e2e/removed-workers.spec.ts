@@ -132,7 +132,7 @@ test("saving one removed employee's percentage keeps the warning for the other",
   const minna = shares.filter({ hasText: "Minna" });
   const sofia = shares.filter({ hasText: "Sofia" });
   await minna.getByRole("button", { name: "Set percentage for Minna" }).click();
-  await minna.getByLabel("Percentage").fill("50");
+  await minna.getByRole("textbox", { name: "Percentage" }).fill("50");
   // Opening the second asks about the first, which stays open with what was typed.
   page.once("dialog", (question) => void question.accept());
   await sofia.getByRole("button", { name: "Set percentage for Sofia" }).click();
@@ -195,4 +195,77 @@ test("a missing percentage of a removed employee is set on the split", async ({ 
   await expect(page.getByRole("heading", { name: "Split" })).toBeFocused();
   await expect(page.getByRole("heading", { name: "November 2026" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Set percentage for Minna" })).toBeVisible();
+});
+
+const minnasShare = (page: Page) =>
+  page.getByRole("list", { name: "Shares" }).getByRole("listitem").filter({ hasText: "Minna" });
+
+test("a removed employee's mistyped percentage can be replaced", async ({ page }) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+  const minna = minnasShare(page);
+  await minna.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await minna.getByRole("textbox", { name: "Percentage" }).fill("5");
+  await minna.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(minna).toContainText("3,98");
+
+  // Also on coming back to the month, when nothing is missing any more.
+  await page.reload();
+  await openSplitOfNovember(page);
+  await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
+  await expect(minna.getByLabel("From")).toHaveValue("2026-11-01");
+  await minna.getByRole("textbox", { name: "Percentage" }).fill("50");
+  await minna.getByRole("button", { name: "Save", exact: true }).click();
+
+  await expect(minna).toContainText("39,84");
+  const percentages = minna.getByRole("list", { name: "Percentages" });
+  await expect(percentages.getByRole("listitem")).toHaveText(["50 % from 1 Nov 2026"]);
+  await expect(percentages.getByRole("button")).toHaveCount(0);
+});
+
+test("a removed employee's percentage form starts where their percentage does", async ({
+  page,
+}) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await send(page, "put", "splits/2026-10-15/1", { basisPoints: 500 });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+  const minna = minnasShare(page);
+  await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
+
+  await expect(minna.getByLabel("From")).toHaveValue("2026-10-15");
+});
+
+test("a percentage from a closed month is changed from this month on", async ({ page }) => {
+  await send(page, "put", "splits/2026-10-01/1", { basisPoints: 500 });
+  await send(page, "put", "closed-months/2026-10", { shares: [] });
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+  const minna = minnasShare(page);
+  await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
+
+  await expect(minna.getByLabel("From")).toHaveValue("2026-11-01");
+});
+
+test("a closed month offers no percentage for a removed employee", async ({ page }) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await send(page, "put", "splits/2026-11-01/1", { basisPoints: 5000 });
+  await send(page, "put", "closed-months/2026-11", {
+    shares: [{ workerId: 1, shareCents: 3984 }],
+  });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+
+  await expect(minnasShare(page)).toContainText("39,84");
+  await expect(minnasShare(page).getByRole("button")).toHaveCount(0);
+});
+
+test("the split tab opens this month after a link to another one", async ({ page }) => {
+  await page.goto("/#split/2026-09");
+  await expect(page.getByRole("heading", { name: "September 2026" })).toBeVisible();
+  await page.getByRole("link", { name: "Split" }).click();
+
+  await expect(page.getByRole("heading", { name: "December 2026" })).toBeVisible();
 });
