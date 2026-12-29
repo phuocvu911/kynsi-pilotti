@@ -9,6 +9,7 @@ import { formatDate, today } from "@/lib/day";
 import { formatPercentage, inputToBasisPoints } from "@/lib/percent";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
+import { monthInAddress } from "@/useMonth";
 
 const errorMessages = {
   percentage: "Not saved. Enter a percentage from 0 to 100, like 50 or 55,5.",
@@ -123,6 +124,8 @@ function PercentageForm({
   const fromRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const unsaved = sending || percentage.trim() !== "";
+  // An employee's first percentage has to cover the month the owner came to set it for.
+  const firstMonth = typeof of !== "string" && list.length === 0 ? monthInAddress() : null;
 
   useEffect(() => {
     onUnsavedChange(unsaved);
@@ -221,8 +224,8 @@ function PercentageForm({
             id={`${id}-from`}
             type="date"
             readOnly={sending}
-            // The first day of this month, because shares and VAT are counted by the month.
-            defaultValue={`${today().slice(0, 7)}-01`}
+            // The first day of a month, because shares and VAT are counted by the month.
+            defaultValue={`${firstMonth ?? today().slice(0, 7)}-01`}
             aria-invalid={error === "from"}
             aria-describedby={error ? `${id}-error` : undefined}
             className={cn(inputClass, "min-w-0")}

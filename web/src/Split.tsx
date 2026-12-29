@@ -150,7 +150,7 @@ export function Split({
             <p className="font-medium">No sales in this month</p>
           ) : (
             <>
-              <ShareList shares={loaded.shares} workers={loaded.workers} />
+              <ShareList month={month} shares={loaded.shares} workers={loaded.workers} />
               {!closed && !correcting && month < thisMonth && (
                 <CloseMonth
                   key={month}
@@ -210,7 +210,15 @@ export function Unknown() {
   );
 }
 
-function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) {
+function ShareList({
+  month,
+  shares,
+  workers,
+}: {
+  month: string;
+  shares: Share[];
+  workers: Worker[];
+}) {
   const names = new Map(workers.map(({ id, name }) => [id, name]));
   const rows = shares
     .map((share) => ({ ...share, name: names.get(share.workerId) ?? "Unknown employee" }))
@@ -264,7 +272,7 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
                 <>
                   <p className="font-medium">No percentage on {formatDate(missing.day)}</p>
                   <a
-                    href="#workers"
+                    href={`#workers/${month}`}
                     className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
                   >
                     Set a percentage

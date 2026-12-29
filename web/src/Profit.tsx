@@ -81,6 +81,7 @@ export function Profit({
               {estimateFailed && <OutdatedWarning what="This estimate" onRetry={reload} />}
               <Estimate
                 estimate={estimate}
+                month={month}
                 current={month === thisMonth}
                 onSetEmployerCosts={() => ratesHeadingRef.current?.focus()}
               />
@@ -151,10 +152,12 @@ export function Profit({
 
 function Estimate({
   estimate,
+  month,
   current,
   onSetEmployerCosts,
 }: {
   estimate: ProfitEstimate;
+  month: string;
   current: boolean;
   onSetEmployerCosts: () => void;
 }) {
@@ -191,7 +194,7 @@ function Estimate({
       {missing?.what === "percentage" && (
         <div>
           <p className="font-medium">No percentage on {formatDate(missing.day)}</p>
-          <a href="#workers" className={linkClass}>
+          <a href={`#workers/${month}`} className={linkClass}>
             Set a percentage
           </a>
         </div>
