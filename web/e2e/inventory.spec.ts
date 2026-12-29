@@ -938,11 +938,16 @@ test("an item can't be removed while its form is open", async ({ page }) => {
 const scissors = { name: "Scissors", count: 4 };
 const scissorsURL = `**/api/inventory/${itemId(2)}`;
 
-async function logInAgain(page: Page) {
-  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+// Without loading the page again, so that what it keeps is still there.
+async function logInHere(page: Page) {
   await page.getByLabel("Email").fill(owner.email);
   await page.getByRole("textbox", { name: "Password" }).fill(owner.password);
   await page.getByRole("button", { name: "Log in" }).click();
+}
+
+async function logInAgain(page: Page) {
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+  await logInHere(page);
 }
 
 async function expectNotSaved(page: Page, name: string, shown: string) {
@@ -1035,8 +1040,7 @@ for (const when of ["at once", "slowly"]) {
     await page.getByRole("button", { name: "Log out" }).click();
     await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 
-    await logIn(page);
-    await openScreen(page, "Inventory");
+    await logInHere(page);
     await expect(count(page, "Gel polish")).toHaveText("14");
     await expect(row(page, "Gel polish")).not.toContainText("Not saved");
     expect(sent).toEqual([]);
@@ -1133,4 +1137,62 @@ test("the list waits for a removal that is on its way", async ({ page }) => {
   await expect(page.getByText("Loading…")).toBeVisible();
   release();
   await expect(page.getByText("Add your first item")).toBeVisible();
+});
+
+test("a count held while logging out fails is in the list that loads meanwhile", async ({
+  page,
+}) => {
+  await openInventory(page, { name: "Gel polish", count: 5 });
+  await expect(count(page, "Gel polish")).toHaveText("5");
+  await page.route("**/api/logout", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await route.abort();
+  });
+  // Read at once, and answered late.
+  await page.route("**/api/inventory", async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.fulfill({ response });
+  });
+  page.on("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await tab(page, "Sales").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
+  await page.goBack();
+
+  await expect(page.getByText("Could not confirm that you are logged out.")).toBeVisible();
+  await expect(count(page, "Gel polish")).toBeVisible({ timeout: 10_000 });
+  await expect(count(page, "Gel polish")).toHaveText("6");
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 6 });
+});
+
+test("an answer that finds the login ended does not take over another screen", async ({ page }) => {
+  await openInventory(page, gel);
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  await page.context().clearCookies();
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  });
+  const request = page.waitForRequest("**/api/inventory/*");
+  await more(page, "Gel polish").click();
+  await request;
+  page.once("dialog", (dialog) => void dialog.accept());
+  await tab(page, "More").click();
+  await expect(page.getByRole("heading", { level: 1, name: "More" })).toBeVisible();
+
+  const renewal = page.waitForResponse("**/api/refresh");
+  release();
+  await renewal;
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("heading", { level: 1, name: "More" })).toBeVisible();
+  // The next screen that asks the server finds out, and the count is still there.
+  await page.unroute("**/api/inventory/*");
+  await page.getByRole("link", { name: "Inventory", exact: true }).click();
+  await logInAgain(page);
+  await expectNotSaved(page, "Gel polish", "15");
 });
