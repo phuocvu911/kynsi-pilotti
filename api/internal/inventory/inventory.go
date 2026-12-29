@@ -51,14 +51,29 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 		strings.ContainsFunc(item.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return ErrInvalidName
 	}
+	err := upsert(ctx, pool, item)
+	if isNameTaken(err) {
+		// The name's index can also stop the same item sent twice at once. By now the other
+		// request has stored it, so a second try replaces it.
+		err = upsert(ctx, pool, item)
+	}
+	if isNameTaken(err) {
+		return ErrNameTaken
+	}
+	return err
+}
+
+func upsert(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 	_, err := pool.Exec(ctx, `INSERT INTO inventory (id, name, kind, count, warn_at) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
 			count = excluded.count, warn_at = excluded.warn_at`,
 		item.ID, item.Name, item.Kind, item.Count, item.WarnAt)
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "inventory_name" {
-		return ErrNameTaken
-	}
 	return err
+}
+
+func isNameTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.ConstraintName == "inventory_name"
 }
 
 // Delete removes an item.
