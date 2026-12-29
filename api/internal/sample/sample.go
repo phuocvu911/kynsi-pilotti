@@ -27,7 +27,7 @@ import (
 var ErrNotLocal = errors.New("the database is not on this computer")
 
 // ErrNotEmpty means that the database may hold a real salon's data.
-var ErrNotEmpty = errors.New("the database already has workers or business details")
+var ErrNotEmpty = errors.New("the database already has workers, business details or a closed month")
 
 type employee struct {
 	name string
@@ -149,7 +149,11 @@ func checkEmpty(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("get business details: %w", err)
 	}
-	if len(list) > 0 || business != nil {
+	closed, err := months.ClosedThrough(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("get the closed months: %w", err)
+	}
+	if len(list) > 0 || business != nil || closed != nil {
 		return ErrNotEmpty
 	}
 	return nil
