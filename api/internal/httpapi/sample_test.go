@@ -211,6 +211,25 @@ func TestSampleDataIsOnlyForADatabaseOnThisComputer(t *testing.T) {
 	}
 }
 
+// The command leaves migrating to Fill, so that a database it refuses is not migrated.
+func TestSampleDataMigratesTheDatabaseFirst(t *testing.T) {
+	t.Parallel()
+	pool := newDatabase(t)
+	// Take away what newDatabase has migrated.
+	var schema string
+	if err := pool.QueryRow(t.Context(), "SELECT current_schema()").Scan(&schema); err != nil {
+		t.Fatalf("read the schema: %v", err)
+	}
+	name := pgx.Identifier{schema}.Sanitize()
+	if _, err := pool.Exec(t.Context(), "DROP SCHEMA "+name+" CASCADE; CREATE SCHEMA "+name); err != nil {
+		t.Fatalf("empty the schema: %v", err)
+	}
+
+	if err := sample.Fill(t.Context(), pool, time.Now()); err != nil {
+		t.Fatalf("fill: %v", err)
+	}
+}
+
 // Invented data must never be mixed into a real salon's.
 func TestSampleDataIsRefusedWhenTheDatabaseHasAWorker(t *testing.T) {
 	t.Parallel()
