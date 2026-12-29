@@ -153,3 +153,27 @@ func TestInvalidCostIsRefused(t *testing.T) {
 		http.StatusNotFound, `{"error":"there is no such cost"}`)
 	api.wantCosts("2027-02", `{"costs":[]}`)
 }
+
+// Receipts often arrive after the month was closed for pay.
+func TestClosedMonthDoesNotLockCosts(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-02-03T10:00:00+02:00"))
+	api.saveCost(cost1, `{"day":"2027-01-10","name":"Gel","amountCents":1000,"vatBasisPoints":2550}`)
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(), http.StatusNoContent)
+
+	api.saveCost(cost2, `{"day":"2027-01-31","name":"Rent","amountCents":80000,"vatBasisPoints":0}`)
+	api.saveCost(cost1, `{"day":"2027-01-10","name":"Gel","amountCents":1100,"vatBasisPoints":2550}`)
+	api.wantStatus(http.MethodDelete, cost2, http.StatusNoContent)
+	api.wantCosts("2027-01", `{"costs":[{"id":"`+cost1ID+`","day":"2027-01-10","name":"Gel","amountCents":1100,"vatBasisPoints":2550}]}`)
+}
+
+// VAT on purchases is not taken off the estimate.
+func TestCostsDoNotChangeTheVATEstimate(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":12550}`)
+	api.saveCost(cost1, `{"day":"2027-01-15","name":"Gel","amountCents":12550,"vatBasisPoints":2550}`)
+
+	api.wantVAT("2027-01", `{"salesCents":12550,"salesVatCents":2550,"rentCents":0,"rentVatCents":0,"noRateOn":null}`)
+}
