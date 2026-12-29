@@ -1,14 +1,7 @@
-import { useEffect, useState } from "react";
-import {
-  fetchVat,
-  fetchVatRates,
-  removeVatRate,
-  saveVatRate,
-  type Percentage,
-  type VatEstimate,
-} from "@/api";
+import { useState } from "react";
+import { fetchVat, fetchVatRates, removeVatRate, saveVatRate, type VatEstimate } from "@/api";
 import { Button } from "@/components/ui/button";
-import { formatDate, today } from "@/lib/day";
+import { formatDate } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { cardClass } from "@/lib/styles";
 import { MonthPicker } from "@/MonthPicker";
@@ -16,6 +9,7 @@ import { OutdatedWarning } from "@/OutdatedWarning";
 import { PercentageSetting } from "@/PercentageSetting";
 import { ScreenHeading } from "@/ScreenHeading";
 import { Unknown } from "@/Split";
+import { useMonth } from "@/useMonth";
 
 // The estimated VAT of a month, and the VAT rate.
 export function Vat({
@@ -29,60 +23,28 @@ export function Vat({
   onUnsavedChange: (unsaved: boolean) => void;
   onLoginEnded: () => void;
 }) {
-  const thisMonth = today().slice(0, 7);
-  const [month, setMonth] = useState(thisMonth);
-  const [estimate, setEstimate] = useState<VatEstimate | "loading" | "failed">("loading");
-  // Not about the month, so they and their form stay while another month loads.
-  const [rates, setRates] = useState<Percentage[] | null>(null);
-  // The last try to load each one failed, so what is shown of it may be old.
-  const [estimateFailed, setEstimateFailed] = useState(false);
-  const [ratesFailed, setRatesFailed] = useState(false);
-  // A change was sent, and the numbers from after it have not arrived.
-  const [updating, setUpdating] = useState(false);
+  const {
+    thisMonth,
+    month,
+    changeMonth,
+    data: estimate,
+    dataFailed: estimateFailed,
+    setting: rates,
+    settingFailed: ratesFailed,
+    updating,
+    reload,
+    retry,
+    changed,
+  } = useMonth(fetchVat, onLoginEnded, fetchVatRates);
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void Promise.all([fetchVat(month, signal), fetchVatRates(signal)]).then(
-      ([nextEstimate, nextRates]) => {
-        if (signal.aborted) return;
-        if (nextEstimate === "loggedOut" || nextRates === "loggedOut") {
-          onLoginEnded();
-          return;
-        }
-        // Each is shown when it arrives, also without the other.
-        if (nextEstimate !== "failed") setEstimate(nextEstimate);
-        else setEstimate((previous) => (previous === "loading" ? "failed" : previous));
-        if (nextRates !== "failed") setRates(nextRates);
-        setEstimateFailed(nextEstimate === "failed");
-        setRatesFailed(nextRates === "failed");
-        setUpdating(false);
-      },
-    );
-    return () => controller.abort();
-    // onLoginEnded changes on every render of App, and must not fetch again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [month, attempt]);
-
-  const load = () => setAttempt((previous) => previous + 1);
 
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>VAT</ScreenHeading>
       <div className="flex flex-col gap-5">
         <section aria-labelledby="vat-month" className={cardClass}>
-          <MonthPicker
-            id="vat-month"
-            month={month}
-            lastMonth={thisMonth}
-            onChange={(next) => {
-              setMonth(next);
-              setEstimate("loading");
-            }}
-          >
+          <MonthPicker id="vat-month" month={month} lastMonth={thisMonth} onChange={changeMonth}>
             {month === thisMonth && (
               <p className="text-sm text-muted-foreground">So far this month</p>
             )}
@@ -97,20 +59,14 @@ export function Vat({
               <p role="alert">
                 The VAT can’t be shown right now. Check your connection, or try again in a moment.
               </p>
-              <Button
-                className="h-12 w-full rounded-xl text-base"
-                onClick={() => {
-                  setEstimate("loading");
-                  load();
-                }}
-              >
+              <Button className="h-12 w-full rounded-xl text-base" onClick={retry}>
                 Try again
               </Button>
             </>
           )}
           {typeof estimate === "object" && (
             <>
-              {estimateFailed && <OutdatedWarning what="This estimate" onRetry={load} />}
+              {estimateFailed && <OutdatedWarning what="This estimate" onRetry={reload} />}
               <Estimate estimate={estimate} />
             </>
           )}
@@ -130,7 +86,7 @@ export function Vat({
               </div>
               {rates ? (
                 <>
-                  {ratesFailed && <OutdatedWarning what="The VAT rate" onRetry={load} />}
+                  {ratesFailed && <OutdatedWarning what="The VAT rate" onRetry={reload} />}
                   <PercentageSetting
                     of="vat"
                     list={rates}
@@ -143,10 +99,7 @@ export function Vat({
                     sending={sending}
                     onSendingChange={setSending}
                     onUnsavedChange={onUnsavedChange}
-                    onSent={() => {
-                      setUpdating(true);
-                      load();
-                    }}
+                    onSent={changed}
                     onLoginEnded={onLoginEnded}
                   />
                 </>
@@ -156,7 +109,7 @@ export function Vat({
                     The VAT rate can’t be shown right now. Check your connection, or try again in a
                     moment.
                   </p>
-                  <Button className="h-12 w-full rounded-xl text-base" onClick={load}>
+                  <Button className="h-12 w-full rounded-xl text-base" onClick={reload}>
                     Try again
                   </Button>
                 </>
