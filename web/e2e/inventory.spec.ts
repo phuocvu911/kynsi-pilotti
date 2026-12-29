@@ -924,3 +924,13 @@ test("a locked item form looks locked, and can still be read", async ({ page }) 
   await expect(usedUp(page)).toBeChecked();
   await expect(warnField(page)).toBeVisible();
 });
+
+test("an item can't be removed while its form is open", async ({ page }) => {
+  // Otherwise a removal without an answer could be undone by saving the form.
+  await openInventory(page, gel, { name: "Scissors", count: 4 });
+  await change(page, "Gel polish").click();
+  await expect(remove(page, "Gel polish")).toBeDisabled();
+  await expect(remove(page, "Scissors")).toBeEnabled();
+  await change(page, "Gel polish").click();
+  await expect(remove(page, "Gel polish")).toBeEnabled();
+});
