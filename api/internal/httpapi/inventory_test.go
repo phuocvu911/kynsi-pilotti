@@ -83,3 +83,23 @@ func TestItemIsDeleted(t *testing.T) {
 	api.wantAnswer(http.MethodDelete, item1, "", http.StatusNotFound, noItem)
 	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","count":4,"warnAt":null,"low":false}]}`)
 }
+
+func TestUsedUpItemIsLowAtOrBelowItsWarningLimit(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ kind, count, warnAt, low string }{
+		{"usedUp", "3", "3", "true"},
+		{"usedUp", "4", "3", "false"},
+		{"usedUp", "2", "3", "true"},
+		{"usedUp", "0", "0", "true"},
+		{"usedUp", "1", "0", "false"},
+		{"lasts", "0", "null", "false"},
+	} {
+		t.Run(test.kind+" "+test.count+" of "+test.warnAt, func(t *testing.T) {
+			t.Parallel()
+			api := newLoggedInAPI(t)
+			item := `"name":"Gel","kind":"` + test.kind + `","count":` + test.count + `,"warnAt":` + test.warnAt
+			api.saveItem(item1, `{`+item+`}`)
+			api.wantInventory(`{"items":[{"id":"` + item1ID + `",` + item + `,"low":` + test.low + `}]}`)
+		})
+	}
+}
