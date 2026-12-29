@@ -16,18 +16,27 @@ This starts PostgreSQL 18 on `127.0.0.1:5432` with the databases `kynsi` and `ky
 docker compose -f ../compose.yaml exec postgres createdb -U kynsi kynsi_test
 ```
 
+Without Docker, use your own PostgreSQL. Make the databases with `createdb kynsi` and `createdb kynsi_test`, and change the user, password and port in `DATABASE_URL` and `TEST_DATABASE_URL` below to your server's.
+
 ## Run
 
 ```sh
 export DATABASE_URL='postgres://kynsi:kynsi-local-only@localhost:5432/kynsi?sslmode=disable'
-go run ./cmd/set-owner -email owner@example.com   # asks for a password
+go run ./cmd/set-owner -email owner@example.com   # asks for a password of 12 to 72 bytes
 JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
+```
+
+The server keeps the terminal busy until you stop it with Ctrl+C. To check that it answers, run this in a second terminal:
+
+```sh
 curl http://localhost:8080/healthz
 ```
 
-Both commands bring the database schema up to date first.
+The web app runs in that second terminal too, see [Run it locally](../README.md#run-it-locally).
 
-To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs, some inventory and some rent invoices. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
+`set-owner` and `server` both bring the database schema up to date first.
+
+To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs, some inventory and some rent invoices. It also closes the oldest of those months, which can't be opened again, and adds one correction to it, so there is a closed month to look at. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
 
 - `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
