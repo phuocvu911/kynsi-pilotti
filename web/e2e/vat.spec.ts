@@ -274,7 +274,15 @@ test("the numbers are said to be updating until the saved rate is loaded", async
 for (const width of [320, 390]) {
   test(`with text twice as large, the screens fit ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
-    await sell(page, "2027-02-01", 1234567);
+    // A closed month, a chair renter and amounts, so that the screens have what takes room.
+    await sell(page, "2026-11-30", 1234567);
+    await put(page, "/api/splits/2026-11-01/1", { basisPoints: 5550 });
+    await put(page, "/api/closed-months/2026-11", {
+      shares: [{ workerId: 1, shareCents: 545964 }],
+    });
+    await put(page, "/api/sales/2027-02-01/1", { amountCents: 1234567 });
+    await page.request.post("/api/workers", { data: { name: "Sofia", kind: "chair_renter" } });
+    await page.reload();
     await page.addStyleTag({ content: "html { font-size: 200% }" });
     const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
     for (const name of ["Sales", "Split", "Rent", "VAT", "Workers"]) {
