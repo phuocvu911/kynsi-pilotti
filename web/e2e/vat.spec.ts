@@ -119,6 +119,19 @@ test("a day without a VAT rate is named", async ({ page }) => {
   await expect(estimate(page)).toContainText("20,32 €");
 });
 
+test("the VAT rate is opened on the month it is missing in", async ({ page }) => {
+  await sell(page, "2027-01-30", 10000);
+  expect((await page.request.delete("/api/vat-rates/2024-09-01")).status()).toBe(204);
+  for (const from of ["Split", "Profit"]) {
+    await page.getByRole("link", { name: from, exact: true }).click();
+    await page.getByRole("button", { name: "Previous month" }).click();
+    await page.getByRole("link", { name: "Set a VAT rate" }).click();
+    await expect(page.getByRole("heading", { name: "VAT", exact: true })).toBeFocused();
+    await expect(estimate(page)).toContainText("January 2027");
+    await expect(estimate(page)).toContainText("No VAT rate on 30 Jan 2027");
+  }
+});
+
 test("leaving asks before a typed rate is lost", async ({ page }) => {
   await openVat(page);
   await change(page);
