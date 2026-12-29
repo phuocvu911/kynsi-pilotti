@@ -4,7 +4,7 @@ import { fetchItems, type Item, type ItemKind } from "@/api";
 import { Button } from "@/components/ui/button";
 import { cardClass } from "@/lib/styles";
 import { ScreenHeading } from "@/ScreenHeading";
-import { maxCount, useCounts, type CountState } from "@/useCounts";
+import { changesAnswered, maxCount, useCounts, type CountState } from "@/useCounts";
 
 const groups: { kind: ItemKind; title: string }[] = [
   { kind: "usedUp", title: "Used up" },
@@ -19,9 +19,11 @@ const formatCount = (count: number) => counts.format(count);
 
 export function Inventory({
   focusOnOpen,
+  onUnsavedChange,
   onLoginEnded,
 }: {
   focusOnOpen: boolean;
+  onUnsavedChange: (unsaved: boolean | string) => void;
   onLoginEnded: () => void;
 }) {
   const [items, setItems] = useState<Item[] | "loading" | "failed">("loading");
@@ -44,14 +46,22 @@ export function Inventory({
     onFailed: ({ name }) => setAnnouncement(`${name} is not saved`),
     onLoginEnded,
   });
+  const unconfirmed = counts.size > 0;
+
+  useEffect(() => {
+    onUnsavedChange(unconfirmed && "A count is not saved yet. Leave anyway?");
+    return () => onUnsavedChange(false);
+  }, [unconfirmed, onUnsavedChange]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchItems(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result === "loggedOut") onLoginEnded();
-      else setItems(result);
-    });
+    void changesAnswered()
+      .then(() => fetchItems(controller.signal))
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result === "loggedOut") onLoginEnded();
+        else setItems(result);
+      });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
