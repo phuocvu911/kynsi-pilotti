@@ -131,3 +131,95 @@ func TestProfitNamesOneMissingNumberAtATime(t *testing.T) {
 	api.wantProfit("2027-01", `{"salesCents":15936,"rentCents":0,"payCents":null,"employerCostsCents":null,`+
 		`"costsCents":0,"profitCents":null,"missing":{"what":"percentage","day":"2027-01-06"}}`)
 }
+
+func TestCreditNoteTakesItsRentOffTheProfit(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithRenters(t)
+	api.wantStatusFor(http.MethodPost, "/api/invoices", `{"workerId":1,"month":"2027-01"}`, http.StatusCreated)
+	api.wantStatusFor(http.MethodPost, "/api/invoices", `{"workerId":2,"month":"2027-01"}`, http.StatusCreated)
+	api.wantStatusFor(http.MethodPost, "/api/invoices/1001/credit", "", http.StatusCreated)
+
+	api.wantProfit("2027-01", `{"salesCents":0,"rentCents":65000,"payCents":0,"employerCostsCents":0,`+
+		`"costsCents":0,"profitCents":65000,"missing":null}`)
+}
+
+// January stays as it was closed. February has only the correction, at January's rate and percentage.
+func TestCorrectionCountsInTheProfitOfTheMonthItIsPaidIn(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithClosedJanuary(t)
+	api.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-04","amountCents":2510}`)
+
+	api.wantProfit("2027-02", `{"salesCents":2000,"rentCents":0,"payCents":1000,"employerCostsCents":200,`+
+		`"costsCents":0,"profitCents":800,"missing":null}`)
+	api.wantProfit("2027-01", `{"salesCents":7968,"rentCents":0,"payCents":3984,"employerCostsCents":797,`+
+		`"costsCents":0,"profitCents":3187,"missing":null}`)
+}
+
+// Taking sales back also takes back pay and the employer costs on it.
+func TestNegativeShareIsNegativePayInTheProfit(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithClosedJanuary(t)
+	api.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-04","amountCents":-2510}`)
+
+	api.wantProfit("2027-02", `{"salesCents":-2000,"rentCents":0,"payCents":-1000,"employerCostsCents":-200,`+
+		`"costsCents":0,"profitCents":-800,"missing":null}`)
+}
+
+func TestProfitCanBeALoss(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":6000}`)
+	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":10000}`)
+	api.saveCost(cost1, `{"day":"2027-01-01","name":"Premises rent","amountCents":80000,"vatBasisPoints":0}`)
+
+	api.wantProfit("2027-01", `{"salesCents":7968,"rentCents":0,"payCents":4781,"employerCostsCents":956,`+
+		`"costsCents":80000,"profitCents":-77769,"missing":null}`)
+}
+
+func TestProfitHasTheFirstAndLastDayOfTheMonth(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveSplit("/api/splits/2026-12-01/1", `{"basisPoints":5000}`)
+	api.saveSales("/api/sales/2026-12-31/1", `{"amountCents":50000}`)
+	api.saveSales("/api/sales/2027-01-01/1", `{"amountCents":10000}`)
+	api.saveSales("/api/sales/2027-01-31/1", `{"amountCents":10000}`)
+	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":70000}`)
+	api.saveCost(cost1, `{"day":"2026-12-31","name":"Gel","amountCents":5000,"vatBasisPoints":0}`)
+	api.saveCost(cost2, `{"day":"2027-01-01","name":"Gel","amountCents":1000,"vatBasisPoints":0}`)
+	api.saveCost(cost3, `{"day":"2027-01-31","name":"Gel","amountCents":2000,"vatBasisPoints":0}`)
+	api.saveCost(cost4, `{"day":"2027-02-01","name":"Gel","amountCents":7000,"vatBasisPoints":0}`)
+
+	api.wantProfit("2027-01", `{"salesCents":15936,"rentCents":0,"payCents":7968,"employerCostsCents":1594,`+
+		`"costsCents":3000,"profitCents":3374,"missing":null}`)
+}
+
+// The rate on the first day counts for the whole month's pay.
+func TestEmployerCostRateChangedInTheMiddleOfAMonthAppliesFromTheNext(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
+	api.saveSales("/api/sales/2027-01-20/1", `{"amountCents":10000}`)
+	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":10000}`)
+	api.saveEmployerCostRate("2027-01-16", `{"basisPoints":3000}`)
+
+	api.wantProfit("2027-01", `{"salesCents":7968,"rentCents":0,"payCents":3984,"employerCostsCents":797,`+
+		`"costsCents":0,"profitCents":3187,"missing":null}`)
+	api.wantProfit("2027-02", `{"salesCents":7968,"rentCents":0,"payCents":3984,"employerCostsCents":1195,`+
+		`"costsCents":0,"profitCents":2789,"missing":null}`)
+}
+
+// The rate changes only the estimate, not what was paid, so a closed month doesn't lock it.
+func TestClosedMonthDoesNotLockTheEmployerCostRate(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithClosedJanuary(t)
+	api.saveEmployerCostRate("2027-01-01", `{"basisPoints":3000}`)
+
+	api.wantProfit("2027-01", `{"salesCents":7968,"rentCents":0,"payCents":3984,"employerCostsCents":1195,`+
+		`"costsCents":0,"profitCents":2789,"missing":null}`)
+	api.wantStatus(http.MethodDelete, "/api/employer-cost-rates/2027-01-01", http.StatusNoContent)
+	api.wantProfit("2027-01", `{"salesCents":7968,"rentCents":0,"payCents":3984,"employerCostsCents":797,`+
+		`"costsCents":0,"profitCents":3187,"missing":null}`)
+}
