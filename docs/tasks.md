@@ -56,6 +56,11 @@ The database and money tasks go to Hoang for review, about one or two a day.
 - [x] `feat(profit)`: the API estimates the profit of a month, with the employer costs as a setting
 - [ ] `feat(profit)`: phone-sized screens for costs and profit
 
+## Inventory, day 7
+
+- [x] `feat(inventory)`: the API keeps the inventory and says what is low
+- [ ] `feat(inventory)`: phone-sized screen for the inventory
+
 ## Trying it out
 
 - [x] `feat(api)`: a command that fills an empty database with demo data
