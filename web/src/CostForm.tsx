@@ -1,0 +1,218 @@
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { saveCost, type Cost } from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { addDays, addMonths, formatDate, today } from "@/lib/day";
+import { centsToInput, inputToCents } from "@/lib/money";
+import { inputToBasisPoints } from "@/lib/percent";
+import { inputClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
+
+const maxCents = 10_000_000;
+const maxNameLength = 100;
+
+type Field = "name" | "amount" | "rate" | "day";
+
+// A new cost, or the changes to one.
+export function CostForm({
+  formId,
+  cost,
+  list,
+  newDay,
+  sending,
+  onSendingChange,
+  onUnsavedChange,
+  onSaved,
+  onSent,
+  onLoginEnded,
+}: {
+  formId: string;
+  // The one that is changed, or nothing for a new one.
+  cost?: Cost;
+  // The costs on screen, to see whether a try without an answer arrived.
+  list: Cost[];
+  // The day a new cost starts with.
+  newDay: string;
+  sending: boolean;
+  onSendingChange: (sending: boolean) => void;
+  onUnsavedChange: (unsaved: boolean) => void;
+  onSaved: (day: string) => void;
+  // The server may have changed the costs, also when its answer got lost.
+  onSent: () => void;
+  onLoginEnded: () => void;
+}) {
+  // A new cost keeps its id until it is saved, so that sending it again can't add it twice.
+  const [id, setId] = useState(() => cost?.id ?? crypto.randomUUID());
+  const [initial] = useState(() => ({
+    name: cost?.name ?? "",
+    amount: cost ? centsToInput(cost.amountCents) : "",
+    rate: cost ? String(cost.vatBasisPoints / 100).replace(".", ",") : "25,5",
+    day: cost?.day ?? newDay,
+  }));
+  const [typed, setTyped] = useState(initial);
+  const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
+  const refs = {
+    name: useRef<HTMLInputElement>(null),
+    amount: useRef<HTMLInputElement>(null),
+    rate: useRef<HTMLInputElement>(null),
+    day: useRef<HTMLInputElement>(null),
+  };
+  const formRef = useRef<HTMLFormElement>(null);
+  const unsaved =
+    sending || Object.entries(typed).some(([key, value]) => value !== initial[key as Field]);
+  // A later month could not be shown.
+  const lastDay = addDays(`${addMonths(today().slice(0, 7), 1)}-01`, -1);
+
+  useEffect(() => {
+    onUnsavedChange(unsaved);
+    return () => onUnsavedChange(false);
+  }, [unsaved, onUnsavedChange]);
+
+  // Any whitespace becomes a plain space, the only kind the server takes.
+  const name = typed.name.replaceAll(/\s/g, " ").trim();
+  const amountCents = inputToCents(typed.amount);
+  const vatBasisPoints = inputToBasisPoints(typed.rate);
+
+  // The answer got lost, but the list shows that a try arrived.
+  const arrived = !cost && !sending ? list.find((other) => other.id === id) : undefined;
+  const isTyped =
+    arrived !== undefined &&
+    arrived.name === name &&
+    arrived.amountCents === amountCents &&
+    arrived.vatBasisPoints === vatBasisPoints &&
+    arrived.day === typed.day;
+  useEffect(() => {
+    if (arrived && isTyped) onSaved(arrived.day);
+    // Only when it shows up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrived, isTyped]);
+  // What is typed has changed since that try, so it is another cost.
+  if (arrived && !isTyped) {
+    setId(crypto.randomUUID());
+    setError({
+      text: "Not saved. Your first try had arrived after all. Check the list before you save.",
+    });
+  }
+
+  function refuse(field: Field, text: string) {
+    setError({ field, text });
+    refs[field].current?.focus();
+  }
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending) return;
+    const { day } = typed;
+    if (name === "") return refuse("name", "Not saved. Write a name, such as Gel and supplies.");
+    if (Array.from(name).length > maxNameLength) {
+      return refuse("name", "Not saved. Keep the name to 100 characters.");
+    }
+    if (amountCents === null || amountCents === 0 || amountCents > maxCents) {
+      return refuse("amount", "Not saved. Enter an amount like 25,10, and at most 100 000 €.");
+    }
+    if (vatBasisPoints === null) {
+      return refuse(
+        "rate",
+        "Not saved. Enter a rate from 0 to 100, like 25,5. Write 0 for no VAT.",
+      );
+    }
+    // An earlier year is a typing mistake, such as 0026.
+    if (day < "2000-01-01" || day > lastDay) {
+      return refuse("day", `Not saved. Choose a day from 2000 to ${formatDate(lastDay)}.`);
+    }
+    setError(null);
+    onSendingChange(true);
+    const result = await saveCost({ id, day, name, amountCents, vatBasisPoints });
+    // The owner has left the screen meanwhile.
+    if (!formRef.current) return;
+    onSendingChange(false);
+    if (result === "loggedOut") return onLoginEnded();
+    onSent();
+    if (result === "ok") onSaved(day);
+    else if (result === "invalid") {
+      refuse("name", "Not saved. The name has a character that can’t be saved.");
+    } else {
+      setError({
+        text: "Could not confirm that this is saved. Check your connection, then save again.",
+      });
+    }
+  }
+
+  const field = (key: Field) => ({
+    ref: refs[key],
+    id: `${formId}-${key}`,
+    value: typed[key],
+    onChange: (event: { target: { value: string } }) =>
+      setTyped({ ...typed, [key]: event.target.value }),
+    readOnly: sending,
+    autoComplete: "off",
+    "aria-invalid": error?.field === key,
+    "aria-describedby": error?.field === key ? `${formId}-error` : undefined,
+  });
+  const suffixClass =
+    "pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-muted-foreground";
+
+  return (
+    <form
+      ref={formRef}
+      id={formId}
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(event) => void handleSubmit(event)}
+    >
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${formId}-name`}>Name</Label>
+        <Input {...field("name")} enterKeyHint="next" className={inputClass} />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${formId}-amount`}>Amount with VAT</Label>
+        <div className="relative">
+          <Input
+            {...field("amount")}
+            inputMode="decimal"
+            className={cn(inputClass, "pr-9 text-right tabular-nums")}
+          />
+          <span aria-hidden="true" className={suffixClass}>
+            €
+          </span>
+        </div>
+        <p className="text-sm text-muted-foreground">As on the receipt.</p>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <div className="flex w-28 shrink-0 flex-col gap-2">
+          <Label htmlFor={`${formId}-rate`}>VAT rate</Label>
+          <div className="relative">
+            <Input
+              {...field("rate")}
+              inputMode="decimal"
+              className={cn(inputClass, "pr-9 text-right tabular-nums")}
+            />
+            <span aria-hidden="true" className={suffixClass}>
+              %
+            </span>
+          </div>
+        </div>
+        <div className="flex min-w-0 grow basis-24 flex-col gap-2">
+          <Label htmlFor={`${formId}-day`}>Day</Label>
+          <Input
+            {...field("day")}
+            type="date"
+            max={lastDay}
+            className={cn(inputClass, "min-w-0")}
+          />
+        </div>
+      </div>
+      {error && <ErrorMessage id={`${formId}-error`}>{error.text}</ErrorMessage>}
+      <Button
+        type="submit"
+        disabled={sending}
+        focusableWhenDisabled
+        className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
+      >
+        {sending ? "Sending…" : "Save cost"}
+      </Button>
+    </form>
+  );
+}

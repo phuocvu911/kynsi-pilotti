@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
+import { Costs } from "@/Costs";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { More } from "@/More";
@@ -14,6 +15,7 @@ import { Workers } from "@/Workers";
 const screens = {
   "#sales": { tab: "#sales", Screen: Sales },
   "#split": { tab: "#split", Screen: Split },
+  "#costs": { tab: "#costs", Screen: Costs },
   "#more": { tab: "#more", Screen: More },
   "#rent": { tab: "#more", Screen: Rent },
   "#vat": { tab: "#more", Screen: Vat },
@@ -23,6 +25,7 @@ const screens = {
 const tabs = [
   { hash: "#sales", label: "Sales" },
   { hash: "#split", label: "Split" },
+  { hash: "#costs", label: "Costs" },
   { hash: "#more", label: "More" },
 ];
 

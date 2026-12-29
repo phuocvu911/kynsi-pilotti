@@ -507,3 +507,48 @@ async function sendInvoiceChange(
     return "failed";
   }
 }
+
+// Something the salon paid for.
+export interface Cost {
+  // A UUID made here, so that sending it again after a lost answer adds nothing twice.
+  id: string;
+  // The day on the receipt.
+  day: string;
+  name: string;
+  // With VAT.
+  amountCents: number;
+  vatBasisPoints: number;
+}
+
+export async function fetchCosts(
+  month: string,
+  signal: AbortSignal,
+): Promise<Cost[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/costs/${month}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { costs: Cost[] }).costs;
+  } catch {
+    return "failed";
+  }
+}
+
+// Adds the cost, or replaces the one with its id.
+export async function saveCost({
+  id,
+  ...body
+}: Cost): Promise<"ok" | "invalid" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/costs/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) return "invalid";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
