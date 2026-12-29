@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import {
   largeWideText,
   logIn,
@@ -171,7 +171,32 @@ const loseAnswer = async (route: Route) => {
   await route.abort();
 };
 
-test("saving again after a lost answer adds the cost only once", async ({ page }) => {
+const amountField = (page: Page) => page.getByLabel("Amount with VAT");
+const submit = (page: Page) => page.locator("form").getByRole("button");
+const unconfirmed = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: "Try again before you change anything." });
+const saved = (page: Page) => page.getByRole("status").filter({ hasText: "Saved" });
+
+// Types over what a field holds, as far as the field lets the owner.
+async function typeOver(page: Page, field: Locator, text: string) {
+  await field.press("ControlOrMeta+a");
+  await page.keyboard.type(text);
+}
+
+// Holds matching requests back until let go.
+async function hold(page: Page, url: string) {
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(url, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  return letGo;
+}
+
+test("after a save without an answer the form keeps what was sent until it is confirmed", async ({
+  page,
+}) => {
   await openCosts(page);
   await addCost(page);
   await fill(page, { name: "Gel", amount: "125,50" });
@@ -180,47 +205,154 @@ test("saving again after a lost answer adds the cost only once", async ({ page }
     route.request().method() === "PUT" ? loseAnswer(route) : route.abort(),
   );
   await save(page);
-  await expect(page.getByRole("alert").filter({ hasText: "Could not confirm" })).toBeVisible();
+  await expect(unconfirmed(page)).toHaveText(
+    "Could not confirm that this is saved. Try again before you change anything.",
+  );
   await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
-  await expect(page.getByLabel("Amount with VAT")).toHaveValue("125,50");
-
   await page.unroute("**/api/costs/**");
+
+  await typeOver(page, page.getByLabel("Name"), "Phone bill");
+  await expect(page.getByLabel("Name")).toHaveValue("Gel");
+  for (const label of ["Name", "Amount with VAT", "VAT rate", "Day"]) {
+    await expect(page.getByLabel(label)).toHaveAttribute("readonly", "");
+    await expect(page.getByLabel(label)).toBeEnabled();
+  }
+  await expect(submit(page)).toHaveText("Try again");
+  await submit(page).click();
+  await expect(saved(page)).toBeFocused();
+
+  await addCost(page);
+  await fill(page, { name: "Phone bill", amount: "29,90" });
   await save(page);
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  await expect(costs(page)).toHaveCount(1);
-  await page.reload();
-  await expect(costs(page)).toHaveCount(1);
+  await expect(costs(page)).toHaveText([/Gel.*125,50/, /Phone bill.*29,90/]);
 });
 
-test("a lost answer is settled by the list that shows the cost", async ({ page }) => {
+test("a try again sends the same cost with the same id", async ({ page }) => {
   await openCosts(page);
   await addCost(page);
-  await fill(page, { name: "Gel", amount: "125,50" });
+  await fill(page, { name: "Gel", amount: "125,50", day: "2027-01-05" });
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") sent.push(`${request.url()} ${request.postData()}`);
+  });
   await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
   await save(page);
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
-  await expect(page.getByLabel("Name")).toBeHidden();
-  await expect(page.getByRole("alert")).toBeHidden();
+  await expect(unconfirmed(page)).toBeVisible();
+  await submit(page).click();
+  await expect.poll(() => sent.length).toBe(2);
+  await expect(unconfirmed(page)).toBeVisible();
+  await page.unroute("**/api/costs/*-*-*-*-*");
+  await submit(page).click();
+  await expect(saved(page)).toHaveText("Saved in January 2027");
+  expect(sent).toHaveLength(3);
+  expect(new Set(sent).size).toBe(1);
+  await page.getByRole("button", { name: "Previous month" }).click();
   await expect(costs(page)).toHaveCount(1);
 });
 
-test("a form changed after a try that had arrived is a cost of its own", async ({ page }) => {
+test("a list without the changed cost does not close the form that waits for an answer", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await fill(page, { day: "2027-01-05" });
+  await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
+  const sendList = await hold(page, "**/api/costs/2027-02");
+  await save(page);
+  await expect(page.getByRole("alert")).toContainText("Could not confirm");
+  await page.unroute("**/api/costs/*-*-*-*-*");
+  const answerSave = await hold(page, "**/api/costs/*-*-*-*-*");
+  await submit(page).click();
+  await expect(submit(page)).toHaveText("Sending…");
+
+  sendList();
+  await expect(total(page).or(page.getByText("No costs in February 2027 yet."))).toBeVisible();
+  await expect(card(page)).not.toContainText("Updating");
+  await expect(page.getByLabel("Day")).toHaveValue("2027-01-05");
+  answerSave();
+  await expect(saved(page)).toHaveText("Saved in January 2027");
+  await expect(page.getByLabel("Name")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Add a cost" })).toBeEnabled();
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+});
+
+test("nothing is said to be saved that was not sent", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await fill(page, { amount: "130" });
+  // The server fails before it saves anything.
+  await page.route("**/api/costs/*-*-*-*-*", (route) => route.fulfill({ status: 500 }));
+  const sendList = await hold(page, "**/api/costs/2027-02");
+  await save(page);
+  await expect(page.getByRole("alert")).toContainText("Could not confirm");
+  // Back to what the list still has.
+  await typeOver(page, amountField(page), "125,50");
+  sendList();
+  await expect(card(page)).not.toContainText("Updating");
+  await expect(saved(page)).toBeHidden();
+  await expect(amountField(page)).toHaveValue("130");
+
+  await page.unroute("**/api/costs/*-*-*-*-*");
+  await submit(page).click();
+  await expect(saved(page)).toHaveText("Saved");
+  await expect(costs(page)).toHaveText([/130,00/]);
+});
+
+test("a refused try again opens the fields with the reason", async ({ page }) => {
   await openCosts(page);
   await addCost(page);
-  await fill(page, { name: "Gel", amount: "125,50" });
+  await fill(page, { name: "Gel", amount: "10" });
+  await page.route("**/api/costs/*-*-*-*-*", (route) => route.fulfill({ status: 500 }));
+  await save(page);
+  await expect(unconfirmed(page)).toBeVisible();
+  await page.route("**/api/costs/*-*-*-*-*", (route) => route.fulfill({ status: 400 }));
+  await submit(page).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Not saved. The name has a character that can’t be saved.",
+  );
+  await expect(submit(page)).toHaveText("Save cost");
+  await page.unroute("**/api/costs/*-*-*-*-*");
+  await fill(page, { name: "Gel and supplies" });
+  await save(page);
+  await expect(costs(page)).toHaveText([/Gel and supplies/]);
+});
+
+test("leaving a cost that may or may not be saved asks, and loads the list again", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Phone bill", amount: "29,90" });
   await page.route("**/api/costs/**", (route) =>
     route.request().method() === "PUT" ? loseAnswer(route) : route.abort(),
   );
   await save(page);
   await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
   await page.unroute("**/api/costs/**");
-  await fill(page, { name: "Phone bill", amount: "29,90" });
-  await page.getByRole("button", { name: "Try again" }).click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Your first try had arrived" }),
-  ).toBeVisible();
-  await save(page);
-  await expect(costs(page)).toHaveText([/Gel.*125,50/, /Phone bill.*29,90/]);
+  for (const leave of [
+    page.getByRole("button", { name: "Close the form" }),
+    page.getByRole("button", { name: "Previous month" }),
+    page.getByRole("button", { name: /^Change Gel/ }),
+    page.getByRole("link", { name: "More", exact: true }),
+    page.getByRole("button", { name: "Log out" }),
+  ]) {
+    let question = "";
+    page.once("dialog", (dialog) => {
+      question = dialog.message();
+      void dialog.dismiss();
+    });
+    await leave.click();
+    await expect.poll(() => question).toBe("This cost may or may not be saved. Leave anyway?");
+    await expect(page.getByLabel("Name")).toHaveValue("Phone bill");
+  }
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Close the form" }).click();
+  // It had arrived, so there is nothing to type again.
+  await expect(costs(page)).toHaveText([/Gel/, /Phone bill/]);
+  await expect(page.getByRole("alert")).toBeHidden();
 });
 
 test("a removal without an answer is settled by the list", async ({ page }) => {
@@ -234,25 +366,34 @@ test("a removal without an answer is settled by the list", async ({ page }) => {
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
 });
 
-test("a change without an answer is settled by the list, also into another month", async ({
-  page,
-}) => {
+test("removing again what is already gone counts as removed", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
-  await fill(page, { amount: "130" });
-  await save(page);
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toHaveText("Saved");
-  await expect(page.getByLabel("Name")).toBeHidden();
-
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
-  await fill(page, { day: "2027-01-05" });
-  await save(page);
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toHaveText(
-    "Saved in January 2027",
+  await expect(costs(page)).toHaveCount(1);
+  await page.route("**/api/costs/**", (route) =>
+    route.request().method() === "DELETE" ? loseAnswer(route) : route.abort(),
   );
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "is removed" })).toBeVisible();
+  await page.unroute("**/api/costs/**");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeFocused();
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
+});
+
+test("the new cost form does not say it is sending while a cost is removed", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await addCost(page);
+  const answer = await hold(page, "**/api/costs/*-*-*-*-*");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await expect(submit(page)).toBeDisabled();
+  await expect(submit(page)).toHaveText("Save cost");
+  answer();
+  await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeVisible();
 });
 
 test("leaving asks before typed text is lost", async ({ page }) => {
@@ -388,8 +529,18 @@ for (const { width, text, css } of [
     await save(page);
     await expect(page.getByRole("alert")).toBeVisible();
     await fits();
-    // Wide enough to read the whole day.
-    expect((await page.getByLabel("Day").boundingBox())?.width).toBeGreaterThanOrEqual(200);
+    // All of the day can be read: the field is as wide as the day wants to be.
+    const day = await page.evaluate<{ has: number; needs: number }>(`(() => {
+      const field = document.querySelector("input[type=date]");
+      const free = field.cloneNode();
+      free.style.cssText = "position: absolute; width: max-content";
+      field.after(free);
+      free.value = field.value;
+      const needs = free.getBoundingClientRect().width;
+      free.remove();
+      return { has: field.getBoundingClientRect().width, needs };
+    })()`);
+    expect(day.has).toBeGreaterThanOrEqual(day.needs);
     await page.getByRole("button", { name: /^Change Gel/ }).click();
     await expect(page.getByLabel("Name")).toBeVisible();
     await fits();
