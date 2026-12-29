@@ -140,6 +140,9 @@ test("an amount changed after a lost answer is not saved next to the first", asy
   });
   await saveButton(page).click();
   await expect(page.getByText("Could not confirm that this is saved")).toBeVisible();
+  // The list is still loading again. Answered after the connection is back, it would show the
+  // first try as saved before the amount is changed.
+  await expect(page.getByRole("alert").first()).toContainText("may be out of date");
   offline = false;
   await page.getByLabel("Amount with VAT").fill("30");
   await saveButton(page).click();
@@ -164,10 +167,19 @@ test("an amount changed while the first try turns up is kept, and not called sav
   const failed = page.getByText("Could not confirm that this is saved");
   await saveButton(page).click();
   await expect(failed).toBeVisible();
+  await expect(page.getByRole("alert").first()).toContainText("may be out of date");
   connection = "offline";
   await page.getByRole("radio", { name: "Take back" }).check();
   await page.getByLabel("Amount with VAT").fill("30");
+  // Every part of the reload has to fail before the connection is back. The warning can't tell,
+  // as it is there from the first try.
+  const reloadFailed = Promise.all(
+    ["shares/2026-12", "workers", "corrections/2026-12", "closed-months"].map((path) =>
+      page.waitForEvent("requestfailed", (request) => request.url().endsWith(`/api/${path}`)),
+    ),
+  );
   await saveButton(page).click();
+  await reloadFailed;
   await expect(saveButton(page)).toBeEnabled();
   await expect(failed).toBeVisible();
   connection = "fine";
