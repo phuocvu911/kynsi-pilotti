@@ -366,6 +366,26 @@ test("a removal without an answer is settled by the list", async ({ page }) => {
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
 });
 
+test("a removal that turns out to have worked closes the form of the removed cost", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await page.route("**/api/costs/**", (route) =>
+    route.request().method() === "DELETE" ? loseAnswer(route) : route.abort(),
+  );
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
+  await page.unroute("**/api/costs/**");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeVisible();
+  await expect(page.getByLabel("Name")).toBeHidden();
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(card(page)).not.toContainText("Gel");
+});
+
 test("removing again what is already gone counts as removed", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
