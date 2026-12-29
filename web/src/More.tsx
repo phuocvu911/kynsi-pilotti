@@ -1,5 +1,6 @@
 import { ChevronRight, Percent, ReceiptText, Users } from "lucide-react";
 import { cardClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
 
 // The screens that have no tab of their own.
@@ -23,7 +24,7 @@ export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>More</ScreenHeading>
-      <ul role="list" className={`${cardClass} gap-0 divide-y py-2`}>
+      <ul role="list" className={cn(cardClass, "gap-0 divide-y py-2")}>
         {links.map(({ href, label, line, Icon }) => (
           <li key={href}>
             {/* The label alone names the link, and the line describes it. */}
