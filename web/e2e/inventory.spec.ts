@@ -887,3 +887,16 @@ for (const { text, css } of [
     expect(await page.evaluate(misfits)).toEqual(fits);
   });
 }
+
+test("on a usual phone the counter is beside the item's buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openInventory(page, gel);
+  const middle = async (button: ReturnType<typeof more>) => {
+    const box = await button.boundingBox();
+    return Math.round((box?.y ?? 0) + (box?.height ?? 0) / 2);
+  };
+  await expect(more(page, "Gel polish")).toBeVisible();
+  expect(await middle(more(page, "Gel polish"))).toBe(await middle(change(page, "Gel polish")));
+  await expect(remove(page, "Gel polish")).toBeVisible();
+  expect(await middle(more(page, "Gel polish"))).toBe(await middle(remove(page, "Gel polish")));
+});
