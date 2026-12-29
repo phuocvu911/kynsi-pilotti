@@ -16,7 +16,7 @@ On 2026-12-28 Hoang shortened this from 8 weeks to 8 days, so version 1 is due o
 | 2, Wed 30 Dec | Monthly split |
 | 3, Thu 31 Dec | Split checked against the sample month; months can be closed |
 | 4, Fri 1 Jan | Rent invoices as PDF |
-| 5, Sat 2 Jan | Monthly VAT estimate; the app is online and the owner starts using it |
+| 5, Sat 2 Jan | Monthly VAT estimate |
 | 6, Sun 3 Jan | Costs and profit |
 | 7, Mon 4 Jan | Inventory |
 | 8, Tue 5 Jan | Fixes from the owner's first days |
@@ -43,7 +43,7 @@ On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up
 | VAT on chair rent | 25.5%, and the owner can turn it off for each renter | Uncertain, see below |
 | Chair rent | Samples use 500 € and 650 € a month without VAT | Made up |
 | Employer costs on top of pay | 20% | See below |
-| Costs | The owner types any cost, with a name of their own. It is entered as on the receipt, with VAT and its rate. Profit uses the amount without VAT | Made up |
+| Costs | The owner types any cost, with a name of their own. It is entered as on the receipt, with VAT and its rate. Profit uses the amount without VAT. Closing a month does not lock them, because receipts often arrive late | Made up |
 
 **VAT on chair rent.** The tax office's [VAT guide](https://www.vero.fi/syventavat-vero-ohjeet/ohje-hakusivu/335806/arvonlisäverovelvollisen-opas/) says that renting out property is generally exempt, and we found nothing there about renting a chair. Job ads from some salons quote chair rent plus VAT. The accountant has to decide this before a real invoice is sent.
 
@@ -64,9 +64,9 @@ The sample month shows that the sums are right, not that they match how this own
 3. Enter the salon's business details, bank account and each renter's real rent before a real invoice is sent.
 4. Have the accountant confirm the VAT on nail services, chair rent and purchases, and the employer costs.
 
-## Open question for Hoang
+## Going online
 
-1. Day 3: which EU host should it run on? The app has to be online on day 5.
+On 29 December Hoang decided to test the app locally first and to deploy it later. So it is not online on day 5, and the EU host is chosen when Hoang wants to deploy.
 
 ## Rules
 
