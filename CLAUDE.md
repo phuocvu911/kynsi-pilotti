@@ -4,7 +4,7 @@ A private tool for the owner of one nail salon in Finland. It replaces work the 
 
 - Read `docs/plan.md` before starting a feature: scope, build order, and the assumptions made for the owner.
 - Read `GLOSSARY.md` before naming anything in code, tests or the UI.
-- Before changing code, look at what it connects to in the Graphify map: `graphify query "QUESTION"`, `graphify explain "NAME"` or `graphify affected "NAME"`. `README.md` says how to make the map. It misses some callers, so search the files too before you change or remove something.
+- Search the Graphify map before the files, whether you design, write or review: `graphify query "QUESTION"`, `graphify explain "NAME"` or `graphify affected "NAME"`. Then open the files it points to, and always the ones you change or review. The map misses some callers, so search the files too before you change or remove something. It describes one checkout, so in a worktree or a copy make its own with `graphify extract . --code-only`, which takes seconds. `README.md` has the setup.
 - The skills named here are in `.claude/skills/`. Its README lists their sources and licenses.
 
 ## Stack
@@ -48,10 +48,10 @@ Run the lint, format, build and test commands locally before opening a PR. CI ru
 
 Opus thinks and Sonnet writes. Working on a task means these steps:
 
-1. **Opus** decides the design and writes a brief: the goal, the design, the test cases, the files the worker owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
+1. **Opus** decides the design and writes a brief: the goal, the design, the test cases, the files the worker owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done. Every brief, also a reviewer's, says to search the map first.
 2. **A Sonnet worker agent** writes all code: the tests, the feature and every later fix. Start it with `model: "sonnet"`. Tasks that touch separate files can run at the same time, each with its own worker.
 3. **Opus** checks the result against the brief and sends problems back to the same worker.
-4. **A separate Sonnet agent** reviews the diff with the `/engineering-code-review` skill. Opus decides which findings are real, and the worker fixes those. The review passes when the agent has seen the PR's latest commit and has no must-fix problem left, so send later fixes back to it.
+4. **A separate Sonnet agent**, also started with `model: "sonnet"`, reviews the diff with the `/engineering-code-review` skill. Opus decides which findings are real, and the worker fixes those. The review passes when the agent has seen the PR's latest commit and has no must-fix problem left, so send later fixes back to it.
 
 Who merges depends on what the PR touches:
 

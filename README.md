@@ -11,17 +11,19 @@ The Go API lives in `api/` and the React app in `web/`. Each has its own README 
 
 ## Map of the code
 
-[Graphify](https://github.com/Graphify-Labs/graphify) makes a map of the functions, files and tables, and how they are connected. It reads the code on your own computer and sends nothing out. The map isn't in the repository, so make it once after cloning, with [pipx](https://pipx.pypa.io):
+[Graphify](https://github.com/Graphify-Labs/graphify) makes a map of the functions, files and tables, and how they are connected. With the commands below, it reads the code on your own computer and sends nothing out. The map isn't in the repository, so make it once after cloning, with [pipx](https://pipx.pypa.io):
 
 ```bash
 pipx install "graphifyy[sql]"
 graphify extract . --code-only
-graphify cluster-only .
+GRAPHIFY_BACKEND=none graphify cluster-only .
 graphify hook install
 git checkout .gitattributes
 ```
 
 The package name really has two y's. The hook updates the map after every commit, merge and branch switch. The last line undoes a setting that is only needed when the map is in git.
+
+Keep `GRAPHIFY_BACKEND=none`. Without it, `cluster-only` can ask an AI model to name the groups in the map, which sends it names of functions, files and settings. `graphify label` does the same, so don't run it.
 
 Open `graphify-out/graph.html` in a browser to look around, or ask from the command line:
 
