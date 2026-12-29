@@ -422,7 +422,8 @@ for (const width of [320, 390]) {
       ["Rent", null],
       ["VAT", "−100 000,00 €"],
     ] as const) {
-      await page.getByRole("link", { name, exact: true }).click();
+      if (name === "Rent" || name === "VAT") await openScreen(page, name);
+      else await page.getByRole("link", { name, exact: true }).click();
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
       await expect(page.getByText("Loading…")).toBeHidden();
       await expect(page.getByText("000,00 €").first()).toBeVisible();
