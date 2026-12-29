@@ -25,6 +25,9 @@ const costs = (page: Page) => page.getByRole("list", { name: "Costs" }).getByRol
 const addCost = (page: Page) => page.getByRole("button", { name: "Add a cost" }).click();
 const save = (page: Page) => page.getByRole("button", { name: "Save cost" }).click();
 const total = (page: Page) => page.getByRole("paragraph").filter({ hasText: "Total with VAT" });
+const saved = (page: Page) =>
+  page.getByRole("status").filter({ hasText: /All done, it’s in!|Saved, looking good!/ });
+const savedLines = (page: Page) => saved(page).getByRole("paragraph");
 
 async function fill(page: Page, fields: { name?: string; amount?: string; day?: string }) {
   if (fields.name !== undefined) await page.getByLabel("Name").fill(fields.name);
@@ -42,7 +45,7 @@ test("the owner adds costs, and they are listed by day with their total", async 
   await expect(page.getByLabel("Day")).toHaveValue("2027-02-10");
   await fill(page, { name: "Gel and supplies", amount: "125,50" });
   await save(page);
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(saved(page)).toBeVisible();
   await expect(page.getByLabel("Name")).toBeHidden();
 
   await addCost(page);
@@ -64,9 +67,7 @@ test("a cost of another month is saved there, and the screen says so", async ({ 
   await addCost(page);
   await fill(page, { name: "Phone bill", amount: "29,90", day: "2027-01-15" });
   await save(page);
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toHaveText(
-    "Saved in January 2027",
-  );
+  await expect(saved(page)).toContainText("in January 2027");
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
   await expect(page.getByRole("button", { name: "Next month" })).toBeDisabled();
 
@@ -90,6 +91,121 @@ async function putGel(page: Page) {
   expect(response.status()).toBe(204);
 }
 
+test("a panel says that a new cost is in, until the owner does the next thing", async ({
+  page,
+}) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel and supplies", amount: "486,40" });
+  const answer = await hold(page, "**/api/costs/*-*-*-*-*");
+  await save(page);
+  await expect(page.getByRole("button", { name: "Sending…" })).toBeVisible();
+  await expect(saved(page)).toBeHidden();
+  answer();
+  await expect(savedLines(page)).toHaveText([
+    "All done, it’s in!",
+    /^Gel and supplies, 486,40\s€$/,
+  ]);
+  await expect(saved(page)).toBeFocused();
+
+  for (const next of [
+    () => addCost(page),
+    () => page.getByRole("button", { name: "Previous month" }).click(),
+  ]) {
+    await next();
+    await expect(saved(page)).toBeHidden();
+  }
+});
+
+test("a panel says that a changed cost is saved", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await fill(page, { amount: "130" });
+  await save(page);
+  await expect(savedLines(page)).toHaveText([
+    "Saved, looking good!",
+    /^Gel and supplies, 130,00\s€$/,
+  ]);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await expect(saved(page)).toBeHidden();
+});
+
+test("the panel names the month of a cost saved in another one", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Phone bill", amount: "29,90", day: "2027-01-15" });
+  await save(page);
+  await expect(savedLines(page)).toHaveText([
+    "All done, it’s in!",
+    /^Phone bill, 29,90\s€ in January 2027$/,
+  ]);
+});
+
+test("the panel waits until a save is confirmed", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel", amount: "10" });
+  await page.route("**/api/costs/*-*-*-*-*", (route) => route.fulfill({ status: 400 }));
+  await save(page);
+  await expect(page.getByRole("alert")).toContainText("Not saved");
+  await expect(saved(page)).toBeHidden();
+  await page.route("**/api/costs/*-*-*-*-*", (route) => route.fulfill({ status: 500 }));
+  await save(page);
+  await expect(unconfirmed(page)).toBeVisible();
+  await expect(saved(page)).toBeHidden();
+  await page.unroute("**/api/costs/*-*-*-*-*");
+  await submit(page).click();
+  await expect(savedLines(page)).toHaveText(["All done, it’s in!", /^Gel, 10,00\s€$/]);
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`the panel moves only when motion is welcome: ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await openCosts(page);
+    await addCost(page);
+    await fill(page, { name: "Gel", amount: "10" });
+    await save(page);
+    await expect(saved(page)).toBeVisible();
+    const moving = await page.evaluate<string[]>(`(() => {
+      const all = document.querySelectorAll('[role="status"] *');
+      return [...all].map((e) => getComputedStyle(e).animationName).filter((n) => n !== "none");
+    })()`);
+    expect([...new Set(moving)].sort()).toEqual(
+      reducedMotion === "reduce" ? [] : ["pop-in", "twinkle"],
+    );
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`the panel fits ${width} px with large, wide text`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.addStyleTag({ content: largeWideText });
+    await openCosts(page);
+    await addCost(page);
+    // The longest name without a place to break, and the largest amount.
+    await fill(page, { name: "Gel".repeat(33) + "s", amount: "100000", day: "2027-01-15" });
+    await save(page);
+    await expect(savedLines(page).last()).toContainText("in January 2027");
+    const outside = await page.evaluate<string[]>(`(() => {
+      const status = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent.includes("All done"));
+      const panel = status.firstElementChild.getBoundingClientRect();
+      const out = [];
+      const walker = document.createTreeWalker(status, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        for (const r of range.getClientRects()) {
+          if (r.left < panel.left - 0.5 || r.right > panel.right + 0.5) out.push(walker.currentNode.textContent);
+        }
+      }
+      return out;
+    })()`);
+    expect(outside).toEqual([]);
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
+  });
+}
+
 test("the owner changes a cost, and it is not added twice", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
@@ -102,7 +218,7 @@ test("the owner changes a cost, and it is not added twice", async ({ page }) => 
   await fill(page, { name: "Gel", amount: "130" });
   await page.getByLabel("VAT rate").fill("13,5");
   await save(page);
-  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(saved(page)).toBeVisible();
   await expect(costs(page)).toHaveText([/Gel.*130,00.*3 Feb 2027.*VAT 13,5\s%/]);
   await expect(total(page)).toContainText("130,00 €");
 });
@@ -175,7 +291,6 @@ const amountField = (page: Page) => page.getByLabel("Amount with VAT");
 const submit = (page: Page) => page.locator("form").getByRole("button");
 const unconfirmed = (page: Page) =>
   page.getByRole("alert").filter({ hasText: "Try again before you change anything." });
-const saved = (page: Page) => page.getByRole("status").filter({ hasText: "Saved" });
 
 // Types over what a field holds, as far as the field lets the owner.
 async function typeOver(page: Page, field: Locator, text: string) {
@@ -243,7 +358,7 @@ test("a try again sends the same cost with the same id", async ({ page }) => {
   await expect(unconfirmed(page)).toBeVisible();
   await page.unroute("**/api/costs/*-*-*-*-*");
   await submit(page).click();
-  await expect(saved(page)).toHaveText("Saved in January 2027");
+  await expect(saved(page)).toContainText("in January 2027");
   expect(sent).toHaveLength(3);
   expect(new Set(sent).size).toBe(1);
   await page.getByRole("button", { name: "Previous month" }).click();
@@ -271,7 +386,7 @@ test("a list without the changed cost does not close the form that waits for an 
   await expect(card(page)).not.toContainText("Updating");
   await expect(page.getByLabel("Day")).toHaveValue("2027-01-05");
   answerSave();
-  await expect(saved(page)).toHaveText("Saved in January 2027");
+  await expect(saved(page)).toContainText("in January 2027");
   await expect(page.getByLabel("Name")).toBeHidden();
   await expect(page.getByRole("button", { name: "Add a cost" })).toBeEnabled();
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
@@ -296,7 +411,7 @@ test("nothing is said to be saved that was not sent", async ({ page }) => {
 
   await page.unroute("**/api/costs/*-*-*-*-*");
   await submit(page).click();
-  await expect(saved(page)).toHaveText("Saved");
+  await expect(saved(page)).toContainText("Saved, looking good!");
   await expect(costs(page)).toHaveText([/130,00/]);
 });
 
