@@ -46,3 +46,28 @@ func TestInventoryNeedsALogin(t *testing.T) {
 	api.wantStatusFor(http.MethodPut, item1, `{"name":"Gel","kind":"lasts","count":1}`, http.StatusUnauthorized)
 	api.wantStatus(http.MethodDelete, item1, http.StatusUnauthorized)
 }
+
+func TestSavingAnItemAgainReplacesIt(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+
+	const changed = `{"name":"Gel polish","kind":"usedUp","count":11,"warnAt":4}`
+	api.saveItem(item1, changed)
+	// Sending it again after a lost answer must change nothing.
+	api.saveItem(item1, changed)
+
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel polish","kind":"usedUp","count":11,"warnAt":4,"low":false}]}`)
+}
+
+func TestItemChangesKind(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"warnAt":3}`)
+
+	api.saveItem(item1, `{"name":"Files","kind":"lasts","count":12,"warnAt":null}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"lasts","count":12,"warnAt":null,"low":false}]}`)
+
+	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"warnAt":5}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"usedUp","count":12,"warnAt":5,"low":false}]}`)
+}
