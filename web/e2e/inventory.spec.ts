@@ -934,3 +934,144 @@ test("an item can't be removed while its form is open", async ({ page }) => {
   await change(page, "Gel polish").click();
   await expect(remove(page, "Gel polish")).toBeEnabled();
 });
+
+const scissors = { name: "Scissors", count: 4 };
+const scissorsURL = `**/api/inventory/${itemId(2)}`;
+
+async function logInAgain(page: Page) {
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+  await page.getByLabel("Email").fill(owner.email);
+  await page.getByRole("textbox", { name: "Password" }).fill(owner.password);
+  await page.getByRole("button", { name: "Log in" }).click();
+}
+
+async function expectNotSaved(page: Page, name: string, shown: string) {
+  await expect(row(page, name)).toContainText("Not saved");
+  await expect(count(page, name)).toHaveText(shown);
+}
+
+test("a count that is not saved stays when the login ends through another item", async ({
+  page,
+}) => {
+  await openInventory(page, gel, scissors);
+  await page.route(scissorsURL, (route) => route.abort());
+  await more(page, "Scissors").click();
+  await expectNotSaved(page, "Scissors", "5");
+
+  await page.context().clearCookies();
+  await more(page, "Gel polish").click();
+  await logInAgain(page);
+  await expectNotSaved(page, "Scissors", "5");
+  await expectNotSaved(page, "Gel polish", "15");
+});
+
+test("a count on its way stays when the login ends through another item", async ({ page }) => {
+  await openInventory(page, gel, scissors);
+  let lose = () => {};
+  const lost = new Promise<void>((resolve) => (lose = resolve));
+  await page.route(scissorsURL, async (route) => {
+    await lost;
+    await route.abort();
+  });
+  const request = page.waitForRequest(scissorsURL);
+  await more(page, "Scissors").click();
+  await request;
+
+  await page.context().clearCookies();
+  await more(page, "Gel polish").click();
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+  // It gets no answer while nothing shows the count.
+  lose();
+  await logInAgain(page);
+  await expectNotSaved(page, "Scissors", "5");
+});
+
+test("a count left behind stays, also when the list finds the login ended", async ({ page }) => {
+  await openInventory(page, gel, scissors);
+  await page.route(scissorsURL, (route) => route.abort());
+  await more(page, "Scissors").click();
+  await expectNotSaved(page, "Scissors", "5");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await tab(page, "More").click();
+  await expect(page.getByRole("heading", { level: 1, name: "More" })).toBeVisible();
+
+  await page.context().clearCookies();
+  await page.getByRole("link", { name: "Inventory", exact: true }).click();
+  await logInAgain(page);
+  await expectNotSaved(page, "Scissors", "5");
+});
+
+test("a kept count does not bring back a name that was changed meanwhile", async ({ page }) => {
+  await openInventory(page, scissors);
+  await page.route("**/api/inventory/*", (route) => route.abort());
+  await more(page, "Scissors").click();
+  await expectNotSaved(page, "Scissors", "5");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await tab(page, "Sales").click();
+  await page.unroute("**/api/inventory/*");
+  // Changed on another phone.
+  await page.request.put(`/api/inventory/${itemId(1)}`, {
+    data: { name: "Big scissors", kind: "lasts", count: 4 },
+  });
+
+  await openScreen(page, "Inventory");
+  await page.getByRole("button", { name: "Try again to save Big scissors" }).click();
+  await expect.poll(() => savedCounts(page)).toEqual({ "Big scissors": 5 });
+});
+
+for (const when of ["at once", "slowly"]) {
+  test(`logging out ${when} just after a tap sends nothing and keeps nothing`, async ({ page }) => {
+    await openInventory(page, gel);
+    await expect(count(page, "Gel polish")).toHaveText("14");
+    const sent = sentSaves(page);
+    if (when === "slowly") {
+      await page.route("**/api/logout", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        await route.fallback();
+      });
+    }
+    page.once("dialog", (dialog) => void dialog.accept());
+    await more(page, "Gel polish").click();
+    await page.getByRole("button", { name: "Log out" }).click();
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+
+    await logIn(page);
+    await openScreen(page, "Inventory");
+    await expect(count(page, "Gel polish")).toHaveText("14");
+    await expect(row(page, "Gel polish")).not.toContainText("Not saved");
+    expect(sent).toEqual([]);
+  });
+}
+
+test("a count is sent after all when logging out fails", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.route("**/api/logout", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.abort();
+  });
+  page.once("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByText("Could not confirm that you are logged out.")).toBeVisible();
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 15 });
+  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+});
+
+test("a screen reader hears it when a count fails a second time", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.route("**/api/inventory/*", (route) => route.abort());
+  await more(page, "Gel polish").click();
+  await expect(announced(page)).toHaveText("Gel polish is not saved");
+
+  let lose = () => {};
+  const lost = new Promise<void>((resolve) => (lose = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await lost;
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Try again to save Gel polish" }).click();
+  // Emptied, or the same words again would not be read.
+  await expect(announced(page)).toHaveText("");
+  lose();
+  await expect(announced(page)).toHaveText("Gel polish is not saved");
+});
