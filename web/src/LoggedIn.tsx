@@ -137,7 +137,9 @@ export function LoggedIn({
       </nav>
       {/* Nothing can be typed that logging out would lose. */}
       <div inert={sending}>
+        {/* A new one for another address, so that a tab does not keep the month a link named. */}
         <Screen
+          key={current}
           focusOnOpen={focusOnOpen || moved}
           confirmLeaving={confirmLeaving}
           onUnsavedChange={onUnsavedChange}

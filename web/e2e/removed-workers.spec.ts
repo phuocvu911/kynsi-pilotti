@@ -132,7 +132,7 @@ test("saving one removed employee's percentage keeps the warning for the other",
   const minna = shares.filter({ hasText: "Minna" });
   const sofia = shares.filter({ hasText: "Sofia" });
   await minna.getByRole("button", { name: "Set percentage for Minna" }).click();
-  await minna.getByLabel("Percentage").fill("50");
+  await minna.getByRole("textbox", { name: "Percentage" }).fill("50");
   // Opening the second asks about the first, which stays open with what was typed.
   page.once("dialog", (question) => void question.accept());
   await sofia.getByRole("button", { name: "Set percentage for Sofia" }).click();
@@ -206,7 +206,7 @@ test("a removed employee's mistyped percentage can be replaced", async ({ page }
   await openSplitOfNovember(page);
   const minna = minnasShare(page);
   await minna.getByRole("button", { name: "Set percentage for Minna" }).click();
-  await minna.getByLabel("Percentage").fill("5");
+  await minna.getByRole("textbox", { name: "Percentage" }).fill("5");
   await minna.getByRole("button", { name: "Save", exact: true }).click();
   await expect(minna).toContainText("3,98");
 
@@ -215,7 +215,7 @@ test("a removed employee's mistyped percentage can be replaced", async ({ page }
   await openSplitOfNovember(page);
   await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
   await expect(minna.getByLabel("From")).toHaveValue("2026-11-01");
-  await minna.getByLabel("Percentage").fill("50");
+  await minna.getByRole("textbox", { name: "Percentage" }).fill("50");
   await minna.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(minna).toContainText("39,84");
