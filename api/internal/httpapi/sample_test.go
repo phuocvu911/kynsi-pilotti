@@ -332,10 +332,14 @@ func TestSampleDataHasCostsAndABelievableProfit(t *testing.T) {
 	}
 
 	for month, want := range map[string][]string{
-		"2026-12": {"2026-12-01 Premises rent", "2026-12-05 Gel and supplies", "2026-12-10 Coffee for customers",
-			"2026-12-15 Phone bill", "2026-12-20 Gel and supplies"},
-		"2027-01": {"2027-01-01 Premises rent", "2027-01-05 Gel and supplies", "2027-01-10 Coffee for customers",
-			"2027-01-15 Phone bill", "2027-01-20 Gel and supplies"},
+		"2026-12": {
+			"2026-12-01 Premises rent", "2026-12-05 Gel and supplies", "2026-12-10 Coffee for customers",
+			"2026-12-15 Phone bill", "2026-12-20 Gel and supplies",
+		},
+		"2027-01": {
+			"2027-01-01 Premises rent", "2027-01-05 Gel and supplies", "2027-01-10 Coffee for customers",
+			"2027-01-15 Phone bill", "2027-01-20 Gel and supplies",
+		},
 		// Only up to yesterday.
 		"2027-02": {"2027-02-01 Premises rent", "2027-02-05 Gel and supplies"},
 	} {
