@@ -337,10 +337,12 @@ test("reloading before a count is saved asks", async ({ page }) => {
   await holdSaves(page);
   await more(page, "Gel polish").click();
   const asked = page.waitForEvent("dialog");
-  void page.evaluate("location.reload()");
+  const reload = page.evaluate("location.reload()");
   const dialog = await asked;
   expect(dialog.type()).toBe("beforeunload");
   await dialog.dismiss();
+  // Still waiting when the test ends, it would fail it with "Test ended".
+  await reload;
 });
 
 test("a count tapped after the login ended is kept for the next one", async ({ page }) => {
