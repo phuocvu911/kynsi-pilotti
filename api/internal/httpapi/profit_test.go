@@ -223,3 +223,41 @@ func TestClosedMonthDoesNotLockTheEmployerCostRate(t *testing.T) {
 	api.wantProfit("2027-01", `{"salesCents":7968,"rentCents":0,"payCents":3984,"employerCostsCents":797,`+
 		`"costsCents":0,"profitCents":3187,"missing":null}`)
 }
+
+// The rate is the last thing read, so holding it back lets the sales change in the middle of the estimate.
+func TestProfitDoesNotMixAChangeIntoItsReads(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
+	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":10000}`)
+	change, err := api.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = change.Rollback(t.Context()) }()
+	if _, err := change.Exec(t.Context(), "LOCK TABLE employer_cost_rates IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatalf("lock the rates: %v", err)
+	}
+
+	answers := api.doWaiting(change, http.MethodGet, "/api/profit/2027-01", "")
+	for _, query := range []string{
+		"UPDATE employer_cost_rates SET basis_points = 3000",
+		"UPDATE sales SET amount_cents = 20000",
+	} {
+		if _, err := change.Exec(t.Context(), query); err != nil {
+			t.Fatalf("change: %v", err)
+		}
+	}
+	if err := change.Commit(t.Context()); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+
+	const before = `{"salesCents":7968,"rentCents":0,"payCents":3984,"employerCostsCents":797,` +
+		`"costsCents":0,"profitCents":3187,"missing":null}`
+	if got := <-answers; got.status != http.StatusOK || got.body != before {
+		t.Errorf("got %d %s\nwant 200 %s", got.status, got.body, before)
+	}
+	api.wantProfit("2027-01", `{"salesCents":15936,"rentCents":0,"payCents":7968,"employerCostsCents":2390,`+
+		`"costsCents":0,"profitCents":5578,"missing":null}`)
+}
