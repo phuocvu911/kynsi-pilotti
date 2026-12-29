@@ -3,6 +3,7 @@ import { logOut } from "@/api";
 import { Costs } from "@/Costs";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Inventory } from "@/Inventory";
+import { Archive } from "@/Archive";
 import { Button } from "@/components/ui/button";
 import { More } from "@/More";
 import { Profit } from "@/Profit";
@@ -25,6 +26,7 @@ const screens = {
   "#vat": { tab: "#more", Screen: Vat },
   "#workers": { tab: "#more", Screen: Workers },
   "#inventory": { tab: "#more", Screen: Inventory },
+  "#archive": { tab: "#more", Screen: Archive },
 };
 
 const tabs = [

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchLatestSale, removeWorker, type Worker } from "@/api";
+import { fetchRecord, removeWorker, type Worker } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,13 +40,16 @@ export function RemoveDialog({
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchLatestSale(id, controller.signal).then((result) => {
+    void fetchRecord(id, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       if (result === "loggedOut") onLoginEnded();
       else if (result === "failed") setLatest("failed");
       else {
-        setLatest(result);
-        setDay(result.sale ?? today());
+        // Also a correction is something they sold.
+        const days = [...result.sales, ...result.corrections].map((sold) => sold.day);
+        const sale = days.toSorted().at(-1) ?? null;
+        setLatest({ sale });
+        setDay(sale ?? today());
       }
     });
     return () => controller.abort();

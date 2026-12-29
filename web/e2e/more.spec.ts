@@ -107,7 +107,7 @@ test("each dividing line has the same space above and below it", async ({ page }
       return [above, below];
     });
   })()`);
-  expect(spaces).toHaveLength(3);
+  expect(spaces).toHaveLength(4);
   // The line itself takes a pixel.
   for (const [above = 0, below = 0] of spaces) {
     expect(Math.abs(above - below)).toBeLessThanOrEqual(1);

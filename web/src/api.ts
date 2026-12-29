@@ -158,21 +158,28 @@ export async function removeWorker(
   }
 }
 
-// The latest day that a worker sold something on, also by a correction.
-export async function fetchLatestSale(
+// Everything kept about one worker.
+export interface WorkerRecord {
+  worker: Worker;
+  sales: { day: string; amountCents: number }[];
+  // Each month with sales or corrections, as the split shows it.
+  months: (Share & { month: string; closed: boolean })[];
+  splits: Split[];
+  corrections: (Correction & { paidMonth: string })[];
+  renter: Renter | null;
+  // Credit notes too, the newest first.
+  invoices: (Invoice & { issuedOn: string })[];
+}
+
+export async function fetchRecord(
   id: number,
   signal: AbortSignal,
-): Promise<{ sale: string | null } | "loggedOut" | "failed"> {
+): Promise<WorkerRecord | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/workers/${id}/record`, { signal });
     if (response.status === 401) return "loggedOut";
     if (response.status !== 200) return "failed";
-    const { sales, corrections } = (await response.json()) as Record<
-      "sales" | "corrections",
-      { day: string }[]
-    >;
-    const days = [...sales, ...corrections].map(({ day }) => day).toSorted();
-    return { sale: days.at(-1) ?? null };
+    return (await response.json()) as WorkerRecord;
   } catch {
     return "failed";
   }

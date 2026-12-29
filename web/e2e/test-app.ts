@@ -48,7 +48,10 @@ export async function logIn(page: Page, password = owner.password) {
 }
 
 // Rent, VAT, Workers, Inventory and Archive are behind the More tab.
-export async function openScreen(page: Page, name: "Rent" | "VAT" | "Workers" | "Inventory" | "Archive") {
+export async function openScreen(
+  page: Page,
+  name: "Rent" | "VAT" | "Workers" | "Inventory" | "Archive",
+) {
   await page.getByRole("link", { name: "More", exact: true }).click();
   await page.getByRole("link", { name, exact: true }).click();
 }

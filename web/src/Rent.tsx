@@ -4,7 +4,6 @@ import {
   fetchBusiness,
   fetchInvoices,
   fetchRenters,
-  fetchSession,
   fetchWorkers,
   makeInvoice,
   type Business,
@@ -14,7 +13,8 @@ import {
 import { BillingForm } from "@/BillingForm";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
-import { addMonths, formatDate, formatMonth, today } from "@/lib/day";
+import { addMonths, formatMonth, today } from "@/lib/day";
+import { describeState, openInvoice } from "@/lib/invoice";
 import { formatIban } from "@/lib/iban";
 import { formatEuros } from "@/lib/money";
 import { nameOf } from "@/lib/name";
@@ -440,17 +440,11 @@ function Invoices({
 
   async function handleOpen(number: number) {
     if (unconfirmed === null) setError(null);
-    // Safari only allows a new tab right after the tap, so it opens before the login is checked.
-    const tab = window.open("", "_blank");
-    // Opening the file can't refresh the login by itself.
-    const session = await fetchSession(new AbortController().signal);
-    if (session.status === "loggedIn" && tab) {
-      tab.location.href = `/api/invoices/${number}/pdf`;
-      return;
+    const result = await openInvoice(number);
+    if (result === "loggedOut") onLoginEnded();
+    else if (result === "failed") {
+      setError(`Invoice ${number} can’t be opened right now. Try again in a moment.`);
     }
-    tab?.close();
-    if (session.status === "loggedOut") onLoginEnded();
-    else setError(`Invoice ${number} can’t be opened right now. Try again in a moment.`);
   }
 
   return (
@@ -520,10 +514,4 @@ function Invoices({
       </p>
     </>
   );
-}
-
-function describeState({ credits, creditedBy, dueOn }: Invoice): string {
-  if (credits !== null) return `Cancels invoice ${credits}`;
-  if (creditedBy !== null) return `Cancelled by credit note ${creditedBy}`;
-  return dueOn ? `Due ${formatDate(dueOn)}` : "";
 }

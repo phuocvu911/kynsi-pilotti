@@ -136,7 +136,9 @@ test("a renter's record has their details, invoices and credit notes", async ({ 
   ]);
 
   const popup = page.waitForEvent("popup");
-  const answer = page.context().waitForEvent("response", /invoices\/1002\/pdf/);
+  const answer = page
+    .context()
+    .waitForEvent("response", (response) => response.url().endsWith("/invoices/1002/pdf"));
   await page.getByRole("button", { name: "Open credit note 1002" }).click();
   expect((await answer).status()).toBe(200);
   await (await popup).close();

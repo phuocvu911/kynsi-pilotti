@@ -1,4 +1,4 @@
-import { Boxes, ChevronRight, Percent, ReceiptText, Users } from "lucide-react";
+import { Archive, Boxes, ChevronRight, Percent, ReceiptText, Users } from "lucide-react";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
@@ -24,6 +24,7 @@ const links = [
     line: "What you have, and what is running low",
     Icon: Boxes,
   },
+  { href: "#archive", label: "Archive", line: "Workers who have left, by year", Icon: Archive },
 ];
 
 export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
