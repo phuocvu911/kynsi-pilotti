@@ -19,19 +19,15 @@ const isLow = ({ kind, count, warnAt }: Item) =>
 const counts = new Intl.NumberFormat("fi-FI");
 const formatCount = (count: number) => counts.format(count);
 
-// What is asked before a form is left.
-const questions = {
-  typed: "What you typed is not saved. Leave without saving it?",
-  unconfirmed: "This item may or may not be saved. Leave anyway?",
-};
-
 export function Inventory({
   focusOnOpen,
+  confirmLeaving,
   onUnsavedChange,
   onLoginEnded,
 }: {
   focusOnOpen: boolean;
-  onUnsavedChange: (unsaved: boolean | string) => void;
+  confirmLeaving: () => boolean;
+  onUnsavedChange: (unsaved: boolean, question?: string) => void;
   onLoginEnded: () => void;
 }) {
   const [items, setItems] = useState<Item[] | "loading" | "failed">("loading");
@@ -74,14 +70,16 @@ export function Inventory({
   });
   const unconfirmed = counts.size > 0;
 
-  let question: boolean | string = formState === "typed";
-  if (formState === "unconfirmed") question = questions.unconfirmed;
-  else if (!question && unconfirmed) question = "A count is not saved yet. Leave anyway?";
+  // Nothing means the usual question, about something typed.
+  let question: string | undefined;
+  if (formState === "unconfirmed") question = "This item may or may not be saved. Leave anyway?";
+  else if (!formState && unconfirmed) question = "A count is not saved yet. Leave anyway?";
+  const unsaved = formState !== null || unconfirmed;
 
   useEffect(() => {
-    onUnsavedChange(question);
+    onUnsavedChange(unsaved, question);
     return () => onUnsavedChange(false);
-  }, [question, onUnsavedChange]);
+  }, [unsaved, question, onUnsavedChange]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -118,7 +116,8 @@ export function Inventory({
 
   function toggle(form: string) {
     if (sending) return;
-    if (formState && !confirm(questions[formState])) return;
+    // A count on its way stays on the screen, so only the form is asked about.
+    if (formState && !confirmLeaving()) return;
     setDone(null);
     setOpenForm((previous) => (previous === form ? null : form));
     // The list may not show what the server has. Counting on from it could undo the save.

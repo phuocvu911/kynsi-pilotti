@@ -28,8 +28,10 @@ Keep `GRAPHIFY_BACKEND=none`. Without it, `cluster-only` can ask an AI model to 
 Open `graphify-out/graph.html` in a browser to look around, or ask from the command line:
 
 ```bash
-graphify query "how is a share calculated"
 graphify affected "formatEuros"
+graphify query "how is a share calculated"
 ```
+
+`affected` lists what uses a function, so ask it before you change one. `query` finds a place to start in code you don't know. If the map may be old, for example after changes you haven't committed, run `graphify extract . --code-only` again first.
 
 The map misses some connections: in a check on 29 December 2026, about 1 in 10 functions had no caller in it although the code calls them. No result doesn't mean that nothing uses a function.

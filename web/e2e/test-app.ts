@@ -14,7 +14,7 @@ if (!new URL(databaseURL).pathname.endsWith("_test")) {
 
 export const owner = { email: "owner@example.com", password: "only-for-browser-tests" };
 
-// Empties every table except for the VAT rate that a new database starts with, then creates the owner's login with the same command used for the real one.
+// Empties every table except for the VAT and employer cost rates that a new database starts with, then creates the owner's login with the same command used for the real one.
 export async function startFresh() {
   const client = new Client(databaseURL);
   await client.connect();
@@ -26,6 +26,9 @@ export async function startFresh() {
     await client.query(`TRUNCATE ${tables} RESTART IDENTITY`);
     await client.query(
       "INSERT INTO vat_rates (start_date, basis_points) VALUES ('2024-09-01', 2550)",
+    );
+    await client.query(
+      "INSERT INTO employer_cost_rates (start_date, basis_points) VALUES ('2000-01-01', 2000)",
     );
   } finally {
     await client.end();
@@ -49,3 +52,49 @@ export async function openScreen(page: Page, name: "Rent" | "VAT" | "Workers" | 
   await page.getByRole("link", { name: "More", exact: true }).click();
   await page.getByRole("link", { name, exact: true }).click();
 }
+
+// Fonts differ between computers: Linux and many Android phones draw the same text wider than a
+// Mac. The headings' font comes with the app, so it is the same everywhere.
+export const largeWideText =
+  "html { font-size: 200% } *:not(.font-heading) { letter-spacing: 0.08em !important }";
+
+// Every amount on the screen, with its font size and whether it stays inside the card or box
+// around it. As text, because these files are type-checked without the DOM.
+export const measureAmounts = `(() => {
+  const amounts = [];
+  const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!node.textContent.includes("€") || !/\\d/.test(node.textContent)) continue;
+    const box = node.parentElement.closest("li.rounded-2xl, section");
+    if (!box) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const around = box.getBoundingClientRect();
+    const style = getComputedStyle(box);
+    const fits = [...range.getClientRects()].every(
+      (r) =>
+        r.left >= around.left + parseFloat(style.paddingLeft) - 0.5 &&
+        r.right <= around.right - parseFloat(style.paddingRight) + 0.5,
+    );
+    amounts.push({
+      text: node.textContent,
+      size: parseFloat(getComputedStyle(node.parentElement).fontSize),
+      fits,
+    });
+  }
+  return amounts;
+})()`;
+
+export type Amount = { text: string; size: number; fits: boolean };
+
+// The tabs whose background differs from that of the others, so the ones that look open. As text,
+// because these files are type-checked without the DOM.
+export const markedTabs = `(() => {
+  const tabs = [...document.querySelectorAll("nav a")].map((a) => ({
+    name: a.textContent,
+    background: getComputedStyle(a).backgroundColor,
+  }));
+  const count = (color) => tabs.filter(({ background }) => background === color).length;
+  return tabs.filter(({ background }) => count(background) === 1).map(({ name }) => name);
+})()`;

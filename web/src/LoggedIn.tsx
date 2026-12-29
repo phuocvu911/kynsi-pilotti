@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
+import { Costs } from "@/Costs";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Inventory } from "@/Inventory";
 import { Button } from "@/components/ui/button";
 import { More } from "@/More";
+import { Profit } from "@/Profit";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
@@ -15,6 +17,8 @@ import { Workers } from "@/Workers";
 const screens = {
   "#sales": { tab: "#sales", Screen: Sales },
   "#split": { tab: "#split", Screen: Split },
+  "#costs": { tab: "#costs", Screen: Costs },
+  "#profit": { tab: "#profit", Screen: Profit },
   "#more": { tab: "#more", Screen: More },
   "#rent": { tab: "#more", Screen: Rent },
   "#vat": { tab: "#more", Screen: Vat },
@@ -25,6 +29,8 @@ const screens = {
 const tabs = [
   { hash: "#sales", label: "Sales" },
   { hash: "#split", label: "Split" },
+  { hash: "#costs", label: "Costs" },
+  { hash: "#profit", label: "Profit" },
   { hash: "#more", label: "More" },
 ];
 
@@ -36,30 +42,24 @@ function screenInAddress(): ScreenHash {
 
 // Asks before anything typed but not saved is lost.
 function useUnsaved() {
-  // True, or the question to ask instead of the usual one.
-  const unsaved = useRef<boolean | string>(false);
+  // What to ask, or nothing when there is nothing to lose.
+  const question = useRef<string | null>(null);
   useEffect(() => {
     // For reloading and closing the page. The browser asks in its own words.
     const warn = (event: BeforeUnloadEvent) => {
-      if (unsaved.current) event.preventDefault();
+      if (question.current !== null) event.preventDefault();
     };
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
   }, []);
   return {
-    onUnsavedChange: useCallback((next: boolean | string) => {
-      unsaved.current = next;
-    }, []),
-    confirmLeaving: useCallback(
-      () =>
-        !unsaved.current ||
-        confirm(
-          typeof unsaved.current === "string"
-            ? unsaved.current
-            : "What you typed is not saved. Leave without saving it?",
-        ),
+    onUnsavedChange: useCallback(
+      (unsaved: boolean, ask = "What you typed is not saved. Leave without saving it?") => {
+        question.current = unsaved ? ask : null;
+      },
       [],
     ),
+    confirmLeaving: useCallback(() => question.current === null || confirm(question.current), []),
   };
 }
 

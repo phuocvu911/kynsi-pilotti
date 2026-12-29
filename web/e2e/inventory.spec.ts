@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, openScreen, owner, startFresh } from "./test-app.ts";
+import { logIn, openScreen, largeWideText, owner, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -814,10 +814,6 @@ test("an open form does not say it is sending while something else is", async ({
   await remove(page, "Scissors").click();
   await expect(save(page)).toBeDisabled();
 });
-
-// Wider letters, as Linux and many Android phones draw the same text wider than a Mac.
-const largeWideText =
-  "html { font-size: 200% } *:not(.font-heading) { letter-spacing: 0.08em !important }";
 
 // What sticks out of its card, and the words that are broken over two lines. As text, because
 // these files are type-checked without the DOM.
