@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -136,4 +137,22 @@ func TestItemIDThatIsNoUUIDIsNotFound(t *testing.T) {
 	api.wantAnswer(http.MethodPut, "/api/inventory/1", `{"name":"Gel","kind":"lasts","count":1}`, http.StatusNotFound, noItem)
 	api.wantAnswer(http.MethodDelete, "/api/inventory/1", "", http.StatusNotFound, noItem)
 	api.wantInventory(`{"items":[]}`)
+}
+
+func TestItemNameIsTrimmedAndOneToAHundredVisibleCharacters(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	// Ö is one character but two bytes. The spaces don't count.
+	longest := strings.Repeat("Ö", 100)
+	api.saveItem(item1, `{"name":"  Gel ","kind":"lasts","count":1}`)
+	api.saveItem(item2, `{"name":" `+longest+` ","kind":"lasts","count":1}`)
+
+	for _, name := range []string{``, `   `, `Gel\npolish`, `Gel\u0000`, strings.Repeat("a", 101)} {
+		api.wantAnswer(http.MethodPut, item3, `{"name":"`+name+`","kind":"lasts","count":1}`,
+			http.StatusBadRequest, `{"error":"the name must be 1 to 100 visible characters"}`)
+	}
+
+	api.wantInventory(`{"items":[` +
+		`{"id":"` + item1ID + `","name":"Gel","kind":"lasts","count":1,"warnAt":null,"low":false},` +
+		`{"id":"` + item2ID + `","name":"` + longest + `","kind":"lasts","count":1,"warnAt":null,"low":false}]}`)
 }
