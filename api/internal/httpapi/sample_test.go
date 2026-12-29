@@ -197,3 +197,71 @@ func TestSampleDataIsRefusedWhenTheDatabaseHasBusinessDetails(t *testing.T) {
 	api.wantAnswer(http.MethodGet, "/api/workers", "", http.StatusOK, `{"workers":[]}`)
 	api.wantAnswer(http.MethodGet, "/api/business", "", http.StatusOK, `{"business":`+salon+`}`)
 }
+
+// sampleInvoices is every invoice for now in February 2027, the newest first.
+const sampleInvoices = `{"invoices":[` +
+	`{"number":1006,"workerId":1,"month":"2027-01","issuedOn":"2027-01-02","dueOn":"2027-01-16","totalCents":62750,"credits":null,"creditedBy":null},` +
+	`{"number":1005,"workerId":1,"month":"2027-01","issuedOn":"2027-01-02","dueOn":null,"totalCents":-65260,"credits":1003,"creditedBy":null},` +
+	`{"number":1004,"workerId":2,"month":"2027-01","issuedOn":"2027-01-01","dueOn":"2027-01-15","totalCents":65000,"credits":null,"creditedBy":null},` +
+	`{"number":1003,"workerId":1,"month":"2027-01","issuedOn":"2027-01-01","dueOn":"2027-01-15","totalCents":65260,"credits":null,"creditedBy":1005},` +
+	`{"number":1002,"workerId":2,"month":"2026-12","issuedOn":"2026-12-01","dueOn":"2026-12-15","totalCents":65000,"credits":null,"creditedBy":null},` +
+	`{"number":1001,"workerId":1,"month":"2026-12","issuedOn":"2026-12-01","dueOn":"2026-12-15","totalCents":62750,"credits":null,"creditedBy":null}]}`
+
+func TestSampleDataHasRentInvoicesAndACreditNote(t *testing.T) {
+	t.Parallel()
+	const now = "2027-02-10T10:00:00+02:00"
+	api := newLoggedInAPI(t, at(t, now))
+	if err := api.fill(now); err != nil {
+		t.Fatalf("fill: %v", err)
+	}
+
+	api.wantAnswer(http.MethodGet, "/api/business", "", http.StatusOK, `{"business":`+salon+`}`)
+	bao := `{"name":"Tmi Bao Tran","businessId":"","street":"Esimerkkitie 7","postalCode":"33100","city":"Tampere","rentCents":65000,"chargesVat":false}`
+	api.wantAnswer(http.MethodGet, "/api/renters", "", http.StatusOK,
+		`{"renters":[{"workerId":1,"details":`+renter+`},{"workerId":2,"details":`+bao+`}]}`)
+	api.wantAnswer(http.MethodGet, "/api/invoices", "", http.StatusOK, sampleInvoices)
+	api.wantInPDF("/api/invoices/1006/pdf", "Tmi Anh Nguyễn", "1.1.2027–31.1.2027", "627,50")
+
+	// The current month is left for Hoang to bill.
+	api.wantStatusFor(http.MethodPost, "/api/invoices", `{"workerId":1,"month":"2027-02"}`, http.StatusCreated)
+}
+
+// On the first of a month it has no sales yet, and early in a year the months before are in the last one.
+func TestSampleDataWorksOnTheFirstOfAMonth(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		now, closed, open, current string
+		yesterday                  time.Time
+	}{
+		// Still 31 December in UTC, but not in Finland.
+		{"2027-01-01T00:30:00+02:00", "2026-11", "2026-12", "2027-01", date(2026, time.December, 31)},
+		{"2027-03-01T10:00:00+02:00", "2027-01", "2027-02", "2027-03", date(2027, time.February, 27)},
+	} {
+		t.Run(test.current, func(t *testing.T) {
+			t.Parallel()
+			api := newLoggedInAPI(t, at(t, test.now))
+			if err := api.fill(test.now); err != nil {
+				t.Fatalf("fill: %v", err)
+			}
+			api.wantAnswer(http.MethodGet, "/api/closed-months", "", http.StatusOK, `{"closedThrough":"`+test.closed+`"}`)
+			api.wantSampleShares(test.closed)
+			api.wantSampleShares(test.open)
+			api.wantShares(test.current, `{"shares":[]}`)
+			if totals := api.salesOn(test.yesterday); len(totals) == 0 {
+				t.Errorf("no sales on %s", test.yesterday.Format(time.DateOnly))
+			}
+			var paid struct{ Corrections []struct{ AmountCents int64 } }
+			api.get("/api/corrections/"+test.open, &paid)
+			var billed struct{ Invoices []struct{ Month string } }
+			api.get("/api/invoices", &billed)
+			perMonth := map[string]int{}
+			for _, invoice := range billed.Invoices {
+				perMonth[invoice.Month]++
+			}
+			// Two renters each month, and in the open month also the wrong invoice and its credit note.
+			if len(paid.Corrections) != 1 || len(billed.Invoices) != 6 || perMonth[test.closed] != 2 || perMonth[test.open] != 4 {
+				t.Errorf("got corrections %v and invoices per month %v", paid.Corrections, perMonth)
+			}
+		})
+	}
+}
