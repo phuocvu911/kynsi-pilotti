@@ -30,9 +30,11 @@ type Item struct {
 	Low bool `json:"low"`
 }
 
-// Save stores an item.
+// Save stores an item, replacing the one with the same id.
 func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
-	_, err := pool.Exec(ctx, `INSERT INTO inventory (id, name, kind, count, warn_at) VALUES ($1, $2, $3, $4, $5)`,
+	_, err := pool.Exec(ctx, `INSERT INTO inventory (id, name, kind, count, warn_at) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
+			count = excluded.count, warn_at = excluded.warn_at`,
 		item.ID, item.Name, item.Kind, item.Count, item.WarnAt)
 	return err
 }
