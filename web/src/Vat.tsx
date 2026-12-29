@@ -34,8 +34,11 @@ export function Vat({
   const [estimate, setEstimate] = useState<VatEstimate | "loading" | "failed">("loading");
   // Not about the month, so they and their form stay while another month loads.
   const [rates, setRates] = useState<Percentage[] | null>(null);
-  // What is on screen could not be loaded again after a change.
-  const [outdated, setOutdated] = useState(false);
+  // The last try to load each one failed, so what is shown of it may be old.
+  const [estimateFailed, setEstimateFailed] = useState(false);
+  const [ratesFailed, setRatesFailed] = useState(false);
+  // A change was sent, and the numbers from after it have not arrived.
+  const [updating, setUpdating] = useState(false);
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -46,15 +49,17 @@ export function Vat({
     void Promise.all([fetchVat(month, signal), fetchVatRates(signal)]).then(
       ([nextEstimate, nextRates]) => {
         if (signal.aborted) return;
-        if (nextEstimate === "loggedOut" || nextRates === "loggedOut") onLoginEnded();
-        else if (nextEstimate === "failed" || nextRates === "failed") {
-          setEstimate((previous) => (previous === "loading" ? "failed" : previous));
-          setOutdated(true);
-        } else {
-          setEstimate(nextEstimate);
-          setRates(nextRates);
-          setOutdated(false);
+        if (nextEstimate === "loggedOut" || nextRates === "loggedOut") {
+          onLoginEnded();
+          return;
         }
+        // Each is shown when it arrives, also without the other.
+        if (nextEstimate !== "failed") setEstimate(nextEstimate);
+        else setEstimate((previous) => (previous === "loading" ? "failed" : previous));
+        if (nextRates !== "failed") setRates(nextRates);
+        setEstimateFailed(nextEstimate === "failed");
+        setRatesFailed(nextRates === "failed");
+        setUpdating(false);
       },
     );
     return () => controller.abort();
@@ -105,32 +110,57 @@ export function Vat({
           )}
           {typeof estimate === "object" && (
             <>
-              {outdated && <OutdatedWarning onRetry={load} />}
+              {estimateFailed && <OutdatedWarning what="This estimate" onRetry={load} />}
               <Estimate estimate={estimate} />
             </>
           )}
         </section>
-        {rates && (
+        {/* Without rates it waits for the estimate, whose card says that loading failed. */}
+        {(rates || (ratesFailed && typeof estimate === "object")) && (
           <section aria-labelledby="vat-rate" className={cardClass}>
             <div className="flex flex-col gap-2">
-              <h2 id="vat-rate" className="text-lg font-medium">
-                VAT rate
-              </h2>
-              <PercentageSetting
-                of="vat"
-                list={rates}
-                onSave={saveVatRate}
-                onRemove={removeVatRate}
-                open={open}
-                onToggle={() => {
-                  if (confirmLeaving()) setOpen((previous) => !previous);
-                }}
-                sending={sending}
-                onSendingChange={setSending}
-                onUnsavedChange={onUnsavedChange}
-                onSent={load}
-                onLoginEnded={onLoginEnded}
-              />
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <h2 id="vat-rate" className="text-lg font-medium">
+                  VAT rate
+                </h2>
+                {/* Stays on the page while empty, or screen readers miss it. */}
+                <p role="status" className="text-sm text-muted-foreground">
+                  {updating && "Updating the numbers…"}
+                </p>
+              </div>
+              {rates ? (
+                <>
+                  {ratesFailed && <OutdatedWarning what="The VAT rate" onRetry={load} />}
+                  <PercentageSetting
+                    of="vat"
+                    list={rates}
+                    onSave={saveVatRate}
+                    onRemove={removeVatRate}
+                    open={open}
+                    onToggle={() => {
+                      if (confirmLeaving()) setOpen((previous) => !previous);
+                    }}
+                    sending={sending}
+                    onSendingChange={setSending}
+                    onUnsavedChange={onUnsavedChange}
+                    onSent={() => {
+                      setUpdating(true);
+                      load();
+                    }}
+                    onLoginEnded={onLoginEnded}
+                  />
+                </>
+              ) : (
+                <>
+                  <p role="alert">
+                    The VAT rate can’t be shown right now. Check your connection, or try again in a
+                    moment.
+                  </p>
+                  <Button className="h-12 w-full rounded-xl text-base" onClick={load}>
+                    Try again
+                  </Button>
+                </>
+              )}
             </div>
           </section>
         )}
@@ -161,9 +191,9 @@ function Estimate({ estimate }: { estimate: VatEstimate }) {
       {noRateOn && <p className="font-medium">No VAT rate on {formatDate(noRateOn)}</p>}
       <dl className="flex flex-col gap-2 border-t pt-4 tabular-nums">
         {rows.map(({ label, cents }) => (
-          <div key={label} className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="shrink-0 font-medium">
+          <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <dt className="grow basis-24 text-muted-foreground">{label}</dt>
+            <dd className="ml-auto shrink-0 font-medium">
               {cents === null ? <Unknown /> : formatEuros(cents)}
             </dd>
           </div>
