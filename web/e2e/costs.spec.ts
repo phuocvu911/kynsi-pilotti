@@ -209,7 +209,9 @@ test("a form changed after a try that had arrived is a cost of its own", async (
   await page.unroute("**/api/costs/**");
   await fill(page, { name: "Phone bill", amount: "29,90" });
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("alert")).toContainText("Your first try had arrived");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Your first try had arrived" }),
+  ).toBeVisible();
   await save(page);
   await expect(costs(page)).toHaveText([/Gel.*125,50/, /Phone bill.*29,90/]);
 });
@@ -287,6 +289,7 @@ test("costs that can't be loaded can be tried again", async ({ page }) => {
 test("a list that is not loaded again after a change says so", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
+  await expect(costs(page)).toHaveCount(1);
   await page.route("**/api/costs/2027-02", (route) => route.abort());
   await addCost(page);
   await fill(page, { name: "Phone bill", amount: "29,90" });
