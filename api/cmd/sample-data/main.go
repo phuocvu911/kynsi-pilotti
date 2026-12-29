@@ -36,6 +36,10 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("migrate database: %w", err)
 	}
 	err = sample.Fill(ctx, pool, time.Now())
+	if errors.Is(err, sample.ErrNotLocal) {
+		return fmt.Errorf("%w, so nothing was changed. Demo data only goes into a local database, "+
+			"such as one on localhost", err)
+	}
 	if errors.Is(err, sample.ErrNotEmpty) {
 		return fmt.Errorf("%w, so nothing was added. Demo data only goes into an empty database: "+
 			"create a new one and point DATABASE_URL at it", err)

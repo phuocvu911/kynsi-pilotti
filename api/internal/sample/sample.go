@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +21,9 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/splits"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/workers"
 )
+
+// ErrNotLocal means that the database may be a server's.
+var ErrNotLocal = errors.New("the database is not on this computer")
 
 // ErrNotEmpty means that the database may hold a real salon's data.
 var ErrNotEmpty = errors.New("the database already has workers or business details")
@@ -77,6 +83,9 @@ const (
 
 // Fill adds invented data that ends on the day before now: two months and the current one.
 func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
+	if err := checkLocal(pool); err != nil {
+		return err
+	}
 	if err := checkEmpty(ctx, pool); err != nil {
 		return err
 	}
@@ -105,6 +114,26 @@ func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		return err
 	}
 	return addInvoices(ctx, pool, renterIDs, first, current.AddDate(0, -1, 0))
+}
+
+// checkLocal looks at every host that the pool may connect to, without connecting.
+func checkLocal(pool *pgxpool.Pool) error {
+	config := pool.Config().ConnConfig
+	if !isLocal(config.Host) {
+		return ErrNotLocal
+	}
+	for _, fallback := range config.Fallbacks {
+		if !isLocal(fallback.Host) {
+			return ErrNotLocal
+		}
+	}
+	return nil
+}
+
+// isLocal reports whether host is this computer: its name, a loopback address or a Unix socket's folder.
+func isLocal(host string) bool {
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback() || filepath.IsAbs(host)
 }
 
 func checkEmpty(ctx context.Context, pool *pgxpool.Pool) error {
