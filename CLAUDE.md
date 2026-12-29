@@ -4,6 +4,7 @@ A private tool for the owner of one nail salon in Finland. It replaces work the 
 
 - Read `docs/plan.md` before starting a feature: scope, build order, and the assumptions made for the owner.
 - Read `GLOSSARY.md` before naming anything in code, tests or the UI.
+- Before changing code, look at what it connects to in the Graphify map: `graphify query "QUESTION"`, `graphify explain "NAME"` or `graphify affected "NAME"`. `README.md` says how to make the map. It misses some callers, so search the files too before you change or remove something.
 - The skills named here are in `.claude/skills/`. Its README lists their sources and licenses.
 
 ## Stack
@@ -45,9 +46,12 @@ Title PRs and commits `<type>[optional scope]: <description>`, for example `feat
 
 Run the lint, format, build and test commands locally before opening a PR. CI runs only on PRs: it runs them again when a PR is opened and at each new commit on it, and GitHub refuses to merge until the `api`, `web` and `browser` checks pass. Renaming one of those jobs means updating the `protect-main` rule too, or no PR can be merged.
 
-When tasks touch separate files, act as orchestrator: give each to a Sonnet worker agent and check the results yourself. Brief every worker with the goal, the files it owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
+Opus thinks and Sonnet writes. Working on a task means these steps:
 
-When a task is finished, have a separate agent review its diff with the `/engineering-code-review` skill, and fix the real problems. The review passes when the agent has seen the PR's latest commit and has no must-fix problem left, so send later fixes back to it.
+1. **Opus** decides the design and writes a brief: the goal, the design, the test cases, the files the worker owns, the files it must leave alone, the rules here that apply, and the commands that prove it is done.
+2. **A Sonnet worker agent** writes all code: the tests, the feature and every later fix. Start it with `model: "sonnet"`. Tasks that touch separate files can run at the same time, each with its own worker.
+3. **Opus** checks the result against the brief and sends problems back to the same worker.
+4. **A separate Sonnet agent** reviews the diff with the `/engineering-code-review` skill. Opus decides which findings are real, and the worker fixes those. The review passes when the agent has seen the PR's latest commit and has no must-fix problem left, so send later fixes back to it.
 
 Who merges depends on what the PR touches:
 
