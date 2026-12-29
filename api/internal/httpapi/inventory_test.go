@@ -196,3 +196,25 @@ func TestNewItemsWithOneNameSentAtOnceAreStoredOnce(t *testing.T) {
 		}
 	}
 }
+
+// The app may send an item again before the first answer has arrived.
+func TestOneNewItemSentTwiceAtOnceIsStored(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	for round := range 30 {
+		path := item1[:len(item1)-2] + strconv.Itoa(10+round)
+		body := `{"name":"Gel ` + strconv.Itoa(round) + `","kind":"lasts","count":1}`
+		done := make(chan int)
+		for range 4 {
+			go func() {
+				status, _ := api.do(http.MethodPut, path, body)
+				done <- status
+			}()
+		}
+		for range 4 {
+			if status := <-done; status != http.StatusNoContent {
+				t.Errorf("round %d: got %d, want 204", round, status)
+			}
+		}
+	}
+}
