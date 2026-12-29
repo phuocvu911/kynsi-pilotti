@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { removeSplit, saveSplit, type Split, type Worker, type WorkerKind } from "@/api";
 import { Button } from "@/components/ui/button";
+import { kindNames } from "@/lib/kind";
 import { PercentageSetting } from "@/PercentageSetting";
 import { RenameForm } from "@/RenameForm";
 import { Nail } from "@/Nail";
 
 const kinds: Record<WorkerKind, { label: string; color: string }> = {
-  employee: { label: "Employee", color: "var(--nail-3)" },
-  chair_renter: { label: "Chair renter", color: "var(--nail-5)" },
+  employee: { label: kindNames.employee, color: "var(--nail-3)" },
+  chair_renter: { label: kindNames.chair_renter, color: "var(--nail-5)" },
 };
 
 export function WorkerList({
