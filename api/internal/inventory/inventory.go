@@ -38,15 +38,18 @@ type Item struct {
 const (
 	maxNameLength = 100
 	maxCount      = 100_000
+	maxWarnAt     = 100_000
 )
 
 // Reasons a change to the inventory is refused.
 var (
-	ErrInvalidName  = errors.New("the name must be 1 to 100 visible characters")
-	ErrInvalidKind  = errors.New(`the kind must be "usedUp" or "lasts"`)
-	ErrInvalidCount = errors.New("the count must be 0 to 100000")
-	ErrNameTaken    = errors.New("there is already an item with that name")
-	ErrNoItem       = errors.New("there is no such item")
+	ErrInvalidName   = errors.New("the name must be 1 to 100 visible characters")
+	ErrInvalidKind   = errors.New(`the kind must be "usedUp" or "lasts"`)
+	ErrInvalidCount  = errors.New("the count must be 0 to 100000")
+	ErrInvalidWarnAt = errors.New("the warning limit must be 0 to 100000")
+	ErrNoWarnAt      = errors.New("only what is used up has a warning limit")
+	ErrNameTaken     = errors.New("there is already an item with that name")
+	ErrNoItem        = errors.New("there is no such item")
 )
 
 // Save stores an item, replacing the one with the same id.
@@ -61,6 +64,12 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 	}
 	if item.Count < 0 || item.Count > maxCount {
 		return ErrInvalidCount
+	}
+	switch {
+	case item.Kind == Lasts && item.WarnAt != nil:
+		return ErrNoWarnAt
+	case item.Kind == UsedUp && (item.WarnAt == nil || *item.WarnAt < 0 || *item.WarnAt > maxWarnAt):
+		return ErrInvalidWarnAt
 	}
 	err := upsert(ctx, pool, item)
 	if isNameTaken(err) {
