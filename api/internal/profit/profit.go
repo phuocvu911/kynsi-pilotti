@@ -95,6 +95,7 @@ func firstMissing(vatEstimate vat.Estimate, list []shares.Share, rate *int64, fi
 	if vatEstimate.NoRateOn != nil {
 		return &shares.Missing{What: "vatRate", Day: *vatEstimate.NoRateOn}
 	}
+	// Every VAT rate is there, so what a share still misses is a percentage.
 	var percentage *shares.Missing
 	for _, share := range list {
 		// The list is by employee, so the earliest day can be anywhere in it.
