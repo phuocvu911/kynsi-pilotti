@@ -156,3 +156,22 @@ func TestItemNameIsTrimmedAndOneToAHundredVisibleCharacters(t *testing.T) {
 		`{"id":"` + item1ID + `","name":"Gel","kind":"lasts","count":1,"warnAt":null,"low":false},` +
 		`{"id":"` + item2ID + `","name":"` + longest + `","kind":"lasts","count":1,"warnAt":null,"low":false}]}`)
 }
+
+func TestItemNameIsUsedOnlyOnce(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	const taken = `{"error":"there is already an item with that name"}`
+	api.saveItem(item1, `{"name":"Äänetön viila","kind":"lasts","count":1}`)
+	api.saveItem(item2, `{"name":"Gel","kind":"lasts","count":1}`)
+
+	// A new item, and a new name for an old one.
+	api.wantAnswer(http.MethodPut, item3, `{"name":" ÄÄNETÖN VIILA ","kind":"lasts","count":1}`, http.StatusConflict, taken)
+	api.wantAnswer(http.MethodPut, item2, `{"name":"äänetön Viila","kind":"lasts","count":1}`, http.StatusConflict, taken)
+	// An item keeps its own name, in other letters too.
+	api.saveItem(item1, `{"name":"Äänetön viila","kind":"lasts","count":2}`)
+	api.saveItem(item1, `{"name":"ÄÄNETÖN viila","kind":"lasts","count":3}`)
+
+	api.wantInventory(`{"items":[` +
+		`{"id":"` + item2ID + `","name":"Gel","kind":"lasts","count":1,"warnAt":null,"low":false},` +
+		`{"id":"` + item1ID + `","name":"ÄÄNETÖN viila","kind":"lasts","count":3,"warnAt":null,"low":false}]}`)
+}
