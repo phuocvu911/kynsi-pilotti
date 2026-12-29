@@ -16,6 +16,40 @@ You need:
 - [Go](https://go.dev/dl/) 1.27 or newer
 - [Vite+](https://viteplus.dev/guide/), the `vp` command. It reads the Node.js version from `web/.node-version` and the pnpm version from `web/package.json`.
 - PostgreSQL 18, through Docker or installed on your computer
+- `make`, which comes with Apple's command line tools
+
+At the top of the repository, with Docker running:
+
+```sh
+make dev
+```
+
+It starts the database, installs the web app's dependencies when needed, and runs the API and the web app in one terminal. When it says it is ready, open <http://localhost:5173>. Ctrl+C stops the API and the web app.
+
+The first time, make the login in a second terminal. It asks for the email and then twice for a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more.
+
+```sh
+make owner
+```
+
+| Command | What it does |
+| --- | --- |
+| `make` | lists these commands |
+| `make dev` | runs the app |
+| `make owner` | makes the login, or sets a new password, which logs out every device |
+| `make demo` | adds invented data to an empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds |
+| `make stop` | stops the Docker database. Its data is kept |
+
+If port 8080 or 5173 is taken, run for example `make dev PORT=8081 WEB_PORT=5174`.
+
+To use your own PostgreSQL instead of Docker, make an empty database and set `DATABASE_URL`, with your server's user, password and port, in every terminal you run `make` in:
+
+```sh
+createdb kynsi
+export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/kynsi?sslmode=disable'
+```
+
+### Without make
 
 Start at the top of the repository.
 
