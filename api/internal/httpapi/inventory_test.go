@@ -2,6 +2,8 @@ package httpapi_test
 
 import (
 	"net/http"
+	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -101,5 +103,28 @@ func TestUsedUpItemIsLowAtOrBelowItsWarningLimit(t *testing.T) {
 			api.saveItem(item1, `{`+item+`}`)
 			api.wantInventory(`{"items":[{"id":"` + item1ID + `",` + item + `,"low":` + test.low + `}]}`)
 		})
+	}
+}
+
+func TestLowItemsComeFirstThenByName(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	// In Finnish, ä comes before ö and both come after z. Capital letters don't come first.
+	for i, name := range []string{"Öljy", "cotton", "Äly", "Zinc", "Brush"} {
+		api.saveItem(item1[:len(item1)-1]+strconv.Itoa(i), `{"name":"`+name+`","kind":"lasts","count":1}`)
+	}
+	for i, name := range []string{"Öljypaperi", "tips", "Älytyyny"} {
+		api.saveItem(item2[:len(item2)-2]+"1"+strconv.Itoa(i), `{"name":"`+name+`","kind":"usedUp","count":1,"warnAt":1}`)
+	}
+
+	var answer struct{ Items []struct{ Name string } }
+	api.get("/api/inventory", &answer)
+	names := []string{}
+	for _, item := range answer.Items {
+		names = append(names, item.Name)
+	}
+	want := []string{"tips", "Älytyyny", "Öljypaperi", "Brush", "cotton", "Zinc", "Äly", "Öljy"}
+	if !slices.Equal(names, want) {
+		t.Errorf("got %v, want %v", names, want)
 	}
 }
