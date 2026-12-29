@@ -25,6 +25,7 @@ export function CostForm({
   onSendingChange,
   onUnsavedChange,
   onSaved,
+  onUnanswered,
   onSent,
   onLoginEnded,
 }: {
@@ -39,6 +40,8 @@ export function CostForm({
   onSendingChange: (sending: boolean) => void;
   onUnsavedChange: (unsaved: boolean) => void;
   onSaved: (day: string) => void;
+  // A save without an answer, of a cost with this day.
+  onUnanswered: (day: string) => void;
   // The server may have changed the costs, also when its answer got lost.
   onSent: () => void;
   onLoginEnded: () => void;
@@ -75,8 +78,10 @@ export function CostForm({
   const amountCents = inputToCents(typed.amount);
   const vatBasisPoints = inputToBasisPoints(typed.rate);
 
-  // The answer got lost, but the list shows that a try arrived.
-  const arrived = !cost && !sending ? list.find((other) => other.id === id) : undefined;
+  // The last save got no answer.
+  const [unanswered, setUnanswered] = useState(false);
+  // What the list shows of it since then.
+  const arrived = unanswered && !sending ? list.find((other) => other.id === id) : undefined;
   const isTyped =
     arrived !== undefined &&
     arrived.name === name &&
@@ -88,9 +93,10 @@ export function CostForm({
     // Only when it shows up.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrived, isTyped]);
-  // What is typed has changed since that try, so it is another cost.
-  if (arrived && !isTyped) {
+  // A new cost arrived, and what is typed has changed since, so it is another one.
+  if (arrived && !isTyped && !cost) {
     setId(crypto.randomUUID());
+    setUnanswered(false);
     setError({
       text: "Not saved. Your first try had arrived after all. Check the list before you save.",
     });
@@ -123,6 +129,7 @@ export function CostForm({
       return refuse("day", `Not saved. Choose a day from 2000 to ${formatDate(lastDay)}.`);
     }
     setError(null);
+    setUnanswered(false);
     onSendingChange(true);
     const result = await saveCost({ id, day, name, amountCents, vatBasisPoints });
     // The owner has left the screen meanwhile.
@@ -134,6 +141,8 @@ export function CostForm({
     else if (result === "invalid") {
       refuse("name", "Not saved. The name has a character that can’t be saved.");
     } else {
+      setUnanswered(true);
+      onUnanswered(day);
       setError({
         text: "Could not confirm that this is saved. Check your connection, then save again.",
       });
