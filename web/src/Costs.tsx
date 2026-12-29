@@ -92,9 +92,15 @@ export function Costs({
 
   const formProps = {
     sending,
-    onSendingChange: setSending,
+    onSendingChange: (next: boolean) => {
+      setSending(next);
+      // A save makes an earlier removal without an answer old news: the list must not settle it
+      // while the save is on its way, or after.
+      if (next) setRemoving(null);
+    },
     onUnsavedChange,
     onSaved: handleSaved,
+    onFocusLost: () => statusRef.current?.focus(),
     onSent: changed,
     onLoginEnded,
   };

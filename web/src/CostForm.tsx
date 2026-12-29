@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
 import { saveCost, type Cost } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export function CostForm({
   onUnsavedChange,
   onSaved,
   onSent,
+  onFocusLost,
   onLoginEnded,
 }: {
   formId: string;
@@ -40,6 +41,8 @@ export function CostForm({
   onSaved: (cost: Cost) => void;
   // The server may have changed the costs, also when its answer got lost.
   onSent: () => void;
+  // The form went away while the focus was in it.
+  onFocusLost: () => void;
   onLoginEnded: () => void;
 }) {
   // A new cost keeps its id, so that sending it again can't add it twice.
@@ -70,6 +73,16 @@ export function CostForm({
     Object.entries(typed).some(([key, value]) => value !== initial[key as Field]);
   // A later month could not be shown.
   const lastDay = addDays(`${addMonths(today().slice(0, 7), 1)}-01`, -1);
+
+  // Before the form leaves the page, while it can still be seen where the focus is.
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    return () => {
+      if (form?.contains(document.activeElement)) onFocusLost();
+    };
+    // Only when it goes away.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     onUnsavedChange(unsaved, unconfirmed ? leaveQuestion : undefined);
