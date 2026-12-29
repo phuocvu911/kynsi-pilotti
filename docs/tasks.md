@@ -45,6 +45,11 @@ The database and money tasks go to Hoang for review, about one or two a day.
 - [x] `feat(invoices)`: the API makes a numbered invoice for a renter and month as a Finnish PDF, and cancels one with a credit note
 - [x] `feat(invoices)`: phone-sized screens for the details and the invoices
 
+## VAT, day 5
+
+- [x] `feat(vat)`: the API estimates the VAT of a month
+- [ ] `feat(vat)`: a phone-sized screen with the estimate, where the owner can also change the VAT rate
+
 ## Trying it out
 
 - [x] `feat(api)`: a command that fills an empty database with demo data

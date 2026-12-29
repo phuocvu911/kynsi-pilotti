@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/cents"
 )
 
 // Share is one employee's sales and share for a month. An amount is nil when a number it needs is missing.
@@ -104,20 +106,11 @@ func forEmployee(sales []sale) Share {
 		result.Missing = noVAT
 		return result
 	}
-	result.SalesWithoutVATCents = round(withoutVAT)
+	result.SalesWithoutVATCents = new(cents.Round(withoutVAT))
 	if noSplit != nil {
 		result.Missing = noSplit
 		return result
 	}
-	result.ShareCents = round(share)
+	result.ShareCents = new(cents.Round(share))
 	return result
-}
-
-// round rounds to whole cents, and half a cent up. The denominator is positive, so Div rounds down
-// for negative amounts too.
-func round(amount *big.Rat) *int64 {
-	twice := new(big.Int).Mul(amount.Num(), big.NewInt(2))
-	twice.Add(twice, amount.Denom())
-	cents := twice.Div(twice, new(big.Int).Mul(amount.Denom(), big.NewInt(2))).Int64()
-	return &cents
 }
