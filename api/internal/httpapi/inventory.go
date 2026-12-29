@@ -23,12 +23,16 @@ func listInventory(db *pgxpool.Pool) http.HandlerFunc {
 
 func saveItem(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := idInPath(w, r, inventory.ErrNoItem)
+		if !ok {
+			return
+		}
 		var item inventory.Item
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&item); err != nil {
 			writeError(w, http.StatusBadRequest, "send name, kind, count and warnAt as JSON")
 			return
 		}
-		item.ID = r.PathValue("id")
+		item.ID = id
 		if err := inventory.Save(r.Context(), db, item); err != nil {
 			internalError(w, r, err)
 			return
@@ -39,7 +43,11 @@ func saveItem(db *pgxpool.Pool) http.HandlerFunc {
 
 func deleteItem(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		err := inventory.Delete(r.Context(), db, r.PathValue("id"))
+		id, ok := idInPath(w, r, inventory.ErrNoItem)
+		if !ok {
+			return
+		}
+		err := inventory.Delete(r.Context(), db, id)
 		if errors.Is(err, inventory.ErrNoItem) {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
