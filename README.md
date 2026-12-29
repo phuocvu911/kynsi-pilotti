@@ -7,7 +7,56 @@ A private business tool for the owner of one nail salon in Finland. It handles e
 - [Glossary](GLOSSARY.md): salon terms used in the code
 - [CLAUDE.md](CLAUDE.md): how code is written and reviewed
 
-The Go API lives in `api/` and the React app in `web/`. Each has its own README with setup commands.
+The Go API lives in `api/` and the React app in `web/`. Each has its own README with more about its commands.
+
+## Run it locally
+
+You need:
+
+- [Go](https://go.dev/dl/) 1.27 or newer
+- [Vite+](https://viteplus.dev/guide/), the `vp` command. It reads the Node.js version from `web/.node-version` and the pnpm version from `web/package.json`.
+- PostgreSQL 18, through Docker or installed on your computer
+
+Start at the top of the repository.
+
+1. Start the database. With Docker:
+
+   ```sh
+   docker compose up -d --wait
+   export DATABASE_URL='postgres://kynsi:kynsi-local-only@localhost:5432/kynsi?sslmode=disable'
+   ```
+
+   Without Docker, start your own PostgreSQL, make an empty database, and change `DATABASE_URL` to your server's user, password and port:
+
+   ```sh
+   createdb kynsi
+   export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/kynsi?sslmode=disable'
+   ```
+
+2. Make the login. It asks twice for a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more.
+
+   ```sh
+   cd api
+   go run ./cmd/set-owner -email owner@example.com
+   ```
+
+   To try the app with invented data, also run `go run ./cmd/sample-data` on the empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds.
+
+3. In the same terminal, start the API. It keeps the terminal busy until you stop it with Ctrl+C.
+
+   ```sh
+   JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
+   ```
+
+4. In a second terminal, again from the top of the repository, start the web app:
+
+   ```sh
+   cd web
+   vp install
+   vp dev
+   ```
+
+5. Open <http://localhost:5173> and log in with the email and password from step 2. If that port is taken, `vp dev` prints the one it uses instead.
 
 ## Map of the code
 
