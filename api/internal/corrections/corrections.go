@@ -59,7 +59,9 @@ func Save(ctx context.Context, pool *pgxpool.Pool, c Correction, day time.Time) 
 		var paidMonth *time.Time
 		err = tx.QueryRow(ctx, `SELECT
 				EXISTS (SELECT FROM workers WHERE id = $1 AND kind = 'employee'
-					AND (last_day IS NULL OR $2 <= last_day)),
+					AND (last_day IS NULL OR $2 <= last_day)
+					-- Waits for a removal in progress, and then sees the last day that it saved.
+					FOR SHARE),
 				COALESCE($2 < next_month, false),
 				EXISTS (SELECT FROM splits WHERE worker_id = $1 AND start_date <= $2)
 					AND EXISTS (SELECT FROM vat_rates WHERE start_date <= $2),
