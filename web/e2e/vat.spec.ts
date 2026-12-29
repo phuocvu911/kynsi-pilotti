@@ -79,13 +79,14 @@ test("the owner changes the VAT rate from a day", async ({ page }) => {
 });
 
 test("the rate of a closed month can't be changed", async ({ page }) => {
-  await sell(page, "2027-01-04", 10000);
-  await put(page, "/api/splits/2027-01-01/1", { basisPoints: 5000 });
-  await put(page, "/api/closed-months/2027-01", { shares: [{ workerId: 1, shareCents: 3984 }] });
+  // The server closes only a month that is over by its own clock, so this one is in the past.
+  await sell(page, "2026-11-02", 10000);
+  await put(page, "/api/splits/2026-11-01/1", { basisPoints: 5000 });
+  await put(page, "/api/closed-months/2026-11", { shares: [{ workerId: 1, shareCents: 3984 }] });
   await openVat(page);
   await change(page);
   await page.getByLabel("Percentage").fill("10");
-  await page.getByLabel("From", { exact: true }).fill("2027-01-15");
+  await page.getByLabel("From", { exact: true }).fill("2026-11-15");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("Not saved. That day is in a closed month.");
   await expect(page.getByLabel("Percentage")).toHaveValue("10");
