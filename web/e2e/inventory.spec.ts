@@ -896,3 +896,27 @@ test("on a usual phone the counter is beside the item's buttons", async ({ page 
   await expect(remove(page, "Gel polish")).toBeVisible();
   expect(await middle(more(page, "Gel polish"))).toBe(await middle(remove(page, "Gel polish")));
 });
+
+test("a locked item form looks locked, and can still be read", async ({ page }) => {
+  await openInventory(page, gel);
+  await loseSaves(page, true);
+  await change(page, "Gel polish").click();
+  await expect(nameField(page)).toHaveCSS("border-top-style", "solid");
+  await save(page).click();
+  await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+
+  // As the costs form does.
+  for (const field of [nameField(page), countField(page), warnField(page)]) {
+    await expect(field).toHaveCSS("border-top-style", "dashed");
+  }
+  for (const radio of [usedUp(page), lasts(page)]) {
+    // Not disabled, so that the keyboard and a screen reader still reach it.
+    await expect(radio).not.toHaveAttribute("disabled");
+    await expect(radio).toHaveAttribute("aria-disabled", "true");
+  }
+  await usedUp(page).focus();
+  await page.keyboard.press("ArrowDown");
+  await lasts(page).click({ force: true });
+  await expect(usedUp(page)).toBeChecked();
+  await expect(warnField(page)).toBeVisible();
+});
