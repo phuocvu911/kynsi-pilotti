@@ -23,55 +23,39 @@ export function Costs({
 }: {
   focusOnOpen: boolean;
   confirmLeaving: () => boolean;
-  onUnsavedChange: (unsaved: boolean) => void;
+  onUnsavedChange: (unsaved: boolean, question?: string) => void;
   onLoginEnded: () => void;
 }) {
   const { thisMonth, month, changeMonth, data, dataFailed, updating, reload, retry, changed } =
     useMonth(fetchCosts, onLoginEnded);
-  // One form at a time, so that only one can hold something unsaved. A cost is named by its id.
-  const [openForm, setOpenForm] = useState<string | null>(null);
+  // One form at a time, so that only one can hold something unsaved. A cost is kept as it was
+  // when its form was opened, to keep the form on the screen if the list loses it.
+  const [openForm, setOpenForm] = useState<Cost | "new" | null>(null);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  // The day in the open form when its save got no answer.
-  const [unansweredDay, setUnansweredDay] = useState<string | null>(null);
   // A removal that got no answer.
   const [removing, setRemoving] = useState<string | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
 
-  const savedText = (day: string) => {
-    const savedMonth = day.slice(0, 7);
-    return savedMonth === month ? "Saved" : `Saved in ${formatMonth(savedMonth)}`;
-  };
+  const openId = typeof openForm === "object" ? openForm?.id : undefined;
 
-  if (typeof data === "object") {
-    const gone = (id: string) => !data.some((cost) => cost.id === id);
-    if (removing && gone(removing)) {
-      setRemoving(null);
-      setDone("Removed");
-    }
-    // A change without an answer has moved its cost to another month.
-    if (openForm && openForm !== "new" && unansweredDay && gone(openForm)) {
-      setOpenForm(null);
-      setDone(savedText(unansweredDay));
-    }
+  if (removing && typeof data === "object" && !data.some((cost) => cost.id === removing)) {
+    setRemoving(null);
+    setDone("Removed");
   }
 
-  function close() {
-    setOpenForm(null);
-    setUnansweredDay(null);
-  }
-
-  function toggle(form: string) {
+  function toggle(form: Cost | "new") {
     if (sending || !confirmLeaving()) return;
     setDone(null);
     setRemoving(null);
-    setUnansweredDay(null);
-    setOpenForm((previous) => (previous === form ? null : form));
+    const same = form === "new" ? openForm === "new" : openId === form.id;
+    setOpenForm(same ? null : form);
   }
 
   function handleSaved(day: string) {
-    close();
-    setDone(savedText(day));
+    setOpenForm(null);
+    const savedMonth = day.slice(0, 7);
+    setDone(savedMonth === month ? "Saved" : `Saved in ${formatMonth(savedMonth)}`);
     // The form is gone.
     statusRef.current?.focus();
   }
@@ -90,7 +74,7 @@ export function Costs({
     changed();
     if (result === "failed") setRemoving(cost.id);
     else {
-      if (openForm === cost.id) close();
+      if (openId === cost.id) setOpenForm(null);
       setDone("Removed");
       // The button that had the focus is gone.
       statusRef.current?.focus();
@@ -102,7 +86,6 @@ export function Costs({
     onSendingChange: setSending,
     onUnsavedChange,
     onSaved: handleSaved,
-    onUnanswered: setUnansweredDay,
     onSent: changed,
     onLoginEnded,
   };
@@ -118,7 +101,7 @@ export function Costs({
           disabled={sending}
           onChange={(next) => {
             if (!confirmLeaving()) return;
-            close();
+            setOpenForm(null);
             setDone(null);
             setRemoving(null);
             changeMonth(next);
@@ -150,12 +133,13 @@ export function Costs({
             <p role="status" className="text-center text-sm text-muted-foreground empty:-mt-5">
               {updating && "Updating the numbers…"}
             </p>
-            {data.length === 0 ? (
+            {data.length === 0 && (
               <p className="font-medium">No costs in {formatMonth(month)} yet.</p>
-            ) : (
+            )}
+            {(data.length > 0 || openId !== undefined) && (
               <CostList
                 costs={data}
-                openForm={openForm}
+                opened={typeof openForm === "object" ? openForm : null}
                 sending={sending}
                 onToggle={toggle}
                 onRemove={(cost) => void handleRemove(cost)}
@@ -163,7 +147,6 @@ export function Costs({
                   <CostForm
                     formId={`cost-${cost.id}`}
                     cost={cost}
-                    list={data}
                     newDay={cost.day}
                     {...formProps}
                   />
@@ -188,7 +171,6 @@ export function Costs({
             {openForm === "new" && (
               <CostForm
                 formId="new-cost"
-                list={data}
                 newDay={month === thisMonth ? today() : `${month}-01`}
                 {...formProps}
               />
@@ -214,39 +196,51 @@ const describe = ({ name, day, amountCents }: Cost) =>
 
 function CostList({
   costs,
-  openForm,
+  opened,
   sending,
   onToggle,
   onRemove,
   renderForm,
 }: {
   costs: Cost[];
-  openForm: string | null;
+  // The cost whose form is open.
+  opened: Cost | null;
   sending: boolean;
-  onToggle: (id: string) => void;
+  onToggle: (cost: Cost) => void;
   onRemove: (cost: Cost) => void;
   renderForm: (cost: Cost) => ReactNode;
 }) {
   // Whole cents, so the total is exact.
   const total = costs.reduce((sum, { amountCents }) => sum + amountCents, 0);
+  // The list can arrive without it, such as after a change of its day that got no answer. Its form
+  // must not close, so it is shown above the others, and is not counted.
+  const missing = opened && !costs.some(({ id }) => id === opened.id) ? opened : null;
   return (
     <>
       <ul role="list" aria-label="Costs" className="-my-3 divide-y">
-        {costs.map((cost) => {
+        {(missing ? [missing, ...costs] : costs).map((cost) => {
           const { id, day, name, amountCents, vatBasisPoints } = cost;
-          const open = openForm === id;
+          const open = opened?.id === id;
           return (
             <li key={id} className="flex flex-col gap-1 py-3">
               <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-lg">
                 <span className="grow basis-16 font-medium wrap-anywhere">{name}</span>{" "}
-                <span className={cn("ml-auto shrink-0 font-semibold tabular-nums", amountClass)}>
-                  {formatEuros(amountCents)}
-                </span>
+                {cost !== missing && (
+                  <span className={cn("ml-auto shrink-0 font-semibold tabular-nums", amountClass)}>
+                    {formatEuros(amountCents)}
+                  </span>
+                )}
               </p>
               <div className="flex flex-wrap items-center justify-between gap-x-3">
                 <p className="grow basis-24 text-sm text-muted-foreground">
-                  <span className="block">{formatDate(day)}</span>
-                  <span className="block">VAT {formatPercentage(vatBasisPoints)}</span>
+                  {cost === missing ? (
+                    "Not in this month’s list now."
+                  ) : (
+                    <>
+                      <span className="block">{formatDate(day)}</span>
+                      <span className="block">VAT {formatPercentage(vatBasisPoints)}</span>
+                    </>
+                  )}
                 </p>
                 <div className="ml-auto flex flex-wrap justify-end gap-2">
                   <Button
@@ -256,20 +250,22 @@ function CostList({
                     disabled={sending}
                     focusableWhenDisabled
                     className="h-11 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
-                    onClick={() => onToggle(id)}
+                    onClick={() => onToggle(cost)}
                   >
                     {open ? "Close" : "Change"}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    aria-label={`Remove ${describe(cost)}`}
-                    disabled={sending}
-                    focusableWhenDisabled
-                    className="size-11 rounded-xl text-muted-foreground aria-disabled:opacity-50"
-                    onClick={() => onRemove(cost)}
-                  >
-                    <Trash2 aria-hidden="true" className="size-5" />
-                  </Button>
+                  {cost !== missing && (
+                    <Button
+                      variant="ghost"
+                      aria-label={`Remove ${describe(cost)}`}
+                      disabled={sending}
+                      focusableWhenDisabled
+                      className="size-11 rounded-xl text-muted-foreground aria-disabled:opacity-50"
+                      onClick={() => onRemove(cost)}
+                    >
+                      <Trash2 aria-hidden="true" className="size-5" />
+                    </Button>
+                  )}
                 </div>
               </div>
               {open && <div className="pt-3">{renderForm(cost)}</div>}
@@ -277,10 +273,12 @@ function CostList({
           );
         })}
       </ul>
-      <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-4">
-        <span className="font-medium">Total with VAT</span>{" "}
-        <span className={totalClass}>{formatEuros(total)}</span>
-      </p>
+      {costs.length > 0 && (
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-4">
+          <span className="font-medium">Total with VAT</span>{" "}
+          <span className={totalClass}>{formatEuros(total)}</span>
+        </p>
+      )}
     </>
   );
 }
