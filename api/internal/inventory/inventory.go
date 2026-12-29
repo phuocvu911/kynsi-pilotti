@@ -55,6 +55,7 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, id string) error {
 // List returns every item.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.
-	rows, _ := pool.Query(ctx, "SELECT id::text, name, kind, count, warn_at, false FROM inventory ORDER BY id")
+	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, count, warn_at,
+		coalesce(count <= warn_at, false) FROM inventory ORDER BY id`)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
 }
