@@ -61,17 +61,52 @@ func estimate(ctx context.Context, tx pgx.Tx, first time.Time) (Estimate, error)
 		return Estimate{}, err
 	}
 
-	sales := vatEstimate.SalesCents - *vatEstimate.SalesVATCents
-	var pay int64
-	for _, share := range list {
-		pay += *share.ShareCents
+	result := Estimate{RentCents: vatEstimate.RentCents, CostsCents: costsCents}
+	if vatEstimate.SalesVATCents != nil {
+		result.SalesCents = new(vatEstimate.SalesCents - *vatEstimate.SalesVATCents)
 	}
-	employerCosts := cents.Round(big.NewRat(pay**rate, 10000))
-	result := Estimate{
-		SalesCents: &sales, RentCents: vatEstimate.RentCents, PayCents: &pay, EmployerCostsCents: &employerCosts,
-		CostsCents: costsCents,
+	result.PayCents = totalPay(list)
+	if result.PayCents != nil && rate != nil {
+		result.EmployerCostsCents = new(cents.Round(big.NewRat(*result.PayCents**rate, 10000)))
 	}
-	// The sum of the amounts shown, so that the owner can add them up.
-	result.ProfitCents = new(sales + result.RentCents - pay - employerCosts - result.CostsCents)
+	result.Missing = firstMissing(vatEstimate, list, rate, first)
+	if result.Missing == nil {
+		// The sum of the amounts shown, so that the owner can add them up.
+		result.ProfitCents = new(*result.SalesCents + result.RentCents -
+			*result.PayCents - *result.EmployerCostsCents - result.CostsCents)
+	}
 	return result, nil
+}
+
+// totalPay adds up the shares, or returns nil when one of them can't be calculated.
+func totalPay(list []shares.Share) *int64 {
+	var total int64
+	for _, share := range list {
+		if share.ShareCents == nil {
+			return nil
+		}
+		total += *share.ShareCents
+	}
+	return &total
+}
+
+// firstMissing returns the first number to enter, or nil when the month has them all.
+func firstMissing(vatEstimate vat.Estimate, list []shares.Share, rate *int64, first time.Time) *shares.Missing {
+	if vatEstimate.NoRateOn != nil {
+		return &shares.Missing{What: "vatRate", Day: *vatEstimate.NoRateOn}
+	}
+	var percentage *shares.Missing
+	for _, share := range list {
+		// The list is by employee, so the earliest day can be anywhere in it.
+		if m := share.Missing; m != nil && (percentage == nil || m.Day < percentage.Day) {
+			percentage = m
+		}
+	}
+	if percentage != nil {
+		return percentage
+	}
+	if rate == nil {
+		return &shares.Missing{What: "employerCostRate", Day: first.Format(time.DateOnly)}
+	}
+	return nil
 }
