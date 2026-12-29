@@ -110,7 +110,7 @@ export function LoggedIn({
             key={hash}
             href={hash}
             aria-current={hash !== currentTab ? undefined : hash === current ? "page" : "true"}
-            className="flex min-h-11 min-w-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-current:bg-card aria-current:shadow-sm"
+            className="flex min-h-11 min-w-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-[current]:bg-card aria-[current]:shadow-sm"
           >
             {label}
           </a>
