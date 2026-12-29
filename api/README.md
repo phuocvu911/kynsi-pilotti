@@ -27,6 +27,8 @@ curl http://localhost:8080/healthz
 
 Both commands bring the database schema up to date first.
 
+To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, and some rent invoices. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
+
 - `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
 - `ALLOW_HTTP_COOKIES=true` lets login work without HTTPS. Use it only for local development.
