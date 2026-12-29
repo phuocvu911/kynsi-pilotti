@@ -24,7 +24,7 @@ export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>More</ScreenHeading>
-      <ul role="list" className={cn(cardClass, "gap-0 divide-y py-2")}>
+      <ul role="list" className={cn(cardClass, "@container gap-0 divide-y py-2")}>
         {links.map(({ href, label, line, Icon }) => (
           <li key={href}>
             {/* The label alone names the link, and the line describes it. */}
@@ -34,7 +34,11 @@ export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
               aria-describedby={`${label}-line`}
               className="flex min-h-16 items-center gap-3 rounded-xl py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/80"
             >
-              <Icon aria-hidden="true" className="size-6 shrink-0 text-primary" />
+              {/* With large text the words need the room of the icons. */}
+              <Icon
+                aria-hidden="true"
+                className="size-6 shrink-0 text-primary @max-[12rem]:hidden"
+              />
               <span className="min-w-0 flex-1 wrap-anywhere">
                 <span id={`${label}-label`} className="block text-lg font-medium">
                   {label}
@@ -43,7 +47,10 @@ export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
                   {line}
                 </span>
               </span>
-              <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+              <ChevronRight
+                aria-hidden="true"
+                className="size-5 shrink-0 text-muted-foreground @max-[12rem]:hidden"
+              />
             </a>
           </li>
         ))}
