@@ -40,6 +40,7 @@ const maxNameLength = 100
 // Reasons a change to the inventory is refused.
 var (
 	ErrInvalidName = errors.New("the name must be 1 to 100 visible characters")
+	ErrInvalidKind = errors.New(`the kind must be "usedUp" or "lasts"`)
 	ErrNameTaken   = errors.New("there is already an item with that name")
 	ErrNoItem      = errors.New("there is no such item")
 )
@@ -50,6 +51,9 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 	if item.Name == "" || utf8.RuneCountInString(item.Name) > maxNameLength ||
 		strings.ContainsFunc(item.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return ErrInvalidName
+	}
+	if item.Kind != UsedUp && item.Kind != Lasts {
+		return ErrInvalidKind
 	}
 	err := upsert(ctx, pool, item)
 	if isNameTaken(err) {
