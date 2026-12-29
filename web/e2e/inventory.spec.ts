@@ -90,3 +90,168 @@ test("an ended login leads to the login screen", async ({ page }) => {
   await openScreen(page, "Inventory");
   await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
 });
+
+const more = (page: Page, name: string) =>
+  page.getByRole("button", { name: `One more ${name}`, exact: true });
+const less = (page: Page, name: string) =>
+  page.getByRole("button", { name: `One less ${name}`, exact: true });
+const count = (page: Page, name: string) => row(page, name).getByTestId("count");
+// What a screen reader is told.
+const announced = (page: Page) => page.getByTestId("announcement");
+
+// The counts the app sends, in order.
+function sentCounts(page: Page) {
+  const sent: number[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") sent.push((request.postDataJSON() as { count: number }).count);
+  });
+  return sent;
+}
+
+async function savedCounts(page: Page) {
+  const response = await page.request.get("/api/inventory");
+  const { items } = (await response.json()) as { items: { name: string; count: number }[] };
+  return Object.fromEntries(items.map((item) => [item.name, item.count]));
+}
+
+const gel = { name: "Gel polish", count: 14, warnAt: 5 };
+
+test("quick taps change the number at once and are sent together", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentCounts(page);
+
+  await more(page, "Gel polish").click();
+  await more(page, "Gel polish").click();
+  await more(page, "Gel polish").click();
+  await less(page, "Gel polish").click();
+  await expect(count(page, "Gel polish")).toHaveText("16");
+  await expect(row(page, "Gel polish")).toContainText("Saving…");
+  await expect(announced(page)).toHaveText("Gel polish: 16");
+  await expect(less(page, "Gel polish")).toBeFocused();
+
+  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  expect(sent).toEqual([16]);
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 16 });
+
+  for (const button of [more(page, "Gel polish"), less(page, "Gel polish")]) {
+    const box = await button.boundingBox();
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("a count stays between 0 and 100 000", async ({ page }) => {
+  await openInventory(page, { name: "Files", count: 1 }, { name: "Tips", count: 99999 });
+
+  await less(page, "Files").click();
+  await expect(count(page, "Files")).toHaveText("0");
+  await expect(less(page, "Files")).toBeDisabled();
+  await expect(less(page, "Files")).toBeFocused();
+
+  await more(page, "Tips").click();
+  await expect(count(page, "Tips")).toHaveText("100\u00a0000");
+  await expect(more(page, "Tips")).toBeDisabled();
+  await expect.poll(() => savedCounts(page)).toEqual({ Files: 0, Tips: 100000 });
+});
+
+test("low comes and goes while counting, and the item stays where it is", async ({ page }) => {
+  await openInventory(page, { name: "Acetone", count: 3, warnAt: 1 }, { ...gel, count: 6 });
+  const names = group(page, "Used up").getByRole("heading");
+  await expect(names).toHaveText(["Acetone", "Gel polish"]);
+
+  await less(page, "Gel polish").click();
+  await expect(row(page, "Gel polish")).toContainText("Low");
+  await expect(row(page, "Gel polish")).toContainText("Warns at 5");
+  await expect(page.getByText("1 thing is running low")).toBeVisible();
+  await expect(announced(page)).toHaveText("Gel polish: 5, low");
+  await expect(names).toHaveText(["Acetone", "Gel polish"]);
+
+  await less(page, "Acetone").click();
+  await less(page, "Acetone").click();
+  await expect(page.getByText("2 things are running low")).toBeVisible();
+
+  await more(page, "Gel polish").click();
+  await expect(row(page, "Gel polish")).not.toContainText("Low");
+  await expect(announced(page)).toHaveText("Gel polish: 6, no longer low");
+  await expect(page.getByText("1 thing is running low")).toBeVisible();
+  await expect.poll(() => savedCounts(page)).toEqual({ Acetone: 1, "Gel polish": 6 });
+
+  // The next time the screen opens, what is low comes first.
+  await less(page, "Gel polish").click();
+  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await page.reload();
+  await expect(names).toHaveText(["Acetone", "Gel polish"]);
+});
+
+test("one request at a time for an item, and the newest count goes next", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentCounts(page);
+  let release = () => {};
+  const answered = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    const response = await route.fetch();
+    if (sent.length === 1) await answered;
+    await route.fulfill({ response });
+  });
+
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent).toEqual([15]);
+  await more(page, "Gel polish").click();
+  await more(page, "Gel polish").click();
+  // Longer than the wait after the last tap.
+  await page.waitForTimeout(900);
+  expect(sent).toEqual([15]);
+  await expect(count(page, "Gel polish")).toHaveText("17");
+  await expect(row(page, "Gel polish")).toContainText("Saving…");
+
+  release();
+  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await expect(count(page, "Gel polish")).toHaveText("17");
+  expect(sent).toEqual([15, 17]);
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 17 });
+});
+
+for (const { what, arrives } of [
+  { what: "lost its answer", arrives: true },
+  { what: "never arrived", arrives: false },
+]) {
+  test(`a count that ${what} is marked, and can be sent again`, async ({ page }) => {
+    await openInventory(page, gel);
+    const sent = sentCounts(page);
+    await page.route("**/api/inventory/*", async (route) => {
+      if (arrives) await route.fetch();
+      await route.abort();
+    });
+
+    await more(page, "Gel polish").click();
+    await expect(row(page, "Gel polish")).toContainText("Not saved");
+    await expect(announced(page)).toHaveText("Gel polish is not saved");
+    await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+    await more(page, "Gel polish").click();
+    await expect(row(page, "Gel polish")).toContainText("Not saved");
+    await expect(count(page, "Gel polish")).toHaveText("16");
+
+    await page.unroute("**/api/inventory/*");
+    await page.getByRole("button", { name: "Try again to save Gel polish" }).click();
+    await expect(row(page, "Gel polish")).not.toContainText("Not saved");
+    await expect(announced(page)).toHaveText("Gel polish is saved");
+    await expect(page.getByRole("heading", { name: "Gel polish" })).toBeFocused();
+    expect(sent).toEqual([15, 16, 16]);
+    expect(await savedCounts(page)).toEqual({ "Gel polish": 16 });
+  });
+}
+
+test("a count that gets no answer at all ends as not saved", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.clock.install();
+  await page.reload();
+  await page.route("**/api/inventory/*", () => new Promise(() => {}));
+  const request = page.waitForRequest((request) => request.method() === "PUT");
+
+  await more(page, "Gel polish").click();
+  await page.clock.runFor(600);
+  await request;
+  await expect(row(page, "Gel polish")).toContainText("Saving…");
+  await page.clock.runFor(20_000);
+  await expect(row(page, "Gel polish")).toContainText("Not saved");
+  await expect(more(page, "Gel polish")).toBeEnabled();
+});
