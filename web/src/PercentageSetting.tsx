@@ -19,15 +19,28 @@ const errorMessages = {
   removing: "Could not confirm that this is removed. Check your connection, then try again.",
 };
 
-// What the percentages are of: an employee's share, or VAT.
-export type PercentageOf = { employee: string } | "vat";
+// What the percentages are of: an employee's share, VAT, or the employer costs.
+export type PercentageOf = { employee: string } | "vat" | "employerCosts";
 
 const words = {
-  employee: { one: "percentage", list: "Percentages", previous: "percentage" },
-  vat: { one: "VAT rate", list: "VAT rates", previous: "rate" },
+  employee: {
+    one: "percentage",
+    list: "Percentages",
+    removing: "Sales since then will use the percentage before it, if there is one.",
+  },
+  vat: {
+    one: "VAT rate",
+    list: "VAT rates",
+    removing: "Sales since then will use the rate before it, if there is one.",
+  },
+  employerCosts: {
+    one: "employer cost rate",
+    list: "Employer cost rates",
+    removing: "Months from then on will use the rate before it, if there is one.",
+  },
 };
 
-const wordsFor = (of: PercentageOf) => words[of === "vat" ? "vat" : "employee"];
+const wordsFor = (of: PercentageOf) => words[typeof of === "string" ? of : "employee"];
 
 type Sent = Promise<"ok" | "closed" | "loggedOut" | "failed">;
 
@@ -66,7 +79,7 @@ export function PercentageSetting({
       <div
         className={cn(
           "flex flex-wrap items-center justify-between gap-3",
-          of !== "vat" && "pl-[1.875rem]",
+          typeof of !== "string" && "pl-[1.875rem]",
         )}
       >
         <span className="grow basis-16 text-muted-foreground">{summary}</span>
@@ -80,7 +93,10 @@ export function PercentageSetting({
           onClick={onToggle}
         >
           {open ? "Close" : list.length > 0 ? "Change" : "Set"}
-          <span className="sr-only"> {of === "vat" ? one : `${one} for ${of.employee}`}</span>
+          <span className="sr-only">
+            {" "}
+            {typeof of === "string" ? one : `${one} for ${of.employee}`}
+          </span>
         </Button>
       </div>
       {open && <PercentageForm id={formId} {...formProps} />}
@@ -154,8 +170,7 @@ function PercentageForm({
   async function handleRemove(entry: Percentage) {
     if (sending) return;
     const what = `${formatPercentage(entry.basisPoints)} from ${formatDate(entry.from)}`;
-    const effect = `Sales since then will use the ${wordsFor(of).previous} before it, if there is one.`;
-    if (!confirm(`Remove ${what}? ${effect}`)) return;
+    if (!confirm(`Remove ${what}? ${wordsFor(of).removing}`)) return;
     const result = await send(() => onRemove(entry));
     if (result === "ok") {
       setDone("Removed");
@@ -198,7 +213,8 @@ function PercentageForm({
             </span>
           </div>
         </div>
-        <div className="flex min-w-0 grow basis-24 flex-col gap-2">
+        {/* On a narrow phone the day takes a row of its own, to show all of it. */}
+        <div className="flex min-w-0 grow basis-36 flex-col gap-2">
           <Label htmlFor={`${id}-from`}>From</Label>
           <Input
             ref={fromRef}

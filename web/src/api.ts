@@ -187,25 +187,28 @@ export async function removeSplit({
   }
 }
 
-export async function fetchVatRates(
+// A percentage of the whole salon, such as the VAT rate. Each kind has an address of its own.
+async function fetchRates<Key extends string>(
+  path: string,
+  key: Key,
   signal: AbortSignal,
 ): Promise<Percentage[] | "loggedOut" | "failed"> {
   try {
-    const response = await fetchPrivate("/api/vat-rates", { signal });
+    const response = await fetchPrivate(path, { signal });
     if (response.status === 401) return "loggedOut";
     if (response.status !== 200) return "failed";
-    return ((await response.json()) as { vatRates: Percentage[] }).vatRates;
+    return ((await response.json()) as Record<Key, Percentage[]>)[key];
   } catch {
     return "failed";
   }
 }
 
-export async function saveVatRate({
-  from,
-  basisPoints,
-}: Percentage): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
+async function saveRate(
+  path: string,
+  { from, basisPoints }: Percentage,
+): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
   try {
-    const response = await fetchPrivate(`/api/vat-rates/${from}`, {
+    const response = await fetchPrivate(`${path}/${from}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ basisPoints }),
@@ -218,11 +221,12 @@ export async function saveVatRate({
   }
 }
 
-export async function removeVatRate({
-  from,
-}: Percentage): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
+async function removeRate(
+  path: string,
+  { from }: Percentage,
+): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
   try {
-    const response = await fetchPrivate(`/api/vat-rates/${from}`, { method: "DELETE" });
+    const response = await fetchPrivate(`${path}/${from}`, { method: "DELETE" });
     // 404 means that it is already gone.
     if (response.status === 204 || response.status === 404) return "ok";
     if (response.status === 409) return "closed";
@@ -231,6 +235,19 @@ export async function removeVatRate({
     return "failed";
   }
 }
+
+export const fetchVatRates = (signal: AbortSignal) =>
+  fetchRates("/api/vat-rates", "vatRates", signal);
+export const saveVatRate = (rate: Percentage) => saveRate("/api/vat-rates", rate);
+export const removeVatRate = (rate: Percentage) => removeRate("/api/vat-rates", rate);
+
+// What the salon pays on top of pay, as a percentage of it.
+export const fetchEmployerCostRates = (signal: AbortSignal) =>
+  fetchRates("/api/employer-cost-rates", "employerCostRates", signal);
+export const saveEmployerCostRate = (rate: Percentage) =>
+  saveRate("/api/employer-cost-rates", rate);
+export const removeEmployerCostRate = (rate: Percentage) =>
+  removeRate("/api/employer-cost-rates", rate);
 
 // The VAT the salon owes for a month, before the VAT on what it bought.
 export interface VatEstimate {
@@ -503,6 +520,88 @@ async function sendInvoiceChange(
       return { refused: ((await response.json()) as { error: string }).error };
     }
     return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// Something the salon paid for.
+export interface Cost {
+  // A UUID made here, so that sending it again after a lost answer adds nothing twice.
+  id: string;
+  // The day on the receipt.
+  day: string;
+  name: string;
+  // With VAT.
+  amountCents: number;
+  vatBasisPoints: number;
+}
+
+export async function fetchCosts(
+  month: string,
+  signal: AbortSignal,
+): Promise<Cost[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/costs/${month}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { costs: Cost[] }).costs;
+  } catch {
+    return "failed";
+  }
+}
+
+// Adds the cost, or replaces the one with its id.
+export async function saveCost({
+  id,
+  ...body
+}: Cost): Promise<"ok" | "invalid" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/costs/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) return "invalid";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function removeCost(id: string): Promise<"ok" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/costs/${id}`, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// What a month leaves the salon, as an estimate. An amount is null when a number it needs is missing.
+export interface ProfitEstimate {
+  // Sales and rent are without VAT.
+  salesCents: number | null;
+  rentCents: number;
+  payCents: number | null;
+  employerCostsCents: number | null;
+  costsCents: number;
+  profitCents: number | null;
+  missing: { what: "vatRate" | "percentage" | "employerCostRate"; day: string } | null;
+}
+
+export async function fetchProfit(
+  month: string,
+  signal: AbortSignal,
+): Promise<ProfitEstimate | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/profit/${month}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return (await response.json()) as ProfitEstimate;
   } catch {
     return "failed";
   }

@@ -54,7 +54,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 
 - [x] `feat(costs)`: the API keeps what the salon spends
 - [x] `feat(profit)`: the API estimates the profit of a month, with the employer costs as a setting
-- [ ] `feat(profit)`: phone-sized screens for costs and profit
+- [x] `feat(profit)`: phone-sized screens for costs and profit
 
 ## Inventory, day 7
 
