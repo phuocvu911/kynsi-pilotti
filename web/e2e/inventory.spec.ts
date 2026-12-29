@@ -814,3 +814,76 @@ test("an open form does not say it is sending while something else is", async ({
   await remove(page, "Scissors").click();
   await expect(save(page)).toBeDisabled();
 });
+
+// Wider letters, as Linux and many Android phones draw the same text wider than a Mac.
+const largeWideText =
+  "html { font-size: 200% } *:not(.font-heading) { letter-spacing: 0.08em !important }";
+
+// What sticks out of its card, and the words that are broken over two lines. As text, because
+// these files are type-checked without the DOM.
+const misfits = `(() => {
+  const outside = [...document.querySelectorAll("main :is(button, input, p, h2, h3, label)")]
+    .filter((element) => {
+      const card = element.closest(".rounded-3xl");
+      if (!card || element.closest(".sr-only")) return false;
+      const box = element.getBoundingClientRect();
+      const frame = card.getBoundingClientRect();
+      return box.left < frame.left || box.right > frame.right;
+    })
+    .map((element) => element.outerHTML.slice(0, 80));
+  const broken = [];
+  const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    if (walker.currentNode.parentElement.closest(".sr-only, footer")) continue;
+    for (const { 0: word, index } of walker.currentNode.textContent.matchAll(/\\S+/g)) {
+      const range = document.createRange();
+      range.setStart(walker.currentNode, index);
+      range.setEnd(walker.currentNode, index + word.length);
+      const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+      if (tops.size > 1) broken.push(word);
+    }
+  }
+  return { width: document.documentElement.scrollWidth, outside, broken };
+})()`;
+
+const fits = { width: 320, outside: [], broken: [] };
+
+for (const { text, css } of [
+  { text: "usual", css: "html {}" },
+  { text: "large", css: "html { font-size: 200% }" },
+  { text: "large, wide", css: largeWideText },
+]) {
+  test(`the inventory fits a narrow phone with ${text} text, forms open too`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await openInventory(page, { name: "Tips", count: 100000, warnAt: 100000 }, gel);
+    await page.addStyleTag({ content: css });
+    await expect(count(page, "Tips")).toBeVisible();
+    await expect.poll(() => page.evaluate(misfits)).toEqual(fits);
+
+    // A count that is not saved.
+    await page.route("**/api/inventory/*", (route) => route.abort());
+    await less(page, "Gel polish").click();
+    await expect(row(page, "Gel polish")).toContainText("Not saved");
+    expect(await page.evaluate(misfits)).toEqual(fits);
+
+    // A form with an error at a field.
+    await change(page, "Gel polish").click();
+    await warnField(page).fill("x");
+    await save(page).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect(await page.evaluate(misfits)).toEqual(fits);
+
+    // And one without an answer.
+    await warnField(page).fill("5");
+    await save(page).click();
+    await expect(tryAgain(page)).toBeVisible();
+    expect(await page.evaluate(misfits)).toEqual(fits);
+
+    page.once("dialog", (dialog) => void dialog.accept());
+    await add(page)
+      .or(page.getByRole("button", { name: "Close the form" }))
+      .click();
+    await expect(nameField(page)).toBeVisible();
+    expect(await page.evaluate(misfits)).toEqual(fits);
+  });
+}
