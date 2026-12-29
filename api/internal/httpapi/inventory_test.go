@@ -253,3 +253,19 @@ func TestItemCountIsZeroToAHundredThousand(t *testing.T) {
 		`{"id":"` + item1ID + `","name":"Brush","kind":"lasts","count":0,"warnAt":null,"low":false},` +
 		`{"id":"` + item2ID + `","name":"Cotton","kind":"lasts","count":100000,"warnAt":null,"low":false}]}`)
 }
+
+func TestItemHasAWarningLimitOnlyWhenItIsUsedUp(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.wantItemRefused(`"the warning limit must be 0 to 100000"`,
+		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":-1}`,
+		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":100001}`,
+		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":null}`,
+		`{"name":"Gel","kind":"usedUp","count":1}`)
+	api.wantItemRefused(`"only what is used up has a warning limit"`,
+		`{"name":"Scissors","kind":"lasts","count":1,"warnAt":0}`,
+		`{"name":"Scissors","kind":"lasts","count":1,"warnAt":3}`)
+
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":1,"warnAt":100000}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","count":1,"warnAt":100000,"low":true}]}`)
+}
