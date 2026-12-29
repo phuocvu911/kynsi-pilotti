@@ -10,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/phuocvu911/kynsi-pilotti/api/internal/db"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sample"
 )
 
@@ -32,9 +31,6 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("parse DATABASE_URL: %w", err)
 	}
 	defer pool.Close()
-	if err := db.Migrate(ctx, pool); err != nil {
-		return fmt.Errorf("migrate database: %w", err)
-	}
 	err = sample.Fill(ctx, pool, time.Now())
 	if errors.Is(err, sample.ErrNotLocal) {
 		return fmt.Errorf("%w, so nothing was changed. Demo data only goes into a local database, "+
@@ -45,7 +41,7 @@ func run(ctx context.Context) error {
 			"create a new one and point DATABASE_URL at it", err)
 	}
 	if err != nil {
-		return fmt.Errorf("add demo data, which is now only partly there, so start again with a new database: %w", err)
+		return fmt.Errorf("add demo data (if part of it got in, start again with a new database): %w", err)
 	}
 	return nil
 }

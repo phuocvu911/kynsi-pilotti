@@ -14,6 +14,7 @@ import (
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/billing"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/corrections"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/db"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/invoices"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/months"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sales"
@@ -85,6 +86,9 @@ const (
 func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	if err := checkLocal(pool); err != nil {
 		return err
+	}
+	if err := db.Migrate(ctx, pool); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
 	}
 	if err := checkEmpty(ctx, pool); err != nil {
 		return err
