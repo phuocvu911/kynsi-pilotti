@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { logIn, startFresh } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
@@ -69,3 +69,312 @@ test("a cost of another month is saved there, and the screen says so", async ({ 
   await addCost(page);
   await expect(page.getByLabel("Day")).toHaveValue("2027-01-01");
 });
+
+const gel = {
+  day: "2027-02-03",
+  name: "Gel and supplies",
+  amountCents: 12550,
+  vatBasisPoints: 2550,
+};
+const gelId = "5a3b1e00-0000-4000-8000-000000000001";
+
+async function putGel(page: Page) {
+  const response = await page.request.put(`/api/costs/${gelId}`, { data: gel });
+  expect(response.status()).toBe(204);
+}
+
+test("the owner changes a cost, and it is not added twice", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.getByRole("button", { name: /^Change Gel and supplies/ }).click();
+  await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
+  await expect(page.getByLabel("Amount with VAT")).toHaveValue("125,50");
+  await expect(page.getByLabel("VAT rate")).toHaveValue("25,5");
+  await expect(page.getByLabel("Day")).toHaveValue("2027-02-03");
+
+  await fill(page, { name: "Gel", amount: "130" });
+  await page.getByLabel("VAT rate").fill("13,5");
+  await save(page);
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(costs(page)).toHaveText([/Gel.*130,00.*3 Feb 2027.*VAT 13,5\s%/]);
+  await expect(total(page)).toContainText("130,00 €");
+});
+
+test("the owner removes a cost after a question", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  const remove = page.getByRole("button", { name: /^Remove Gel and supplies/ });
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.dismiss();
+  });
+  await remove.click();
+  await expect.poll(() => question).toMatch(/Remove Gel and supplies, 3 Feb 2027, 125,50\s€\?/);
+  await expect(costs(page)).toHaveCount(1);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove.click();
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeFocused();
+});
+
+test("each field that can't be saved says why, and nothing typed is lost", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  const refused = async (label: string, value: string, message: string) => {
+    await page.getByLabel(label).fill(value);
+    await save(page);
+    await expect(page.getByRole("alert")).toContainText(message);
+    await expect(page.getByLabel(label)).toBeFocused();
+    await expect(page.getByLabel(label)).toHaveValue(value);
+    await expect(page.getByLabel(label)).toHaveAttribute("aria-invalid", "true");
+  };
+
+  await refused("Name", "  ", "Write a name");
+  await refused("Name", "n".repeat(101), "100 characters");
+  await page.getByLabel("Name").fill("Gel");
+  for (const amount of ["", "0", "1.310", "100 000,01"]) {
+    await refused("Amount with VAT", amount, "Enter an amount");
+  }
+  await page.getByLabel("Amount with VAT").fill("100 000");
+  for (const rate of ["", "101"]) await refused("VAT rate", rate, "Enter a rate");
+  await page.getByLabel("VAT rate").fill("100");
+  // A later month could not be shown.
+  for (const day of ["", "1999-12-31", "2027-03-01"]) {
+    await refused("Day", day, "Choose a day from 2000 to 28 Feb 2027");
+  }
+  await expect(page.getByLabel("Name")).toHaveValue("Gel");
+  await page.getByLabel("Day").fill("2027-02-28");
+  await save(page);
+  await expect(total(page)).toContainText("100 000,00 €");
+});
+
+test("pasted spaces of other kinds are saved as plain ones", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel\u00a0and\tsupplies", amount: "10" });
+  await save(page);
+  await expect(costs(page)).toContainText(["Gel and supplies"]);
+});
+
+// The server gets what is sent, but no answer comes back.
+const loseAnswer = async (route: Route) => {
+  await route.fetch();
+  await route.abort();
+};
+
+test("saving again after a lost answer adds the cost only once", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel", amount: "125,50" });
+  // Loading the list again fails too, as it does when the connection is gone.
+  await page.route("**/api/costs/**", (route) =>
+    route.request().method() === "PUT" ? loseAnswer(route) : route.abort(),
+  );
+  await save(page);
+  await expect(page.getByRole("alert").filter({ hasText: "Could not confirm" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
+  await expect(page.getByLabel("Amount with VAT")).toHaveValue("125,50");
+
+  await page.unroute("**/api/costs/**");
+  await save(page);
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(costs(page)).toHaveCount(1);
+  await page.reload();
+  await expect(costs(page)).toHaveCount(1);
+});
+
+test("a lost answer is settled by the list that shows the cost", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel", amount: "125,50" });
+  await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
+  await save(page);
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await expect(page.getByLabel("Name")).toBeHidden();
+  await expect(page.getByRole("alert")).toBeHidden();
+  await expect(costs(page)).toHaveCount(1);
+});
+
+test("a form changed after a try that had arrived is a cost of its own", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel", amount: "125,50" });
+  await page.route("**/api/costs/**", (route) =>
+    route.request().method() === "PUT" ? loseAnswer(route) : route.abort(),
+  );
+  await save(page);
+  await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
+  await page.unroute("**/api/costs/**");
+  await fill(page, { name: "Phone bill", amount: "29,90" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("alert")).toContainText("Your first try had arrived");
+  await save(page);
+  await expect(costs(page)).toHaveText([/Gel.*125,50/, /Phone bill.*29,90/]);
+});
+
+test("a removal without an answer is settled by the list", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeVisible();
+  await expect(page.getByRole("alert")).toBeHidden();
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+});
+
+test("a change without an answer is settled by the list, also into another month", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await fill(page, { amount: "130" });
+  await save(page);
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toHaveText("Saved");
+  await expect(page.getByLabel("Name")).toBeHidden();
+
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await fill(page, { day: "2027-01-05" });
+  await save(page);
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toHaveText(
+    "Saved in January 2027",
+  );
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+});
+
+test("leaving asks before typed text is lost", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await addCost(page);
+  await page.getByLabel("Name").fill("Phone bill");
+  for (const leave of [
+    page.getByRole("button", { name: "Close the form" }),
+    page.getByRole("button", { name: "Previous month" }),
+    page.getByRole("button", { name: /^Change Gel/ }),
+    page.getByRole("link", { name: "More", exact: true }),
+  ]) {
+    let question = "";
+    page.once("dialog", (dialog) => {
+      question = dialog.message();
+      void dialog.dismiss();
+    });
+    await leave.click();
+    await expect.poll(() => question).toContain("Leave without saving it?");
+    await expect(page.getByLabel("Name")).toHaveValue("Phone bill");
+  }
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
+  // Nothing was changed, so nothing is asked.
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(card(page)).toContainText("No costs in January 2027 yet.");
+});
+
+test("costs that can't be loaded can be tried again", async ({ page }) => {
+  await putGel(page);
+  await page.route("**/api/costs/*", (route) => route.abort());
+  await openCosts(page);
+  await expect(page.getByRole("alert")).toContainText("can’t be shown right now");
+  await page.unroute("**/api/costs/*");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(costs(page)).toHaveCount(1);
+});
+
+test("a list that is not loaded again after a change says so", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.route("**/api/costs/2027-02", (route) => route.abort());
+  await addCost(page);
+  await fill(page, { name: "Phone bill", amount: "29,90" });
+  await save(page);
+  await expect(page.getByRole("alert")).toHaveText("This list may be out of date.");
+  await expect(costs(page)).toHaveCount(1);
+  await page.unroute("**/api/costs/2027-02");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(costs(page)).toHaveCount(2);
+  await expect(page.getByRole("alert")).toBeHidden();
+});
+
+test("the numbers are said to be updating until the saved cost is loaded", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel", amount: "10" });
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/costs/2027-02", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await save(page);
+  await expect(card(page)).toContainText("Updating the numbers…");
+  answer();
+  await expect(costs(page)).toHaveCount(1);
+  await expect(card(page)).not.toContainText("Updating");
+});
+
+test("an answer for a month that is no longer shown is ignored", async ({ page }) => {
+  await putGel(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/costs/2027-02", async (route) => {
+    await held;
+    await route.fallback().catch(() => {});
+  });
+  await openCosts(page);
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(card(page)).toContainText("No costs in January 2027 yet.");
+  answer();
+  await expect(card(page)).toContainText("No costs in January 2027 yet.");
+  await expect(card(page)).not.toContainText("Gel");
+});
+
+test("an ended login leads to the login screen", async ({ page, context }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel", amount: "10" });
+  await context.clearCookies();
+  await save(page);
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});
+
+for (const { width, fontSize } of [
+  { width: 320, fontSize: "100%" },
+  { width: 320, fontSize: "200%" },
+  { width: 390, fontSize: "200%" },
+]) {
+  test(`costs and their forms fit ${width} px with text at ${fontSize}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const response = await page.request.put(`/api/costs/${gelId}`, {
+      data: { ...gel, name: "Gelgelgelgelgelgelgelgelgelgel", amountCents: 10_000_000 },
+    });
+    expect(response.status()).toBe(204);
+    await page.addStyleTag({ content: `html { font-size: ${fontSize} }` });
+    await openCosts(page);
+    const fits = async () =>
+      expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
+    await expect(costs(page)).toHaveCount(1);
+    await fits();
+    await addCost(page);
+    await save(page);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await fits();
+    await page.getByRole("button", { name: /^Change Gel/ }).click();
+    await expect(page.getByLabel("Name")).toBeVisible();
+    await fits();
+    if (fontSize === "100%") {
+      const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
+      const tops = new Set<number>();
+      for (const link of await links.all()) {
+        const box = await link.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+        tops.add(box?.y ?? 0);
+      }
+      expect(tops.size).toBe(1);
+    }
+  });
+}
