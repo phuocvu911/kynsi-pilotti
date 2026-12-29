@@ -4,6 +4,7 @@ import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cleanName } from "@/lib/name";
 import { cardClass, inputClass } from "@/lib/styles";
 
 const kindOptions: { kind: WorkerKind; label: string; hint: string }[] = [
@@ -17,9 +18,6 @@ const errorMessages = {
     `There is already a worker called ${name}. Add an initial to tell them apart.`,
   failed: () => "Could not add the worker. Check your connection, or try again in a moment.",
 };
-
-// Any whitespace becomes a plain space, the only kind the server takes.
-const cleanName = (typed: string) => typed.replaceAll(/\s/g, " ").trim();
 
 export function AddWorkerForm({
   onAdded,

@@ -89,9 +89,7 @@ test("removing asks first, and Cancel is the default", async ({ page }) => {
   await page.getByRole("button", { name: "Remove Minna" }).click();
   await confirmRemove(page).click();
   await expect(dialog(page)).toBeHidden();
-  await expect(
-    page.getByText("Minna is removed. Their last day was 10 Dec 2026."),
-  ).toBeVisible();
+  await expect(page.getByText("Minna is removed. Their last day was 10 Dec 2026.")).toBeVisible();
   await expect(rows(page)).toContainText(["Anh Chair renter"]);
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
