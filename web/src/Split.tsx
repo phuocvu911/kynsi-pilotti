@@ -184,6 +184,7 @@ export function Split({
                   month={month}
                   shares={loaded.shares}
                   workers={loaded.workers}
+                  confirmLeaving={confirmLeaving}
                   onClosed={() => headingRef.current?.focus()}
                   onSent={load}
                   onLoginEnded={onLoginEnded}
@@ -248,7 +249,10 @@ function ShareList({
   closedThrough: string | null;
   shares: Share[];
   workers: Worker[];
-} & Omit<React.ComponentProps<typeof RemovedPercentage>, "worker" | "from">) {
+} & Omit<
+  React.ComponentProps<typeof RemovedPercentage>,
+  "worker" | "from" | "month" | "closedThrough"
+>) {
   const byId = new Map(workers.map((worker) => [worker.id, worker]));
   const rows = shares
     .map((share) => {
@@ -332,9 +336,12 @@ function ShareList({
                 (salesCents !== 0 || missing?.what === "percentage") && (
                   <RemovedPercentage
                     worker={worker}
+                    month={month}
+                    closedThrough={closedThrough}
                     from={percentageStart(
                       month,
                       closedThrough,
+                      worker.lastDay,
                       missing,
                       percentageProps.splits.filter(({ workerId: id }) => id === worker.id),
                     )}
@@ -362,11 +369,13 @@ function ShareList({
 function percentageStart(
   month: string,
   closedThrough: string | null,
+  lastDay: string,
   missing: Share["missing"],
   own: Percentages[],
 ): string {
   if (missing?.what === "percentage") return `${missing.day.slice(0, 7)}-01`;
-  const current = own.findLast(({ from }) => from.slice(0, 7) <= month);
+  // One from after their last day counts for nothing they sold.
+  const current = own.findLast(({ from }) => from.slice(0, 7) <= month && from <= lastDay);
   return current && !isClosed(current.from.slice(0, 7), closedThrough)
     ? current.from
     : `${month}-01`;
@@ -375,6 +384,8 @@ function percentageStart(
 function RemovedPercentage({
   worker: { id, name },
   from,
+  month,
+  closedThrough,
   splits,
   confirmLeaving,
   onUnsavedChange,
@@ -384,6 +395,8 @@ function RemovedPercentage({
   worker: Worker;
   // The day the form starts with.
   from: string;
+  month: string;
+  closedThrough: string | null;
   splits: Percentages[];
   confirmLeaving: () => boolean;
   // Each form reports for itself, or saving one would drop the warning for another.
@@ -398,6 +411,7 @@ function RemovedPercentage({
       of={{ employee: name }}
       list={splits.filter(({ workerId }) => workerId === id)}
       defaultFrom={from}
+      shown={{ month, closedThrough }}
       onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
       open={open}
       sending={sending}
@@ -437,6 +451,7 @@ function CloseMonth({
   month,
   shares,
   workers,
+  confirmLeaving,
   onClosed,
   onSent,
   onLoginEnded,
@@ -444,6 +459,8 @@ function CloseMonth({
   month: string;
   shares: Share[];
   workers: Worker[];
+  // Closing takes away the forms, so it asks about what is typed in one.
+  confirmLeaving: () => boolean;
   onClosed: () => void;
   // The month may be closed, also when the answer got lost.
   onSent: () => void;
@@ -456,7 +473,7 @@ function CloseMonth({
   const name = formatMonth(month);
 
   async function handleClick() {
-    if (sending || total === null) return;
+    if (sending || total === null || !confirmLeaving()) return;
     const withoutSales = employeesWithoutSales(shares, workers);
     const question = [
       `Close ${name} with ${formatEuros(total)} in shares?`,
