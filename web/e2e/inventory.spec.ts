@@ -574,3 +574,148 @@ test("a removal without an answer can be repeated, and counts 404 as removed", a
   await expect(status(page, "Gel polish is removed.")).toBeFocused();
   await expect(row(page, "Gel polish")).toHaveCount(0);
 });
+
+const unconfirmed = "Could not confirm that this is saved. Try again before you change anything.";
+const mayBeSaved = "This item may or may not be saved. Leave anyway?";
+const tryAgain = (page: Page) => page.getByRole("button", { name: "Try again", exact: true });
+
+// Every save that is sent, with its address.
+function sentSaves(page: Page) {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") sent.push(`${request.url()} ${request.postData()}`);
+  });
+  return sent;
+}
+
+async function loseSaves(page: Page, arrives: boolean) {
+  await page.route("**/api/inventory/*", async (route) => {
+    if (arrives) await route.fetch();
+    await route.abort();
+  });
+}
+
+async function addScissors(page: Page) {
+  await add(page).click();
+  await nameField(page).fill("Scissors");
+  await lasts(page).check();
+  await countField(page).fill("4");
+  await save(page).click();
+}
+
+async function expectUnconfirmed(page: Page) {
+  await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+  await expect(tryAgain(page)).toBeFocused();
+  await expect(nameField(page)).not.toBeEditable();
+  await expect(countField(page)).not.toBeEditable();
+  await expect(usedUp(page)).toBeDisabled();
+  await expect(lasts(page)).toBeChecked();
+}
+
+for (const { what, arrives } of [
+  { what: "lost its answer", arrives: true },
+  { what: "never arrived", arrives: false },
+]) {
+  test(`a new item whose save ${what} is sent again as it was`, async ({ page }) => {
+    await openInventory(page);
+    await loseSaves(page, arrives);
+    const sent = sentSaves(page);
+    await addScissors(page);
+    await expectUnconfirmed(page);
+    // The list does not decide whether it was saved.
+    await expect(row(page, "Scissors")).toHaveCount(0);
+
+    await tryAgain(page).click();
+    await expectUnconfirmed(page);
+    await page.unroute("**/api/inventory/*");
+    await tryAgain(page).click();
+
+    await expect(status(page, "Scissors is added.")).toBeVisible();
+    await expect(row(page, "Scissors")).toBeVisible();
+    expect(sent).toHaveLength(3);
+    expect(new Set(sent).size).toBe(1);
+    expect(await savedItems(page)).toEqual([
+      { name: "Scissors", kind: "lasts", count: 4, warnAt: null },
+    ]);
+  });
+}
+
+test("leaving an unconfirmed item asks first", async ({ page }) => {
+  await openInventory(page, gel);
+  await loseSaves(page, true);
+  await addScissors(page);
+  await expectUnconfirmed(page);
+
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await add(page)
+    .or(page.getByRole("button", { name: "Close the form" }))
+    .click();
+  await change(page, "Gel polish").click();
+  await tab(page, "Sales").click();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect.poll(() => questions).toEqual([mayBeSaved, mayBeSaved, mayBeSaved, mayBeSaved]);
+  await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+  await expect(nameField(page)).not.toBeEditable();
+  await expect(nameField(page)).toHaveValue("Scissors");
+});
+
+test("after leaving an unconfirmed change, the list is loaded again", async ({ page }) => {
+  await openInventory(page, gel);
+  await loseSaves(page, true);
+  await change(page, "Gel polish").click();
+  await nameField(page).fill("Gel");
+  await countField(page).fill("20");
+  await save(page).click();
+  await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+  await expect(remove(page, "Gel polish")).toBeDisabled();
+  await page.unroute("**/api/inventory/*");
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await change(page, "Gel polish").click();
+  // Counting on from the old values would undo the change.
+  await expect(count(page, "Gel")).toHaveText("20");
+  await expect(change(page, "Gel")).toBeFocused();
+  await more(page, "Gel").click();
+  await expect.poll(() => savedCounts(page)).toEqual({ Gel: 21 });
+});
+
+test("an unconfirmed item that turns out not to be saved can be changed", async ({ page }) => {
+  await openInventory(page);
+  await loseSaves(page, false);
+  await addScissors(page);
+  await expectUnconfirmed(page);
+  await page.unroute("**/api/inventory/*");
+  // The name is taken meanwhile, on another phone.
+  await page.request.put(`/api/inventory/${itemId(9)}`, {
+    data: { name: "Scissors", kind: "lasts", count: 1 },
+  });
+
+  await tryAgain(page).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Not saved. There is already an item called Scissors.",
+  );
+  await expect(nameField(page)).toBeEditable();
+  await expect(nameField(page)).toBeFocused();
+  await expect(save(page)).toBeVisible();
+});
+
+test("a save that gets no answer at all can be tried again", async ({ page }) => {
+  await openInventory(page);
+  await page.clock.install();
+  await page.reload();
+  await page.route("**/api/inventory/*", () => new Promise(() => {}));
+  const request = page.waitForRequest((request) => request.method() === "PUT");
+  await addScissors(page);
+  await request;
+  await expect(page.getByRole("button", { name: "Sending…" })).toBeDisabled();
+  await expect(add(page).or(page.getByRole("button", { name: "Close the form" }))).toBeDisabled();
+
+  await page.clock.runFor(20_000);
+  await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+  await expect(tryAgain(page)).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Close the form" })).toBeEnabled();
+});
