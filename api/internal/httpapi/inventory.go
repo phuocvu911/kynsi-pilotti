@@ -27,17 +27,26 @@ func saveItem(db *pgxpool.Pool) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		var item inventory.Item
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&item); err != nil {
+		var body struct {
+			inventory.Item
+			// Hides the field in Item, to notice when it is missing: 0 is a valid count.
+			Count *int `json:"count"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "send name, kind, count and warnAt as JSON")
 			return
 		}
-		item.ID = id
-		err := inventory.Save(r.Context(), db, item)
+		if body.Count == nil {
+			writeError(w, http.StatusBadRequest, inventory.ErrInvalidCount.Error())
+			return
+		}
+		body.ID, body.Item.Count = id, *body.Count
+		err := inventory.Save(r.Context(), db, body.Item)
 		switch {
 		case err == nil:
 			w.WriteHeader(http.StatusNoContent)
-		case errors.Is(err, inventory.ErrInvalidName), errors.Is(err, inventory.ErrInvalidKind):
+		case errors.Is(err, inventory.ErrInvalidName), errors.Is(err, inventory.ErrInvalidKind),
+			errors.Is(err, inventory.ErrInvalidCount):
 			writeError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, inventory.ErrNameTaken):
 			writeError(w, http.StatusConflict, err.Error())

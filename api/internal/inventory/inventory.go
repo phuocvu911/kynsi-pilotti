@@ -35,14 +35,18 @@ type Item struct {
 	Low bool `json:"low"`
 }
 
-const maxNameLength = 100
+const (
+	maxNameLength = 100
+	maxCount      = 100_000
+)
 
 // Reasons a change to the inventory is refused.
 var (
-	ErrInvalidName = errors.New("the name must be 1 to 100 visible characters")
-	ErrInvalidKind = errors.New(`the kind must be "usedUp" or "lasts"`)
-	ErrNameTaken   = errors.New("there is already an item with that name")
-	ErrNoItem      = errors.New("there is no such item")
+	ErrInvalidName  = errors.New("the name must be 1 to 100 visible characters")
+	ErrInvalidKind  = errors.New(`the kind must be "usedUp" or "lasts"`)
+	ErrInvalidCount = errors.New("the count must be 0 to 100000")
+	ErrNameTaken    = errors.New("there is already an item with that name")
+	ErrNoItem       = errors.New("there is no such item")
 )
 
 // Save stores an item, replacing the one with the same id.
@@ -54,6 +58,9 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 	}
 	if item.Kind != UsedUp && item.Kind != Lasts {
 		return ErrInvalidKind
+	}
+	if item.Count < 0 || item.Count > maxCount {
+		return ErrInvalidCount
 	}
 	err := upsert(ctx, pool, item)
 	if isNameTaken(err) {
