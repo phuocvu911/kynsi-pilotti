@@ -52,3 +52,13 @@ test("the next name can be typed while the last one is being saved", async ({ pa
   await expect(page.getByText("Minna is added.")).toBeVisible();
   await expect(page.getByLabel("Name")).toHaveValue("Anh");
 });
+
+test("a pasted name with a non-breaking space is added", async ({ page }) => {
+  await page.getByLabel("Name").fill("Minna\u00a0K");
+  await page.getByRole("radio", { name: "Employee" }).check();
+  await page.getByRole("button", { name: "Add worker" }).click();
+
+  await expect(page.getByText("Minna K is added.")).toBeVisible();
+  await expect(page.getByRole("listitem")).toContainText(["Minna K Employee"]);
+  await expect(page.getByLabel("Name")).toHaveValue("");
+});
