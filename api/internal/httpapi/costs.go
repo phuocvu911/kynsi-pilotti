@@ -11,8 +11,6 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/costs"
 )
 
-var errNoCost = errors.New("there is no such cost")
-
 func listCosts(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		month, ok := monthInPath(w, r)
@@ -30,7 +28,7 @@ func listCosts(db *pgxpool.Pool) http.HandlerFunc {
 
 func saveCost(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idInPath(w, r, errNoCost)
+		id, ok := idInPath(w, r, costs.ErrNoCost)
 		if !ok {
 			return
 		}
@@ -46,6 +44,25 @@ func saveCost(db *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		if err := costs.Save(r.Context(), db, cost, day); err != nil {
+			internalError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func deleteCost(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := idInPath(w, r, costs.ErrNoCost)
+		if !ok {
+			return
+		}
+		err := costs.Delete(r.Context(), db, id)
+		if errors.Is(err, costs.ErrNoCost) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		if err != nil {
 			internalError(w, r, err)
 			return
 		}
