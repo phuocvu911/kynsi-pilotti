@@ -365,6 +365,8 @@ for (const { width, text, css } of [
     await save(page);
     await expect(page.getByRole("alert")).toBeVisible();
     await fits();
+    // Wide enough to read the whole day.
+    expect((await page.getByLabel("Day").boundingBox())?.width).toBeGreaterThanOrEqual(200);
     await page.getByRole("button", { name: /^Change Gel/ }).click();
     await expect(page.getByLabel("Name")).toBeVisible();
     await fits();

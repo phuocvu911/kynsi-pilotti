@@ -242,6 +242,9 @@ for (const { width, text, css } of [
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("alert")).toBeVisible();
     await fits();
+    // Wide enough to read the whole day.
+    const from = await page.getByLabel("From", { exact: true }).boundingBox();
+    expect(from?.width).toBeGreaterThanOrEqual(200);
   });
 }
 
