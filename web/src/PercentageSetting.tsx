@@ -125,8 +125,8 @@ function PercentageForm({
   const fromRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const unsaved = sending || percentage.trim() !== "";
-  // An employee's first percentage has to cover the month the owner came to set it for.
-  const firstMonth = typeof of !== "string" && list.length === 0 ? monthInAddress() : null;
+  // A first percentage or VAT rate has to cover the month the owner came to set it for.
+  const firstMonth = list.length === 0 ? monthInAddress() : null;
 
   useEffect(() => {
     onUnsavedChange(unsaved);
