@@ -261,3 +261,13 @@ func TestProfitDoesNotMixAChangeIntoItsReads(t *testing.T) {
 	api.wantProfit("2027-01", `{"salesCents":15936,"rentCents":0,"payCents":7968,"employerCostsCents":2390,`+
 		`"costsCents":0,"profitCents":5578,"missing":null}`)
 }
+
+// The rate is named for the month asked, even when nothing needs it yet.
+func TestEmptyMonthWithoutAnEmployerCostRate(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.wantStatus(http.MethodDelete, "/api/employer-cost-rates/2000-01-01", http.StatusNoContent)
+
+	api.wantProfit("2027-03", `{"salesCents":0,"rentCents":0,"payCents":0,"employerCostsCents":null,`+
+		`"costsCents":0,"profitCents":null,"missing":{"what":"employerCostRate","day":"2027-03-01"}}`)
+}
