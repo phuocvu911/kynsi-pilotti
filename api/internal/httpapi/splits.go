@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/splits"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/workers"
 )
 
 func listSplits(db *pgxpool.Pool) http.HandlerFunc {
@@ -60,6 +61,8 @@ func answerSplitChange(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, workers.ErrKept):
+		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, splits.ErrInvalidPercentage):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, splits.ErrNoEmployee), errors.Is(err, splits.ErrNoSplit):

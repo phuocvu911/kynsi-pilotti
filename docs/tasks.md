@@ -65,6 +65,12 @@ The database and money tasks go to Hoang for review, about one or two a day.
 
 - [x] `feat(api)`: a command that fills an empty database with demo data
 
+## Workers who leave
+
+- [x] `feat(workers)`: the API renames a worker, removes one from the app while keeping everything about them, and gives their record
+- [ ] `feat(workers)`: the owner renames and removes workers on the workers screen
+- [ ] `feat(workers)`: the archive screen, by the year of each last day
+
 ## Putting it online, waiting for Hoang
 
 On 29 December Hoang decided to test locally first and deploy later. Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers.

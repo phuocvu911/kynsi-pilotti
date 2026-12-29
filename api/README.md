@@ -69,10 +69,29 @@ Every other path under `/api/` answers 401 without a valid access token. Add new
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/workers` | 200 with `{"workers": [{"id", "name", "kind"}]}` in alphabetical order |
+| `GET /api/workers` | 200 with `{"workers": [{"id", "name", "kind", "lastDay"}]}` in alphabetical order |
 | `POST /api/workers` with `{"name", "kind"}` | 201 with the worker, 400 if the name or kind is invalid, or 409 if the name is taken |
+| `PUT /api/workers/{id}` with `{"name"}` | 200 with the worker, 400 if the name is invalid, 404 if there is no such worker, or 409 if the name is taken |
+| `PUT /api/workers/{id}/last-day` with `{"lastDay"}` | 204, also if already removed with that day, 400 if the day is invalid or after today, 404 if there is no such worker, or 409 with `latestSale` if they sold something later, with `invoicedMonth` if rent is invoiced for a later month, or with `lastDay` if they were removed with another day |
+| `GET /api/workers/{id}/record` | 200 with everything kept about the worker, or 404 if there is no such worker |
+
+Renaming follows the rules for a new name. It does not change invoices already made: they carry the renter's billing name, copied when they were made.
 
 `kind` is `employee` or `chair_renter`. Two names that differ only in capital letters count as the same.
+
+### Removed workers
+
+Saving a `lastDay`, the worker's last day at the salon, removes them from the app, but **deletes nothing**: everything about them is kept for at least 6 years, and nothing purges it. No figure changes. It can't be undone or changed through the API.
+
+A removed worker stays in `GET /api/workers`, with `lastDay`, because past months still show their name. The field is left out for the others. They can't be renamed, and their name is free for someone else.
+
+What can still be done for them, so that no month is left unable to close: sales up to `lastDay` can be saved and corrected, a percentage can start on a day up to it, a renter's details can be saved, and rent can be invoiced for months up to its month. Deleting a percentage or a correction of theirs answers 409. Anything else answers 404, as for a worker who never existed.
+
+The last day can't be before a day they sold something or had a correction for, where a total of nothing doesn't count, or before the month of their latest invoice that is not credited. Invoices for months after the current one don't count.
+
+### A worker's record
+
+`GET /api/workers/{id}/record` is what the archive shows, such as to a tax inspector: `{"worker", "sales", "months", "splits", "corrections", "renter", "invoices"}`. `sales` are the daily totals, `months` the shares as `GET /api/shares` calculates them, each with `month` and `closed`, and `corrections` also say their `paidMonth`. `renter` is `null` without details, and `invoices` includes the credit notes. A new table that refers to `workers` belongs in it too, and a test fails until it is there.
 
 ## Daily sales
 
@@ -89,7 +108,7 @@ Amounts include VAT, up to €100,000. Saving again replaces the total. A chair 
 | --- | --- |
 | `GET /api/splits` | 200 with `{"splits": [{"workerId", "from", "basisPoints"}]}` |
 | `PUT /api/splits/2027-01-01/{workerId}` with `{"basisPoints"}` | 204, 400 if the day or percentage is invalid, or 404 if there is no such employee |
-| `DELETE /api/splits/2027-01-01/{workerId}` | 204, 400 if the day is invalid, or 404 if no percentage of that employee starts then |
+| `DELETE /api/splits/2027-01-01/{workerId}` | 204, 400 if the day is invalid, or 404 if no percentage of that employee starts then, or 409 if they have been removed |
 
 A percentage applies to sales without VAT, from its day until the employee's next one. It is written in basis points, hundredths of a percent: 5000 is 50%. Saving again for the same day replaces it.
 
@@ -135,7 +154,7 @@ Sales, percentages and VAT rates that start or fall in a closed month can't be s
 | --- | --- |
 | `GET /api/corrections/2027-02` | 200 with `{"corrections": [{"id", "workerId", "day", "amountCents"}]}`, those paid in that month, or 400 if the month is invalid |
 | `PUT /api/corrections/{id}` with `{"workerId", "day", "amountCents"}` | 204, 400 if a value is invalid, 404 if there is no such employee, or 409 if it can't be corrected |
-| `DELETE /api/corrections/{id}` | 204, 404 if there is none, or 409 if it is in a closed month or if the other corrections would take back more than was sold |
+| `DELETE /api/corrections/{id}` | 204, 404 if there is none, or 409 if its employee has been removed, if it is in a closed month or if the other corrections would take back more than was sold |
 
 A correction adds `amountCents`, including VAT, to an employee's sales on a day in a closed month. A negative amount takes sales back, but never more than was sold that day. The VAT rate and percentage of that day apply, and the share is paid in the month after the newest closed one.
 

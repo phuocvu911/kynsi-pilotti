@@ -111,6 +111,18 @@ func SaveRenter(ctx context.Context, pool *pgxpool.Pool, workerID int64, r Rente
 	return err
 }
 
+// GetRenter returns a worker's details for rent invoices, or nil when none were entered.
+func GetRenter(ctx context.Context, tx pgx.Tx, workerID int64) (*Renter, error) {
+	var r Renter
+	err := tx.QueryRow(ctx, `SELECT name, business_id, street, postal_code, city, rent_cents, charges_vat
+		FROM renters WHERE worker_id = $1`, workerID).
+		Scan(&r.Name, &r.BusinessID, &r.Street, &r.PostalCode, &r.City, &r.RentCents, &r.ChargesVAT)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &r, err
+}
+
 // ListRenters returns every chair renter in alphabetical order.
 func ListRenters(ctx context.Context, pool *pgxpool.Pool) ([]WorkerRenter, error) {
 	// A failed query is reported by CollectRows.

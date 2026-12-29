@@ -79,7 +79,11 @@ func Create(ctx context.Context, pool *pgxpool.Pool, workerID int64, month, toda
 				COALESCE(rent_cents, 0), COALESCE(charges_vat, false),
 				(SELECT basis_points FROM vat_rates WHERE start_date <= $2 ORDER BY start_date DESC LIMIT 1)
 			FROM workers LEFT JOIN renters ON worker_id = id LEFT JOIN business ON true
-			WHERE id = $1 AND kind = 'chair_renter'`, workerID, lastDay(month)).
+			WHERE id = $1 AND kind = 'chair_renter'
+				-- A removed renter pays for the months up to the one of their last day.
+				AND (last_day IS NULL OR $3 <= last_day)
+			-- Waits for a removal in progress, and then sees the last day that it saved.
+			FOR SHARE OF workers`, workerID, lastDay(month), month).
 			Scan(&hasBusiness, &hasRenter,
 				&seller.Name, &seller.BusinessID, &seller.Street, &seller.PostalCode, &seller.City, &seller.IBAN,
 				&buyer.Name, &buyer.BusinessID, &buyer.Street, &buyer.PostalCode, &buyer.City,
@@ -163,6 +167,11 @@ func Get(ctx context.Context, pool *pgxpool.Pool, number int64) (Invoice, error)
 // List returns every invoice and credit note, the newest first.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Invoice, error) {
 	return find(ctx, pool, "true")
+}
+
+// ForWorker returns every invoice and credit note of a worker, the newest first.
+func ForWorker(ctx context.Context, tx pgx.Tx, workerID int64) ([]Invoice, error) {
+	return find(ctx, tx, "worker_id = $1", workerID)
 }
 
 // querier is a pool or a transaction.
