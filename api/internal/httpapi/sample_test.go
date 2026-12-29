@@ -24,6 +24,20 @@ func (a *testAPI) fill(now string) error {
 	return sample.Fill(a.t.Context(), a.pool, parsed)
 }
 
+// An empty month can be closed, and then nothing can be added to it.
+func TestSampleDataIsRefusedWhenTheDatabaseHasAClosedMonth(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-02-10T10:00:00+02:00"))
+	api.wantStatusFor(http.MethodPut, "/api/closed-months/2026-12", closing(), http.StatusNoContent)
+
+	if err := api.fill("2027-02-10T10:00:00+02:00"); !errors.Is(err, sample.ErrNotEmpty) {
+		t.Fatalf("got %v, want ErrNotEmpty", err)
+	}
+	api.wantAnswer(http.MethodGet, "/api/workers", "", http.StatusOK, `{"workers":[]}`)
+	api.wantAnswer(http.MethodGet, "/api/business", "", http.StatusOK, `{"business":null}`)
+	api.wantAnswer(http.MethodGet, "/api/closed-months", "", http.StatusOK, `{"closedThrough":"2026-12"}`)
+}
+
 func (a *testAPI) get(path string, into any) {
 	a.t.Helper()
 	status, body := a.do(http.MethodGet, path, "")
