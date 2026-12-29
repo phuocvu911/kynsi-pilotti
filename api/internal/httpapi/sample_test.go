@@ -1,12 +1,16 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sample"
 )
@@ -167,6 +171,42 @@ func TestSampleSalesAreOnEveryOpenDayUntilYesterday(t *testing.T) {
 	for _, day := range []time.Time{date(2026, time.November, 30), date(2027, time.February, 10)} {
 		if totals := api.salesOn(day); len(totals) != 0 {
 			t.Errorf("%s has sales %v", day.Format(time.DateOnly), totals)
+		}
+	}
+}
+
+// A new server's database has no data yet either, so only where it is tells it apart.
+func TestSampleDataIsOnlyForADatabaseOnThisComputer(t *testing.T) {
+	t.Parallel()
+	// Nothing listens on port 1.
+	for hosts, isLocal := range map[string]bool{
+		"db.example.com":             false,
+		"192.0.2.1":                  false,
+		"localhost,db.example.com":   false,
+		"db.example.com,localhost":   false,
+		"localhost:1":                true,
+		"127.0.0.1:1":                true,
+		"[::1]:1":                    true,
+		"%2Fno-such-socket-folder:1": true,
+	} {
+		config, err := pgxpool.ParseConfig("postgres://kynsi@" + hosts + "/kynsi?sslmode=disable")
+		if err != nil {
+			t.Fatalf("parse %s: %v", hosts, err)
+		}
+		hasTried := false
+		config.BeforeConnect = func(context.Context, *pgx.ConnConfig) error {
+			hasTried = true
+			return errors.New("the test connects to nothing")
+		}
+		pool, err := pgxpool.NewWithConfig(t.Context(), config)
+		if err != nil {
+			t.Fatalf("create pool for %s: %v", hosts, err)
+		}
+		t.Cleanup(pool.Close)
+
+		err = sample.Fill(t.Context(), pool, time.Now())
+		if err == nil || errors.Is(err, sample.ErrNotLocal) == isLocal || hasTried != isLocal {
+			t.Errorf("%s: got %v and tried to connect %t, want local %t", hosts, err, hasTried, isLocal)
 		}
 	}
 }
