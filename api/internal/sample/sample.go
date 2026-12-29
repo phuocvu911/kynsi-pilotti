@@ -11,6 +11,7 @@ import (
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/billing"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/corrections"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/invoices"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/months"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sales"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/shares"
@@ -36,7 +37,36 @@ var employees = []employee{
 	{name: "Sofia", dayOff: time.Wednesday, basisPoints: 6000},
 }
 
-var renterNames = []string{"Anh", "Bao"}
+var salon = billing.Business{
+	Address: billing.Address{
+		Name: "Kynsistudio Malli", BusinessID: "1234567-1",
+		Street: "Mallikatu 1 A", PostalCode: "00100", City: "Helsinki",
+	},
+	// A published example account.
+	IBAN: "FI2112345600000785",
+}
+
+type chairRenter struct {
+	name    string
+	details billing.Renter
+}
+
+var renters = []chairRenter{
+	{name: "Anh", details: billing.Renter{
+		Address: billing.Address{
+			Name: "Tmi Anh Nguyễn", BusinessID: "7654321-2",
+			Street: "Esimerkkitie 5", PostalCode: "33100", City: "Tampere",
+		},
+		RentCents: 500_00, ChargesVAT: true,
+	}},
+	{name: "Bao", details: billing.Renter{
+		Address:   billing.Address{Name: "Tmi Bao Tran", Street: "Esimerkkitie 7", PostalCode: "33100", City: "Tampere"},
+		RentCents: 650_00,
+	}},
+}
+
+// The first renter's invoice for the month before the current one has this rent by mistake.
+const wrongRentCents = 520_00
 
 // The one correction takes back part of a sale of this employee.
 const (
@@ -54,7 +84,11 @@ func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	current := today.AddDate(0, 0, 1-today.Day())
 	first := current.AddDate(0, -2, 0)
 
-	if _, err := addWorkers(ctx, pool, renterNames, workers.ChairRenter); err != nil {
+	if err := billing.SaveBusiness(ctx, pool, salon); err != nil {
+		return fmt.Errorf("save business details: %w", err)
+	}
+	renterIDs, err := addRenters(ctx, pool)
+	if err != nil {
 		return err
 	}
 	ids, err := addEmployees(ctx, pool, first, current)
@@ -67,7 +101,10 @@ func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	if err := closeMonth(ctx, pool, first, now); err != nil {
 		return err
 	}
-	return addCorrection(ctx, pool, ids, first)
+	if err := addCorrection(ctx, pool, ids, first); err != nil {
+		return err
+	}
+	return addInvoices(ctx, pool, renterIDs, first, current.AddDate(0, -1, 0))
 }
 
 func checkEmpty(ctx context.Context, pool *pgxpool.Pool) error {
@@ -93,6 +130,24 @@ func addWorkers(ctx context.Context, pool *pgxpool.Pool, names []string, kind wo
 			return nil, fmt.Errorf("add worker %s: %w", name, err)
 		}
 		ids = append(ids, worker.ID)
+	}
+	return ids, nil
+}
+
+// addRenters returns their ids in the order of renters.
+func addRenters(ctx context.Context, pool *pgxpool.Pool) ([]int64, error) {
+	names := []string{}
+	for _, r := range renters {
+		names = append(names, r.name)
+	}
+	ids, err := addWorkers(ctx, pool, names, workers.ChairRenter)
+	if err != nil {
+		return nil, err
+	}
+	for i, r := range renters {
+		if err := billing.SaveRenter(ctx, pool, ids[i], r.details); err != nil {
+			return nil, fmt.Errorf("save the details of %s: %w", r.name, err)
+		}
 	}
 	return ids, nil
 }
@@ -182,4 +237,49 @@ func addCorrection(ctx context.Context, pool *pgxpool.Pool, ids []int64, first t
 		}
 	}
 	return nil
+}
+
+// addInvoices bills both of the two months before the current one, on their first day. The first
+// renter's later invoice is wrong, so it is credited and made again the next day. The order keeps
+// the invoice numbers rising with their dates.
+func addInvoices(ctx context.Context, pool *pgxpool.Pool, ids []int64, first, second time.Time) error {
+	for _, id := range ids {
+		if _, err := bill(ctx, pool, id, first, first); err != nil {
+			return err
+		}
+	}
+
+	wrong := renters[0].details
+	wrong.RentCents = wrongRentCents
+	if err := billing.SaveRenter(ctx, pool, ids[0], wrong); err != nil {
+		return fmt.Errorf("save the wrong rent: %w", err)
+	}
+	var toCredit int64
+	for i, id := range ids {
+		invoice, err := bill(ctx, pool, id, second, second)
+		if err != nil {
+			return err
+		}
+		if i == 0 {
+			toCredit = invoice.Number
+		}
+	}
+
+	nextDay := second.AddDate(0, 0, 1)
+	if _, _, err := invoices.Credit(ctx, pool, toCredit, nextDay); err != nil {
+		return fmt.Errorf("credit invoice %d: %w", toCredit, err)
+	}
+	if err := billing.SaveRenter(ctx, pool, ids[0], renters[0].details); err != nil {
+		return fmt.Errorf("save the right rent: %w", err)
+	}
+	_, err := bill(ctx, pool, ids[0], second, nextDay)
+	return err
+}
+
+func bill(ctx context.Context, pool *pgxpool.Pool, workerID int64, month, today time.Time) (invoices.Invoice, error) {
+	invoice, _, err := invoices.Create(ctx, pool, workerID, month, today)
+	if err != nil {
+		return invoices.Invoice{}, fmt.Errorf("bill %s: %w", month.Format("2006-01"), err)
+	}
+	return invoice, nil
 }
