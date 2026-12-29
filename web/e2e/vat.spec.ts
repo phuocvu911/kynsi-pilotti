@@ -85,8 +85,17 @@ test("the owner changes the VAT rate from a day", async ({ page }) => {
   await expect(page.getByText("10 % since 1 Feb 2027")).toBeVisible();
   await expect(estimate(page)).toContainText("10,00 €");
 
-  page.once("dialog", (dialog) => void dialog.accept());
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.accept();
+  });
   await page.getByRole("button", { name: "Remove 10 % from 1 Feb 2027" }).click();
+  await expect
+    .poll(() => question)
+    .toContain(
+      "Sales since then will use the rate before it, if there is one. New rent invoices with VAT need a rate.",
+    );
   await expect(page.getByText("25,5 % since 1 Sept 2024")).toBeVisible();
   await expect(estimate(page)).toContainText("22,35 €");
 });
@@ -114,6 +123,32 @@ test("a day without a VAT rate is named", async ({ page }) => {
   await expect(estimate(page)).toContainText("not known yet");
   await expect(page.getByText("No VAT rate yet")).toBeVisible();
   await page.getByRole("button", { name: "Set VAT rate" }).click();
+  await page.getByLabel("Percentage").fill("25,5");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(estimate(page)).toContainText("20,32 €");
+});
+
+test("the VAT rate is opened on the month it is missing in", async ({ page }) => {
+  await sell(page, "2027-01-30", 10000);
+  expect((await page.request.delete("/api/vat-rates/2024-09-01")).status()).toBe(204);
+  for (const from of ["Split", "Profit"]) {
+    await page.getByRole("link", { name: from, exact: true }).click();
+    await page.getByRole("button", { name: "Previous month" }).click();
+    await page.getByRole("link", { name: "Set a VAT rate" }).click();
+    await expect(page.getByRole("heading", { name: "VAT", exact: true })).toBeFocused();
+    await expect(estimate(page)).toContainText("January 2027");
+    await expect(estimate(page)).toContainText("No VAT rate on 30 Jan 2027");
+  }
+});
+
+test("a first VAT rate set from a month covers that month", async ({ page }) => {
+  await sell(page, "2027-01-30", 10000);
+  expect((await page.request.delete("/api/vat-rates/2024-09-01")).status()).toBe(204);
+  await page.getByRole("link", { name: "Split", exact: true }).click();
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await page.getByRole("link", { name: "Set a VAT rate" }).click();
+  await page.getByRole("button", { name: "Set VAT rate" }).click();
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-01-01");
   await page.getByLabel("Percentage").fill("25,5");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(estimate(page)).toContainText("20,32 €");
