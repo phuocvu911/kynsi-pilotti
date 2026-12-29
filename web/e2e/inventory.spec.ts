@@ -1075,3 +1075,62 @@ test("a screen reader hears it when a count fails a second time", async ({ page 
   lose();
   await expect(announced(page)).toHaveText("Gel polish is not saved");
 });
+
+// Says when the list is asked for.
+function listRequests(page: Page) {
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().endsWith("/api/inventory")) {
+      asked.push(request.url());
+    }
+  });
+  return asked;
+}
+
+test("the list waits for a newer count that an answer sends", async ({ page }) => {
+  await openInventory(page, gel);
+  const releases: (() => void)[] = [];
+  await page.route("**/api/inventory/*", async (route) => {
+    await new Promise<void>((resolve) => releases.push(resolve));
+    await route.fallback();
+  });
+  page.once("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await expect.poll(() => releases.length).toBe(1);
+  await more(page, "Gel polish").click();
+  await tab(page, "Sales").click();
+  await openScreen(page, "Inventory");
+  const asked = listRequests(page);
+
+  // The first answer sends the second count, and the list waits for that one too.
+  releases[0]?.();
+  await expect.poll(() => releases.length).toBe(2);
+  await page.waitForTimeout(500);
+  expect(asked).toEqual([]);
+  await expect(page.getByText("Loading…")).toBeVisible();
+  releases[1]?.();
+  await expect(count(page, "Gel polish")).toHaveText("16");
+});
+
+test("the list waits for a removal that is on its way", async ({ page }) => {
+  await openInventory(page, gel);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  page.once("dialog", (dialog) => void dialog.accept());
+  const request = page.waitForRequest((request) => request.method() === "DELETE");
+  await remove(page, "Gel polish").click();
+  await request;
+  await tab(page, "Sales").click();
+  const asked = listRequests(page);
+  await openScreen(page, "Inventory");
+
+  await page.waitForTimeout(500);
+  expect(asked).toEqual([]);
+  await expect(page.getByText("Loading…")).toBeVisible();
+  release();
+  await expect(page.getByText("Add your first item")).toBeVisible();
+});
