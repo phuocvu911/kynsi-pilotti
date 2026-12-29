@@ -304,7 +304,8 @@ async function hold(page: Page, url: string) {
   const held = new Promise<void>((resolve) => (letGo = resolve));
   await page.route(url, async (route) => {
     await held;
-    await route.fallback();
+    // The page may have given up on it meanwhile.
+    await route.fallback().catch(() => {});
   });
   return letGo;
 }
@@ -499,6 +500,79 @@ test("a removal that turns out to have worked closes the form of the removed cos
   await expect(page.getByLabel("Name")).toBeHidden();
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
   await expect(card(page)).not.toContainText("Gel");
+});
+
+// Removes Gel without an answer. The list after it comes only when let go.
+async function removeGelUnanswered(page: Page) {
+  const sendList = await hold(page, "**/api/costs/2027-02");
+  await page.route("**/api/costs/*-*-*-*-*", (route) =>
+    route.request().method() === "DELETE" ? loseAnswer(route) : route.fallback(),
+  );
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "is removed" })).toBeVisible();
+  return sendList;
+}
+
+const removed = (page: Page) => page.getByRole("status").filter({ hasText: "Removed" });
+
+test("a save of a cost whose removal got no answer is not lost from sight", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  const sendList = await removeGelUnanswered(page);
+  await fill(page, { amount: "130" });
+  const answerSave = await hold(page, "**/api/costs/*-*-*-*-*");
+  await save(page);
+  await expect(submit(page)).toHaveText("Sending…");
+  sendList();
+  await expect(card(page)).toContainText("Not in this month’s list now.");
+  await expect(removed(page)).toBeHidden();
+  answerSave();
+  await expect(saved(page)).toContainText("Saved, looking good!");
+  await expect(costs(page)).toHaveText([/Gel.*130,00/]);
+});
+
+test("a removal without an answer does not replace the message of a later save", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Phone bill", amount: "29,90" });
+  const sendList = await removeGelUnanswered(page);
+  await save(page);
+  await expect(saved(page)).toContainText("All done, it’s in!");
+  sendList();
+  await expect(costs(page)).toHaveText([/Phone bill/]);
+  await expect(saved(page)).toContainText("All done, it’s in!");
+  await expect(removed(page)).toBeHidden();
+});
+
+test("a removal that turns out to have worked leaves the form of another cost open", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Phone bill", amount: "29,90" });
+  await save(page);
+  await page.getByRole("button", { name: /^Change Phone bill/ }).click();
+  const sendList = await removeGelUnanswered(page);
+  sendList();
+  await expect(removed(page)).toBeVisible();
+  await expect(page.getByLabel("Name")).toHaveValue("Phone bill");
+});
+
+test("the focus does not get lost when a form closes by itself", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  const sendList = await removeGelUnanswered(page);
+  await page.getByLabel("Name").focus();
+  sendList();
+  await expect(page.getByLabel("Name")).toBeHidden();
+  await expect(removed(page)).toBeFocused();
 });
 
 test("removing again what is already gone counts as removed", async ({ page }) => {
