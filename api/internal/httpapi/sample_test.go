@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -402,5 +403,45 @@ func TestSampleDataWorksOnTheFirstOfAMonth(t *testing.T) {
 				t.Errorf("got corrections %v and invoices per month %v", paid.Corrections, perMonth)
 			}
 		})
+	}
+}
+
+func TestSampleDataIsRefusedWhenTheDatabaseHasInventory(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-02-10T10:00:00+02:00"))
+	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":1}`)
+
+	if err := api.fill("2027-02-10T10:00:00+02:00"); !errors.Is(err, sample.ErrNotEmpty) {
+		t.Fatalf("got %v, want ErrNotEmpty", err)
+	}
+	api.wantAnswer(http.MethodGet, "/api/workers", "", http.StatusOK, `{"workers":[]}`)
+}
+
+func TestSampleDataHasInventoryWithTwoLowItems(t *testing.T) {
+	t.Parallel()
+	const now = "2027-02-10T10:00:00+02:00"
+	api := newLoggedInAPI(t, at(t, now))
+	if err := api.fill(now); err != nil {
+		t.Fatalf("fill: %v", err)
+	}
+
+	var answer struct {
+		Items []struct {
+			Name, Kind string
+			Count      int
+			Low        bool
+		}
+	}
+	api.get("/api/inventory", &answer)
+	list := []string{}
+	for _, item := range answer.Items {
+		list = append(list, fmt.Sprintf("%s %s %d %t", item.Name, item.Kind, item.Count, item.Low))
+	}
+	want := []string{
+		"Fake nails usedUp 2 true", "Paper towels usedUp 4 true",
+		"Acetone usedUp 3 false", "Gel polish usedUp 14 false", "Scissors lasts 6 false", "UV lamps lasts 3 false",
+	}
+	if !slices.Equal(list, want) {
+		t.Errorf("got %v, want %v", list, want)
 	}
 }
