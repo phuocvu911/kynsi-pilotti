@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/cents"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/costs"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/employer"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/shares"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/vat"
@@ -51,6 +52,10 @@ func estimate(ctx context.Context, tx pgx.Tx, first time.Time) (Estimate, error)
 	if err != nil {
 		return Estimate{}, err
 	}
+	costsCents, err := costs.SumWithoutVAT(ctx, tx, first)
+	if err != nil {
+		return Estimate{}, err
+	}
 	rate, err := employer.RateOn(ctx, tx, first)
 	if err != nil {
 		return Estimate{}, err
@@ -64,6 +69,7 @@ func estimate(ctx context.Context, tx pgx.Tx, first time.Time) (Estimate, error)
 	employerCosts := cents.Round(big.NewRat(pay**rate, 10000))
 	result := Estimate{
 		SalesCents: &sales, RentCents: vatEstimate.RentCents, PayCents: &pay, EmployerCostsCents: &employerCosts,
+		CostsCents: costsCents,
 	}
 	// The sum of the amounts shown, so that the owner can add them up.
 	result.ProfitCents = new(sales + result.RentCents - pay - employerCosts - result.CostsCents)
