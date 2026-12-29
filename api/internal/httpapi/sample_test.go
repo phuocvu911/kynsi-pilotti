@@ -404,3 +404,14 @@ func TestSampleDataWorksOnTheFirstOfAMonth(t *testing.T) {
 		})
 	}
 }
+
+func TestSampleDataIsRefusedWhenTheDatabaseHasInventory(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-02-10T10:00:00+02:00"))
+	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":1}`)
+
+	if err := api.fill("2027-02-10T10:00:00+02:00"); !errors.Is(err, sample.ErrNotEmpty) {
+		t.Fatalf("got %v, want ErrNotEmpty", err)
+	}
+	api.wantAnswer(http.MethodGet, "/api/workers", "", http.StatusOK, `{"workers":[]}`)
+}
