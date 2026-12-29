@@ -4,6 +4,7 @@ import { Costs } from "@/Costs";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { More } from "@/More";
+import { Profit } from "@/Profit";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
@@ -16,6 +17,7 @@ const screens = {
   "#sales": { tab: "#sales", Screen: Sales },
   "#split": { tab: "#split", Screen: Split },
   "#costs": { tab: "#costs", Screen: Costs },
+  "#profit": { tab: "#profit", Screen: Profit },
   "#more": { tab: "#more", Screen: More },
   "#rent": { tab: "#more", Screen: Rent },
   "#vat": { tab: "#more", Screen: Vat },
@@ -26,6 +28,7 @@ const tabs = [
   { hash: "#sales", label: "Sales" },
   { hash: "#split", label: "Split" },
   { hash: "#costs", label: "Costs" },
+  { hash: "#profit", label: "Profit" },
   { hash: "#more", label: "More" },
 ];
 

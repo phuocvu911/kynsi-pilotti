@@ -197,7 +197,7 @@ test("five screens and large amounts fit a narrow phone", async ({ page }) => {
   await expect(estimate(page)).toContainText("−11 500,00 €");
 
   const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
-  await expect(links).toHaveText(["Sales", "Split", "Costs", "More"]);
+  await expect(links).toHaveText(["Sales", "Split", "Costs", "Profit", "More"]);
   for (const link of await links.all()) {
     const box = await link.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -285,7 +285,7 @@ for (const width of [320, 390]) {
     await page.reload();
     await page.addStyleTag({ content: "html { font-size: 200% }" });
     const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
-    for (const name of ["Sales", "Split", "Costs", "Rent", "VAT", "Workers"] as const) {
+    for (const name of ["Sales", "Split", "Costs", "Profit", "Rent", "VAT", "Workers"] as const) {
       const behindMore = name === "Rent" || name === "VAT" || name === "Workers";
       const link = links.filter({ hasText: behindMore ? "More" : name });
       // Fails when another tab covers this one.
