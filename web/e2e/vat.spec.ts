@@ -66,7 +66,7 @@ test("the owner changes the VAT rate from a day", async ({ page }) => {
   await expect(page.getByText("25,5 % since 1 Sept 2024")).toBeVisible();
   await change(page);
   await page.getByLabel("Percentage").fill("10");
-  await expect(page.getByLabel("From")).toHaveValue("2027-02-01");
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-02-01");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status")).toContainText(["Saved"]);
   await expect(page.getByText("10 % since 1 Feb 2027")).toBeVisible();
@@ -85,7 +85,7 @@ test("the rate of a closed month can't be changed", async ({ page }) => {
   await openVat(page);
   await change(page);
   await page.getByLabel("Percentage").fill("10");
-  await page.getByLabel("From").fill("2027-01-15");
+  await page.getByLabel("From", { exact: true }).fill("2027-01-15");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("Not saved. That day is in a closed month.");
   await expect(page.getByLabel("Percentage")).toHaveValue("10");
@@ -136,4 +136,66 @@ test("an estimate that can't be loaded can be tried again", async ({ page }) => 
   await page.unroute("**/api/vat/*");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(estimate(page)).toContainText("251,00 €");
+});
+
+async function estimateIs(page: Page, amounts: object) {
+  await page.route("**/api/vat/2027-02", (route) =>
+    route.fulfill({
+      json: {
+        salesCents: 25100,
+        salesVatCents: 5100,
+        rentCents: 0,
+        rentVatCents: 0,
+        noRateOn: null,
+        ...amounts,
+      },
+    }),
+  );
+}
+
+// A credit note takes its invoice off, so rent can add up to less than nothing.
+test("rent below zero is taken off the estimate", async ({ page }) => {
+  await estimateIs(page, { rentCents: -115000, rentVatCents: -12750 });
+  await openVat(page);
+  await expect(estimate(page)).toContainText("−1 150,00 €");
+  await expect(estimate(page)).toContainText("−127,50 €");
+  await expect(estimate(page)).toContainText("−76,50 €");
+});
+
+test("an estimate that is not loaded again after a change says so", async ({ page }) => {
+  await sell(page, "2027-02-01", 11000);
+  await openVat(page);
+  await change(page);
+  await page.route("**/api/vat/2027-02", (route) => route.abort());
+  await page.getByLabel("Percentage").fill("10");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("This list may be out of date.");
+  await expect(estimate(page)).toContainText("22,35 €");
+
+  await page.unroute("**/api/vat/2027-02");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(estimate(page)).toContainText("10,00 €");
+  await expect(page.getByRole("alert")).toBeHidden();
+});
+
+test("five screens and large amounts fit a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await estimateIs(page, {
+    salesCents: 12345678,
+    salesVatCents: 2508487,
+    rentCents: -1150000,
+    rentVatCents: -293250,
+  });
+  await openVat(page);
+  await expect(estimate(page)).toContainText("−11 500,00 €");
+
+  const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
+  await expect(links).toHaveText(["Sales", "Split", "Rent", "VAT", "Workers"]);
+  for (const link of await links.all()) {
+    const box = await link.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box && box.x + box.width).toBeLessThanOrEqual(320);
+  }
+  // As text, because these files are type-checked without the DOM.
+  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
 });
