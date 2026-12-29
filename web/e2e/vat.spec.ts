@@ -141,6 +141,19 @@ test("the VAT rate is opened on the month it is missing in", async ({ page }) =>
   }
 });
 
+test("a first VAT rate set from a month covers that month", async ({ page }) => {
+  await sell(page, "2027-01-30", 10000);
+  expect((await page.request.delete("/api/vat-rates/2024-09-01")).status()).toBe(204);
+  await page.getByRole("link", { name: "Split", exact: true }).click();
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await page.getByRole("link", { name: "Set a VAT rate" }).click();
+  await page.getByRole("button", { name: "Set VAT rate" }).click();
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-01-01");
+  await page.getByLabel("Percentage").fill("25,5");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(estimate(page)).toContainText("20,32 €");
+});
+
 test("leaving asks before a typed rate is lost", async ({ page }) => {
   await openVat(page);
   await change(page);
