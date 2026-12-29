@@ -1,0 +1,60 @@
+import { ChevronRight, Percent, ReceiptText, Users } from "lucide-react";
+import { cardClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
+import { ScreenHeading } from "@/ScreenHeading";
+
+// The screens that have no tab of their own.
+const links = [
+  {
+    href: "#rent",
+    label: "Rent",
+    line: "Invoices for your chair renters",
+    Icon: ReceiptText,
+  },
+  { href: "#vat", label: "VAT", line: "The estimate for a month, and the VAT rate", Icon: Percent },
+  {
+    href: "#workers",
+    label: "Workers",
+    line: "Employees, chair renters and percentages",
+    Icon: Users,
+  },
+];
+
+export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
+  return (
+    <>
+      <ScreenHeading focusOnOpen={focusOnOpen}>More</ScreenHeading>
+      <ul role="list" className={cn(cardClass, "@container gap-0 divide-y py-2")}>
+        {links.map(({ href, label, line, Icon }) => (
+          <li key={href}>
+            {/* The label alone names the link, and the line describes it. */}
+            <a
+              href={href}
+              aria-labelledby={`${label}-label`}
+              aria-describedby={`${label}-line`}
+              className="flex min-h-16 items-center gap-3 rounded-xl py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/80"
+            >
+              {/* With large text the words need the room of the icons. */}
+              <Icon
+                aria-hidden="true"
+                className="size-6 shrink-0 text-primary @max-[12rem]:hidden"
+              />
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span id={`${label}-label`} className="block text-lg font-medium">
+                  {label}
+                </span>
+                <span id={`${label}-line`} className="block text-sm text-muted-foreground">
+                  {line}
+                </span>
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-5 shrink-0 text-muted-foreground @max-[12rem]:hidden"
+              />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

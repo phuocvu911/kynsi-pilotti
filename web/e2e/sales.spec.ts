@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -112,7 +112,7 @@ test("the owner fills in a day that was missed", async ({ page }) => {
 
 test("leaving with an unsaved amount asks first", async ({ page }) => {
   await addWorkers(page, { Minna: "employee" });
-  await page.getByRole("link", { name: "Workers" }).click();
+  await openScreen(page, "Workers");
   await page.getByRole("link", { name: "Sales" }).click();
   const amount = page.getByLabel("Minna");
   await amount.fill("1.310");
@@ -125,7 +125,7 @@ test("leaving with an unsaved amount asks first", async ({ page }) => {
   const waysToLeave = [
     () => page.getByRole("button", { name: "Previous day" }).click(),
     () => page.getByLabel("Day", { exact: true }).fill("2027-01-05"),
-    () => page.getByRole("link", { name: "Workers" }).click(),
+    () => page.getByRole("link", { name: "More", exact: true }).click(),
     () => page.goBack(),
     () => page.getByRole("button", { name: "Log out" }).click(),
   ];
@@ -138,7 +138,7 @@ test("leaving with an unsaved amount asks first", async ({ page }) => {
 
   page.removeAllListeners("dialog");
   page.on("dialog", (dialog) => dialog.accept());
-  await page.getByRole("link", { name: "Workers" }).click();
+  await openScreen(page, "Workers");
   await expect(page.getByRole("heading", { name: "Workers" })).toBeVisible();
 });
 

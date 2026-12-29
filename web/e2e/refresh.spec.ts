@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(startFresh);
 
@@ -13,7 +13,7 @@ test("the owner stays logged in when the 15 minutes are over", async ({ page }) 
   await logIn(page);
   await expect(firstScreen(page)).toBeVisible();
 
-  await page.getByRole("link", { name: "Workers" }).click();
+  await openScreen(page, "Workers");
   await expect(page.getByText("No workers yet")).toBeVisible();
   await accessRunsOut(page);
   await page.getByLabel("Name").fill("Minna");

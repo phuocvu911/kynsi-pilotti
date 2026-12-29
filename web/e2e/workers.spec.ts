@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
   await logIn(page);
-  await page.getByRole("link", { name: "Workers" }).click();
+  await openScreen(page, "Workers");
 });
 
 test("the owner adds an employee and a chair renter, and both are saved", async ({ page }) => {

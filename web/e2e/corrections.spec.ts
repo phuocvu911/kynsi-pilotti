@@ -253,7 +253,7 @@ test("leaving asks before a typed correction is lost", async ({ page }) => {
   for (const leave of [
     page.getByRole("button", { name: "Previous month" }),
     page.getByRole("button", { name: "Close the form" }),
-    page.getByRole("link", { name: "Workers" }),
+    page.getByRole("link", { name: "More", exact: true }),
   ]) {
     let question = "";
     page.once("dialog", (dialog) => {
