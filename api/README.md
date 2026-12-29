@@ -27,7 +27,7 @@ curl http://localhost:8080/healthz
 
 Both commands bring the database schema up to date first.
 
-To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs and some rent invoices. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
+To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs, some inventory and some rent invoices. It refuses a database on another computer. It makes no login, so run `set-owner` too, before or after. **Never use it on a database that will hold the salon's real data.**
 
 - `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
@@ -171,6 +171,20 @@ A cost is something the salon paid for, such as gel, premises rent or a phone bi
 The id is a UUID that the app makes. Saving again with the same id replaces the cost, so the owner can correct it, and a repeat after a lost answer adds nothing twice.
 
 Closing a month does not lock its costs: closing is about the pay, and receipts often arrive late. Costs don't change the VAT estimate, which doesn't take off the VAT on purchases.
+
+## Inventory
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/inventory` | 200 with `{"items": [{"id", "name", "kind", "count", "warnAt", "low"}]}`, the low ones first, then by name |
+| `PUT /api/inventory/{id}` with `{"name", "kind", "count", "warnAt"}` | 204, 400 if a value is invalid or missing, 404 if the id is not a UUID, or 409 if the name is taken |
+| `DELETE /api/inventory/{id}` | 204, or 404 if there is none |
+
+`kind` is `usedUp` for what runs out, such as gel and paper, and `lasts` for what is only counted, such as scissors. `count` is a whole number from 0 to 100,000. So is `warnAt`, which what is used up must have, and what lasts must not (`null` or left out). `low` is true when a used-up item's count is at or below `warnAt`. The name is 1 to 100 characters, without the spaces around it. Two names that differ only in capital letters count as the same.
+
+The id is a UUID that the app makes. A `PUT` stores the whole item, or replaces the one with that id. The app sends the new count, not "one less", so a repeat after a lost answer changes nothing.
+
+No earlier counts or prices are kept, and the inventory is not linked to the costs.
 
 ## Employer costs
 

@@ -13,3 +13,4 @@
 - **Rent invoice**: the monthly PDF invoice sent to a chair renter.
 - **Used up**: inventory that runs out, such as gel, paper and fake nails. It has a low-stock warning.
 - **Lasts**: inventory that is only counted, such as scissors.
+- **Low**: used up inventory with no more left than its warning limit, which the owner sets for each item.
