@@ -33,6 +33,8 @@ func Save(ctx context.Context, pool *pgxpool.Pool, workerID int64, from time.Tim
 	}
 	tag, err := pool.Exec(ctx, `INSERT INTO splits (worker_id, start_date, basis_points)
 		SELECT id, $2, $3 FROM workers WHERE id = $1 AND kind = 'employee'
+			-- A removed employee can still need one for what they sold, so that its month can close.
+			AND (last_day IS NULL OR $2 <= last_day)
 		ON CONFLICT (worker_id, start_date) DO UPDATE SET basis_points = excluded.basis_points`,
 		workerID, from, basisPoints)
 	if err == nil && tag.RowsAffected() == 0 {

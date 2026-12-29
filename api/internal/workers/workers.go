@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -27,6 +28,9 @@ type Worker struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Kind Kind   `json:"kind"`
+	// LastDay is the last day at the salon of a removed worker, written as YYYY-MM-DD, and
+	// otherwise empty.
+	LastDay string `json:"lastDay,omitempty"`
 }
 
 const maxNameLength = 100
@@ -37,7 +41,25 @@ var (
 	ErrInvalidKind = errors.New(`the kind must be "employee" or "chair_renter"`)
 	ErrNameTaken   = errors.New("there is already a worker with that name")
 	ErrNoWorker    = errors.New("there is no such worker")
+	ErrInvalidDay  = errors.New("write the last day as YYYY-MM-DD")
+	ErrFutureDay   = errors.New("the last day can't be after today")
 )
+
+// SoldLaterError is returned for a last day before one that the worker sold something on.
+type SoldLaterError struct {
+	// LatestSale is written as YYYY-MM-DD.
+	LatestSale string
+}
+
+func (e *SoldLaterError) Error() string { return "the last day can't be before their latest sale" }
+
+// RemovedError is returned for a worker who has been removed with another last day.
+type RemovedError struct {
+	// LastDay is written as YYYY-MM-DD.
+	LastDay string
+}
+
+func (e *RemovedError) Error() string { return "they have been removed already" }
 
 // Add saves a new worker.
 func Add(ctx context.Context, pool *pgxpool.Pool, name string, kind Kind) (Worker, error) {
@@ -50,7 +72,7 @@ func Add(ctx context.Context, pool *pgxpool.Pool, name string, kind Kind) (Worke
 		return Worker{}, ErrInvalidKind
 	}
 	err = pool.QueryRow(ctx, `INSERT INTO workers (name, kind) VALUES ($1, $2)
-		ON CONFLICT (lower(name)) DO NOTHING RETURNING id`, worker.Name, worker.Kind).Scan(&worker.ID)
+		ON CONFLICT (lower(name)) WHERE last_day IS NULL DO NOTHING RETURNING id`, worker.Name, worker.Kind).Scan(&worker.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Worker{}, ErrNameTaken
 	}
@@ -65,7 +87,8 @@ func Rename(ctx context.Context, pool *pgxpool.Pool, id int64, name string) (Wor
 		return Worker{}, err
 	}
 	var worker Worker
-	err = pool.QueryRow(ctx, "UPDATE workers SET name = $2 WHERE id = $1 RETURNING id, name, kind", id, name).
+	err = pool.QueryRow(ctx, `UPDATE workers SET name = $2
+		WHERE id = $1 AND last_day IS NULL RETURNING id, name, kind`, id, name).
 		Scan(&worker.ID, &worker.Name, &worker.Kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Worker{}, ErrNoWorker
@@ -74,6 +97,45 @@ func Rename(ctx context.Context, pool *pgxpool.Pool, id int64, name string) (Wor
 		return Worker{}, ErrNameTaken
 	}
 	return worker, err
+}
+
+// Remove takes a worker out of the app after their last day at the salon. Everything about them
+// is kept. Removing them again with the same day changes nothing.
+func Remove(ctx context.Context, pool *pgxpool.Pool, id int64, lastDay, today time.Time) error {
+	// A year before this is a typing mistake, such as 0027.
+	if lastDay.Year() < 2000 {
+		return ErrInvalidDay
+	}
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		// The lock waits for sales being saved for them, so that the check below sees them.
+		var removed *time.Time
+		err := tx.QueryRow(ctx, "SELECT last_day FROM workers WHERE id = $1 FOR UPDATE", id).Scan(&removed)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return ErrNoWorker
+		case err != nil:
+			return err
+		case removed != nil && removed.Equal(lastDay):
+			return nil
+		case removed != nil:
+			return &RemovedError{LastDay: removed.Format(time.DateOnly)}
+		case lastDay.After(today):
+			return ErrFutureDay
+		}
+		var latest *time.Time
+		if err := tx.QueryRow(ctx, `SELECT max(day) FROM (
+				SELECT day FROM sales WHERE worker_id = $1
+				UNION ALL
+				SELECT sales_day FROM corrections WHERE worker_id = $1
+			) AS entries`, id).Scan(&latest); err != nil {
+			return err
+		}
+		if latest != nil && lastDay.Before(*latest) {
+			return &SoldLaterError{LatestSale: latest.Format(time.DateOnly)}
+		}
+		_, err = tx.Exec(ctx, "UPDATE workers SET last_day = $2 WHERE id = $1", id, lastDay)
+		return err
+	})
 }
 
 // cleanName removes the spaces around a name, and refuses what can't be one.
@@ -86,9 +148,11 @@ func cleanName(name string) (string, error) {
 	return name, nil
 }
 
-// List returns every worker in alphabetical order.
+// List returns every worker in alphabetical order, the removed ones too, because what they did is
+// still shown under their name.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Worker, error) {
 	// A failed query is reported by CollectRows.
-	rows, _ := pool.Query(ctx, "SELECT id, name, kind FROM workers ORDER BY lower(name)")
+	rows, _ := pool.Query(ctx, `SELECT id, name, kind, COALESCE(to_char(last_day, 'YYYY-MM-DD'), '')
+		FROM workers ORDER BY lower(name), id`)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Worker])
 }

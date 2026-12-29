@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/months"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/workers"
 )
 
@@ -82,6 +84,41 @@ func renameWorker(db *pgxpool.Pool) http.HandlerFunc {
 			internalError(w, r, err)
 		default:
 			writeJSON(w, http.StatusOK, worker)
+		}
+	}
+}
+
+func removeWorker(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := workerInPath(w, r)
+		if !ok {
+			return
+		}
+		var body struct{ LastDay string }
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body)
+		lastDay, dayErr := time.Parse(time.DateOnly, body.LastDay)
+		if err != nil || dayErr != nil {
+			writeError(w, http.StatusBadRequest, workers.ErrInvalidDay.Error())
+			return
+		}
+		err = workers.Remove(r.Context(), db, id, lastDay, months.Today(now()))
+		if later, ok := errors.AsType[*workers.SoldLaterError](err); ok {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "latestSale": later.LatestSale})
+			return
+		}
+		if removed, ok := errors.AsType[*workers.RemovedError](err); ok {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "lastDay": removed.LastDay})
+			return
+		}
+		switch {
+		case errors.Is(err, workers.ErrInvalidDay), errors.Is(err, workers.ErrFutureDay):
+			writeError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, workers.ErrNoWorker):
+			writeError(w, http.StatusNotFound, err.Error())
+		case err != nil:
+			internalError(w, r, err)
+		default:
+			w.WriteHeader(http.StatusNoContent)
 		}
 	}
 }
