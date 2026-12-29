@@ -211,7 +211,7 @@ export function CostForm({
             // icon and with some of the card's padding. A tap still opens the picker.
             className={cn(
               fieldClass,
-              "min-w-0 @max-[10rem]:-mx-[16px] @max-[10rem]:w-[calc(100%+32px)] @max-[10rem]:px-[8px] @max-[10rem]:[&::-webkit-calendar-picker-indicator]:hidden",
+              "min-w-0 @max-[10rem]:-mx-[20px] @max-[10rem]:w-[calc(100%+40px)] @max-[10rem]:px-[4px] @max-[10rem]:[&::-webkit-calendar-picker-indicator]:hidden",
             )}
           />
         </div>
