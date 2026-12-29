@@ -239,7 +239,7 @@ func addCorrection(ctx context.Context, pool *pgxpool.Pool, ids []int64, first t
 	return nil
 }
 
-// addInvoices bills both of the two months before the current one, on their first day. The first
+// addInvoices bills every renter for the two months before the current one, on their first day. The first
 // renter's later invoice is wrong, so it is credited and made again the next day. The order keeps
 // the invoice numbers rising with their dates.
 func addInvoices(ctx context.Context, pool *pgxpool.Pool, ids []int64, first, second time.Time) error {
