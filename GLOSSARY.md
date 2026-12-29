@@ -8,7 +8,7 @@
 - **Split percentage**: an employee's percentage of their sales without VAT, valid from a start date.
 - **Share**: the amount the split gives an employee, before wage taxes. It is not take-home pay.
 - **Employer costs**: what the salon pays on top of the shares, such as pension and insurances, as a percentage of them.
-- **Profit**: an estimate of what a month leaves: sales without VAT and chair rent, minus pay, employer costs and costs.
+- **Profit**: an estimate of what a month leaves: sales without VAT plus chair rent, minus pay, employer costs and costs.
 - **Closed month**: a month locked after people are paid.
 - **Rent invoice**: the monthly PDF invoice sent to a chair renter.
 - **Used up**: inventory that runs out, such as gel, paper and fake nails. It has a low-stock warning.

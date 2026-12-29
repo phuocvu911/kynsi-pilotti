@@ -33,7 +33,7 @@ On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up
 | --- | --- | --- |
 | Split | One percentage per employee, from a start date. Samples use 40% to 60% | Made up |
 | Card and Timma fees | The split is calculated before fees | Made up |
-| Rounding | Shares are rounded once a month. Profit adds up the rounded amounts it shows | Made up |
+| Rounding | Shares are rounded once a month. Profit adds up the rounded amounts it shows, and the employer costs are calculated from the rounded pay, because that is what is paid | Made up |
 | Correcting a closed month | The original date's VAT rate and percentage apply | Made up |
 | VAT on sales | 25.5% since 1 September 2024. The tax office's page names hairdressing, not nails | [Tax office: rates of VAT](https://vero.fi/en/businesses-and-corporations/taxes-and-charges/vat/rates-of-vat/) |
 | VAT on purchases | Not deducted in the VAT estimate | Made up |
