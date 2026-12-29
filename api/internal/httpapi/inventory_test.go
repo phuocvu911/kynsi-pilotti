@@ -128,3 +128,12 @@ func TestLowItemsComeFirstThenByName(t *testing.T) {
 		t.Errorf("got %v, want %v", names, want)
 	}
 }
+
+func TestItemIDThatIsNoUUIDIsNotFound(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	const noItem = `{"error":"there is no such item"}`
+	api.wantAnswer(http.MethodPut, "/api/inventory/1", `{"name":"Gel","kind":"lasts","count":1}`, http.StatusNotFound, noItem)
+	api.wantAnswer(http.MethodDelete, "/api/inventory/1", "", http.StatusNotFound, noItem)
+	api.wantInventory(`{"items":[]}`)
+}
