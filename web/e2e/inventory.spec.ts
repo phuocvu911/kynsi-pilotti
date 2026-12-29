@@ -719,3 +719,95 @@ test("a save that gets no answer at all can be tried again", async ({ page }) =>
   await expect(tryAgain(page)).toBeEnabled();
   await expect(page.getByRole("button", { name: "Close the form" })).toBeEnabled();
 });
+
+test("an item that is being removed can't be counted", async ({ page }) => {
+  await openInventory(page, gel);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove(page, "Gel polish").click();
+  // Counting it now would save it again.
+  await expect(more(page, "Gel polish")).toBeDisabled();
+  await expect(less(page, "Gel polish")).toBeDisabled();
+  release();
+  await expect(row(page, "Gel polish")).toHaveCount(0);
+});
+
+test("a count tapped just before the list is loaded again stays", async ({ page }) => {
+  await openInventory(page, gel, { name: "Scissors", count: 4 });
+  await page.route(`**/api/inventory/${itemId(2)}`, (route) => route.abort());
+  await change(page, "Scissors").click();
+  await countField(page).fill("5");
+  await save(page).click();
+  await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+  // The list's answer is slower than the wait after a tap.
+  await page.route("**/api/inventory", async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.fulfill({ response });
+  });
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await change(page, "Scissors").click();
+  await expect(count(page, "Gel polish")).toHaveText("15");
+  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+});
+
+test("a count kept for an item that is gone is dropped", async ({ page }) => {
+  await openInventory(page, gel);
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  await page.context().clearCookies();
+  await more(page, "Gel polish").click();
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+  // Removed meanwhile, on another phone.
+  const other = await page.context().browser()!.newPage();
+  await logIn(other);
+  await expect(other.getByRole("heading", { name: "Sales" })).toBeVisible();
+  await other.request.delete(`/api/inventory/${itemId(1)}`);
+  await other.close();
+
+  await page.getByLabel("Email").fill(owner.email);
+  await page.getByRole("textbox", { name: "Password" }).fill(owner.password);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByText("Add your first item")).toBeVisible();
+  // Nothing on screen is unsaved, so nothing is asked.
+  let asked = false;
+  page.on("dialog", (dialog) => {
+    asked = true;
+    void dialog.accept();
+  });
+  await tab(page, "Sales").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
+  expect(asked).toBe(false);
+});
+
+test("a count ends as not saved when the login can't be renewed", async ({ page }) => {
+  await openInventory(page, gel);
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  await page.clock.install();
+  await page.reload();
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  await page.context().clearCookies({ name: "access_token" });
+  await page.route("**/api/refresh", () => new Promise(() => {}));
+  const refresh = page.waitForRequest("**/api/refresh");
+
+  await more(page, "Gel polish").click();
+  await page.clock.runFor(600);
+  await refresh;
+  await page.clock.runFor(20_000);
+  await expect(row(page, "Gel polish")).toContainText("Not saved");
+});
+
+test("an open form does not say it is sending while something else is", async ({ page }) => {
+  await openInventory(page, gel, { name: "Scissors", count: 4 });
+  await page.route("**/api/inventory/*", () => new Promise(() => {}));
+  await change(page, "Gel polish").click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove(page, "Scissors").click();
+  await expect(save(page)).toBeDisabled();
+});
