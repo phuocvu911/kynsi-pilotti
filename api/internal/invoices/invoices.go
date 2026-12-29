@@ -167,6 +167,11 @@ func List(ctx context.Context, pool *pgxpool.Pool) ([]Invoice, error) {
 	return find(ctx, pool, "true")
 }
 
+// ForWorker returns every invoice and credit note of a worker, the newest first.
+func ForWorker(ctx context.Context, tx pgx.Tx, workerID int64) ([]Invoice, error) {
+	return find(ctx, tx, "worker_id = $1", workerID)
+}
+
 // querier is a pool or a transaction.
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)

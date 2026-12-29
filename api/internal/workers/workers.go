@@ -138,6 +138,17 @@ func Remove(ctx context.Context, pool *pgxpool.Pool, id int64, lastDay, today ti
 	})
 }
 
+// Get returns one worker, removed or not.
+func Get(ctx context.Context, db pgx.Tx, id int64) (Worker, error) {
+	var w Worker
+	err := db.QueryRow(ctx, `SELECT id, name, kind, COALESCE(to_char(last_day, 'YYYY-MM-DD'), '')
+		FROM workers WHERE id = $1`, id).Scan(&w.ID, &w.Name, &w.Kind, &w.LastDay)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Worker{}, ErrNoWorker
+	}
+	return w, err
+}
+
 // cleanName removes the spaces around a name, and refuses what can't be one.
 func cleanName(name string) (string, error) {
 	name = strings.TrimSpace(name)

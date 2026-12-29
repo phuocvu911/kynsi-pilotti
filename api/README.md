@@ -64,6 +64,7 @@ Every other path under `/api/` answers 401 without a valid access token. Add new
 | `POST /api/workers` with `{"name", "kind"}` | 201 with the worker, 400 if the name or kind is invalid, or 409 if the name is taken |
 | `PUT /api/workers/{id}` with `{"name"}` | 200 with the worker, 400 if the name is invalid, 404 if there is no such worker, or 409 if the name is taken |
 | `PUT /api/workers/{id}/last-day` with `{"lastDay"}` | 204, also if already removed with that day, 400 if the day is invalid or after today, 404 if there is no such worker, or 409 with `latestSale` if they sold something later, or with `lastDay` if they were removed with another day |
+| `GET /api/workers/{id}/record` | 200 with everything kept about the worker, or 404 if there is no such worker |
 
 Renaming follows the rules for a new name. It does not change invoices already made: they carry the renter's billing name, copied when they were made.
 
@@ -76,6 +77,10 @@ Saving a `lastDay`, the worker's last day at the salon, removes them from the ap
 A removed worker stays in `GET /api/workers`, with `lastDay`, because past months still show their name. The field is left out for the others. They can't be renamed, and their name is free for someone else.
 
 What can still be done for them, so that no month is left unable to close: sales up to `lastDay` can be saved and corrected, a percentage can start on a day up to it, a renter's details can be saved, and rent can be invoiced for months up to its month. Anything else answers 404, as for a worker who never existed.
+
+### A worker's record
+
+`GET /api/workers/{id}/record` is what the archive shows, such as to a tax inspector: `{"worker", "sales", "months", "splits", "corrections", "renter", "invoices"}`. `sales` are the daily totals, `months` the shares as `GET /api/shares` calculates them, each with `month` and `closed`, and `corrections` also say their `paidMonth`. `renter` is `null` without details, and `invoices` includes the credit notes. A new table that refers to `workers` belongs in it too, and a test fails until it is there.
 
 ## Daily sales
 

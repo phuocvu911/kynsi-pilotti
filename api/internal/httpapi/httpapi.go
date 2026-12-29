@@ -39,6 +39,7 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	private.HandleFunc("POST /api/workers", addWorker(db))
 	private.HandleFunc("PUT /api/workers/{workerID}", renameWorker(db))
 	private.HandleFunc("PUT /api/workers/{workerID}/last-day", removeWorker(db, config.Now))
+	private.HandleFunc("GET /api/workers/{workerID}/record", workerRecord(db))
 	private.HandleFunc("GET /api/sales/{day}", listSales(db))
 	private.HandleFunc("PUT /api/sales/{day}/{workerID}", saveSales(db))
 	private.HandleFunc("GET /api/splits", listSplits(db))
