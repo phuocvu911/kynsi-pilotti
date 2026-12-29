@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -40,7 +40,7 @@ async function saveDetails(page: Page) {
   expect((await page.request.put("/api/renters/1", { data: anh })).status()).toBe(204);
 }
 
-const openRent = (page: Page) => page.getByRole("link", { name: "Rent", exact: true }).click();
+const openRent = (page: Page) => openScreen(page, "Rent");
 const makeButton = (page: Page) => page.getByRole("button", { name: "Make invoice for Anh" });
 const invoices = (page: Page) => page.getByRole("list", { name: "Invoices for Anh" });
 
@@ -248,7 +248,7 @@ test("leaving asks before typed details are lost", async ({ page }) => {
     page.getByRole("button", { name: "Close the form" }),
     page.getByRole("button", { name: "Change business details" }),
     page.getByRole("button", { name: "Next month" }),
-    page.getByRole("link", { name: "Workers" }),
+    page.getByRole("link", { name: "More", exact: true }),
   ]) {
     let question = "";
     page.once("dialog", (dialog) => {

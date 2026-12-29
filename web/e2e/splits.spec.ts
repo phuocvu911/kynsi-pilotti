@@ -1,11 +1,11 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
   await page.clock.setFixedTime("2027-01-20T12:00:00+02:00");
   await logIn(page);
-  await page.getByRole("link", { name: "Workers" }).click();
+  await openScreen(page, "Workers");
 });
 test.use({ timezoneId: "Europe/Helsinki" });
 

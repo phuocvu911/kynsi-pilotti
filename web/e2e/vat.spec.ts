@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -21,7 +21,7 @@ async function sell(page: Page, day: string, amountCents: number) {
   await put(page, `/api/sales/${day}/1`, { amountCents });
 }
 
-const openVat = (page: Page) => page.getByRole("link", { name: "VAT", exact: true }).click();
+const openVat = (page: Page) => openScreen(page, "VAT");
 const estimate = (page: Page) => page.getByRole("region", { name: /^(January|February) 2027$/ });
 const change = (page: Page) => page.getByRole("button", { name: "Change VAT rate" }).click();
 const rateCard = (page: Page) => page.getByRole("region", { name: "VAT rate", exact: true });
@@ -118,7 +118,7 @@ test("leaving asks before a typed rate is lost", async ({ page }) => {
   await page.getByLabel("Percentage").fill("14");
   for (const leave of [
     page.getByRole("button", { name: "Close VAT rate" }),
-    page.getByRole("link", { name: "Workers" }),
+    page.getByRole("link", { name: "More", exact: true }),
   ]) {
     let question = "";
     page.once("dialog", (dialog) => {
@@ -197,7 +197,7 @@ test("five screens and large amounts fit a narrow phone", async ({ page }) => {
   await expect(estimate(page)).toContainText("−11 500,00 €");
 
   const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
-  await expect(links).toHaveText(["Sales", "Split", "Rent", "VAT", "Workers"]);
+  await expect(links).toHaveText(["Sales", "Split", "More"]);
   for (const link of await links.all()) {
     const box = await link.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -285,11 +285,13 @@ for (const width of [320, 390]) {
     await page.reload();
     await page.addStyleTag({ content: "html { font-size: 200% }" });
     const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
-    for (const name of ["Sales", "Split", "Rent", "VAT", "Workers"]) {
-      const link = links.filter({ hasText: name });
+    for (const name of ["Sales", "Split", "Rent", "VAT", "Workers"] as const) {
+      const behindMore = name !== "Sales" && name !== "Split";
+      const link = links.filter({ hasText: behindMore ? "More" : name });
       // Fails when another tab covers this one.
-      await link.click();
-      await expect(link).toHaveAttribute("aria-current", "page");
+      if (behindMore) await openScreen(page, name);
+      else await link.click();
+      await expect(link).toHaveAttribute("aria-current", behindMore ? "true" : "page");
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
       await expect(page.getByText("Loading…")).toBeHidden();
       const box = await link.boundingBox();

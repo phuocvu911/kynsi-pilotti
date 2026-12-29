@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -111,7 +111,7 @@ test("changes to a month closed meanwhile are refused", async ({ page }) => {
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("alert")).toContainText("Not saved. This month is closed.");
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("link", { name: "Workers" }).click();
+  await openScreen(page, "Workers");
 
   await page.getByRole("button", { name: "Change percentage for Minna" }).click();
   await page.getByLabel("Percentage", { exact: true }).fill("60");
