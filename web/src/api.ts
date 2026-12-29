@@ -201,7 +201,7 @@ export async function fetchSales(
 export async function saveSales(
   day: string,
   { workerId, amountCents }: Total,
-): Promise<"ok" | "invalid" | "closed" | "loggedOut" | "failed"> {
+): Promise<"ok" | "invalid" | "closed" | "gone" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/sales/${day}/${workerId}`, {
       method: "PUT",
@@ -210,6 +210,7 @@ export async function saveSales(
     });
     if (response.status === 204) return "ok";
     if (response.status === 400) return "invalid";
+    if (response.status === 404) return "gone";
     if (response.status === 409) return "closed";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
@@ -243,7 +244,7 @@ export async function saveSplit({
   workerId,
   from,
   basisPoints,
-}: Split): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
+}: Split): Promise<"ok" | "closed" | "gone" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, {
       method: "PUT",
@@ -251,6 +252,7 @@ export async function saveSplit({
       body: JSON.stringify({ basisPoints }),
     });
     if (response.status === 204) return "ok";
+    if (response.status === 404) return "gone";
     if (response.status === 409) return "closed";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
@@ -602,7 +604,8 @@ async function sendInvoiceChange(
       body: body && JSON.stringify(body),
     });
     if (response.ok) return "ok";
-    if (response.status === 409) {
+    // 404 is a renter removed meanwhile, billed for after their last day.
+    if (response.status === 404 || response.status === 409) {
       return { refused: ((await response.json()) as { error: string }).error };
     }
     return response.status === 401 ? "loggedOut" : "failed";

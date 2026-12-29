@@ -45,6 +45,7 @@ test("a removed employee has sales only up to their last day", async ({ page }) 
 });
 
 test("a sale for someone removed meanwhile says so", async ({ page }) => {
+  await page.reload();
   await page.getByLabel("Minna").fill("100");
   await remove(page, 1);
   await page.getByRole("button", { name: "Save" }).click();

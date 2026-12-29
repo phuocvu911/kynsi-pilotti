@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addDays, addMonths, formatDate } from "@/lib/day";
 import { formatEuros, inputToCents } from "@/lib/money";
+import { nameOf } from "@/lib/name";
 import { amountClass, cardClass, inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +63,7 @@ export function Corrections({
   const typedCents = inputToCents(typed.amount);
   const amountCents = typedCents !== null && typed.takesBack ? -typedCents : typedCents;
   const lastDay = addDays(`${addMonths(closedThrough, 1)}-01`, -1);
-  const names = new Map(workers.map((worker) => [worker.id, worker.name]));
+  const names = new Map(workers.map((worker) => [worker.id, nameOf(worker)]));
 
   useEffect(() => {
     onUnsavedChange(unsaved);
@@ -131,6 +132,15 @@ export function Corrections({
       setError({
         field: "day",
         text: `Not saved. Choose a day in a closed month, up to ${formatDate(lastDay)}.`,
+      });
+      dayRef.current?.focus();
+      return;
+    }
+    const removed = workers.find(({ id }) => id === workerId)?.lastDay;
+    if (removed && day > removed) {
+      setError({
+        field: "day",
+        text: `Not saved. They were removed, and their last day was ${formatDate(removed)}.`,
       });
       dayRef.current?.focus();
       return;
@@ -253,7 +263,7 @@ export function Corrections({
                 .filter(({ kind }) => kind === "employee")
                 .map((worker) => (
                   <option key={worker.id} value={worker.id}>
-                    {worker.name}
+                    {nameOf(worker)}
                   </option>
                 ))}
             </select>

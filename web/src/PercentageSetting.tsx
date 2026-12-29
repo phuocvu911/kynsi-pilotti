@@ -15,6 +15,7 @@ const errorMessages = {
   from: "Not saved. Choose the day it starts, in 2000 or later.",
   saving: "Could not confirm that this is saved. Check your connection, then save again.",
   closedSaving: "Not saved. That day is in a closed month.",
+  gone: "Not saved. They were removed, and that day is after their last one.",
   closedRemoving: "Not removed. That day is in a closed month.",
   removing: "Could not confirm that this is removed. Check your connection, then try again.",
 };
@@ -42,12 +43,14 @@ const words = {
 
 const wordsFor = (of: PercentageOf) => words[typeof of === "string" ? of : "employee"];
 
-type Sent = Promise<"ok" | "closed" | "loggedOut" | "failed">;
+type Sent = Promise<"ok" | "closed" | "gone" | "loggedOut" | "failed">;
 
 interface FormProps {
   of: PercentageOf;
   // Ordered by the day they start.
   list: Percentage[];
+  // The day the form starts with, when it is not the first of this month.
+  defaultFrom?: string;
   onSave: (percentage: Percentage) => Sent;
   onRemove: (percentage: Percentage) => Sent;
   sending: boolean;
@@ -108,6 +111,7 @@ function PercentageForm({
   id,
   of,
   list,
+  defaultFrom,
   onSave,
   onRemove,
   sending,
@@ -164,6 +168,7 @@ function PercentageForm({
       setPercentage("");
       setDone("Saved");
     } else if (result === "closed") setError("closedSaving");
+    else if (result === "gone") setError("gone");
     else if (result === "failed") setError("saving");
   }
 
@@ -222,7 +227,7 @@ function PercentageForm({
             type="date"
             readOnly={sending}
             // The first day of this month, because shares and VAT are counted by the month.
-            defaultValue={`${today().slice(0, 7)}-01`}
+            defaultValue={defaultFrom ?? `${today().slice(0, 7)}-01`}
             aria-invalid={error === "from"}
             aria-describedby={error ? `${id}-error` : undefined}
             className={cn(inputClass, "min-w-0")}

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { addMonths, formatDate, formatMonth, today } from "@/lib/day";
 import { formatIban } from "@/lib/iban";
 import { formatEuros } from "@/lib/money";
+import { nameOf } from "@/lib/name";
 import { amountClass, cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
@@ -26,6 +27,8 @@ import { ScreenHeading } from "@/ScreenHeading";
 interface ChairRenter {
   id: number;
   name: string;
+  // Their last day at the salon, only when they have been removed.
+  lastDay?: string;
   details: Renter | null;
 }
 
@@ -89,12 +92,13 @@ export function Rent({
         setLoaded((previous) => (previous === "loading" ? "failed" : previous));
         setOutdated(true);
       } else {
-        const names = new Map(workers.map(({ id, name }) => [id, name]));
+        const byId = new Map(workers.map((worker) => [worker.id, worker]));
         setLoaded({
           business: business.business,
           renters: renters.map(({ workerId, details }) => ({
             id: workerId,
-            name: names.get(workerId) ?? "Unknown chair renter",
+            name: byId.get(workerId)?.name ?? "Unknown chair renter",
+            lastDay: byId.get(workerId)?.lastDay,
             details,
           })),
           invoices,
@@ -108,6 +112,19 @@ export function Rent({
   }, [attempt]);
 
   const load = () => setAttempt((previous) => previous + 1);
+
+  // A removed renter is there up to the month of their last day, and later only with an invoice.
+  const isBillable = ({ lastDay }: ChairRenter) => !lastDay || month <= lastDay.slice(0, 7);
+  const renters =
+    typeof loaded === "object"
+      ? loaded.renters.filter(
+          (renter) =>
+            isBillable(renter) ||
+            loaded.invoices.some(
+              (invoice) => invoice.workerId === renter.id && invoice.month === month,
+            ),
+        )
+      : [];
 
   // Shows what was saved at once, so that the form can't put older details back.
   function handleDetailsSent(form: number | "business", saved: Business | Renter | null) {
@@ -174,7 +191,9 @@ export function Rent({
           {typeof loaded === "object" && (
             <>
               {outdated && <OutdatedWarning onRetry={load} />}
-              {loaded.renters.length === 0 ? (
+              {renters.length === 0 && loaded.renters.length > 0 ? (
+                <p className="text-lg font-medium">No chair renters in this month</p>
+              ) : renters.length === 0 ? (
                 <div className="flex flex-col gap-1">
                   <p className="text-lg font-medium">No chair renters yet</p>
                   <a
@@ -192,10 +211,10 @@ export function Rent({
                     </p>
                   )}
                   <ul role="list" aria-label="Chair renters" className="-my-5 divide-y">
-                    {loaded.renters.map((renter) => (
+                    {renters.map((renter) => (
                       <li key={renter.id} className="flex flex-col gap-4 py-5">
                         <Details
-                          title={renter.name}
+                          title={nameOf(renter)}
                           what={`details for ${renter.name}`}
                           workerId={renter.id}
                           details={renter.details}
@@ -217,7 +236,9 @@ export function Rent({
                           invoices={loaded.invoices.filter(
                             (invoice) => invoice.workerId === renter.id && invoice.month === month,
                           )}
-                          canMake={loaded.business !== null && openForm !== renter.id}
+                          canMake={
+                            isBillable(renter) && loaded.business !== null && openForm !== renter.id
+                          }
                           onSent={load}
                           onLoginEnded={onLoginEnded}
                         />
