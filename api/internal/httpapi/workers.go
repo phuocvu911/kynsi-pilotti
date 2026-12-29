@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -45,5 +46,42 @@ func addWorker(db *pgxpool.Pool) http.HandlerFunc {
 			return
 		}
 		writeJSON(w, http.StatusCreated, worker)
+	}
+}
+
+// workerInPath reads {workerID} from the path. When it can't, it answers and returns false.
+func workerInPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("workerID"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusNotFound, workers.ErrNoWorker.Error())
+		return 0, false
+	}
+	return id, true
+}
+
+func renameWorker(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := workerInPath(w, r)
+		if !ok {
+			return
+		}
+		var body struct{ Name string }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "send a name as JSON")
+			return
+		}
+		worker, err := workers.Rename(r.Context(), db, id, body.Name)
+		switch {
+		case errors.Is(err, workers.ErrInvalidName):
+			writeError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, workers.ErrNameTaken):
+			writeError(w, http.StatusConflict, err.Error())
+		case errors.Is(err, workers.ErrNoWorker):
+			writeError(w, http.StatusNotFound, err.Error())
+		case err != nil:
+			internalError(w, r, err)
+		default:
+			writeJSON(w, http.StatusOK, worker)
+		}
 	}
 }

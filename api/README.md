@@ -62,6 +62,9 @@ Every other path under `/api/` answers 401 without a valid access token. Add new
 | --- | --- |
 | `GET /api/workers` | 200 with `{"workers": [{"id", "name", "kind"}]}` in alphabetical order |
 | `POST /api/workers` with `{"name", "kind"}` | 201 with the worker, 400 if the name or kind is invalid, or 409 if the name is taken |
+| `PUT /api/workers/{id}` with `{"name"}` | 200 with the worker, 400 if the name is invalid, 404 if there is no such worker, or 409 if the name is taken |
+
+Renaming follows the rules for a new name. It does not change invoices already made: they carry the renter's billing name, copied when they were made.
 
 `kind` is `employee` or `chair_renter`. Two names that differ only in capital letters count as the same.
 
