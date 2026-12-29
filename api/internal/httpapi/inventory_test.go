@@ -236,3 +236,20 @@ func TestItemOfNoKindIsRefused(t *testing.T) {
 		`{"name":"Gel","kind":null,"count":1}`,
 		`{"name":"Gel","count":1}`)
 }
+
+func TestItemCountIsZeroToAHundredThousand(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.wantItemRefused(`"the count must be 0 to 100000"`,
+		`{"name":"Gel","kind":"lasts","count":-1}`,
+		`{"name":"Gel","kind":"lasts","count":100001}`,
+		`{"name":"Gel","kind":"lasts","count":null}`,
+		// A missing count must not be saved as none left.
+		`{"name":"Gel","kind":"lasts"}`)
+
+	api.saveItem(item1, `{"name":"Brush","kind":"lasts","count":0}`)
+	api.saveItem(item2, `{"name":"Cotton","kind":"lasts","count":100000}`)
+	api.wantInventory(`{"items":[` +
+		`{"id":"` + item1ID + `","name":"Brush","kind":"lasts","count":0,"warnAt":null,"low":false},` +
+		`{"id":"` + item2ID + `","name":"Cotton","kind":"lasts","count":100000,"warnAt":null,"low":false}]}`)
+}
