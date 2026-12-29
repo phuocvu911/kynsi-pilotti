@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
-import { saveItem, type Item, type ItemKind } from "@/api";
+import { saveItem, type Item, type ItemKind, type ItemValues } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,9 @@ const notWhole = "Not saved. Enter a whole number from 0 to 100 000.";
 
 type Field = "name" | "kind" | "count" | "warnAt";
 
+// What would be lost by leaving the form: something typed, or a save that may or may not be done.
+export type FormState = "typed" | "unconfirmed" | null;
+
 // Reads 1310 or 1 310. Anything else is null, such as 1,5.
 function inputToCount(text: string): number | null {
   const digits = text.replaceAll(/\s/g, "");
@@ -31,7 +34,7 @@ export function ItemForm({
   item,
   sending,
   onSendingChange,
-  onUnsavedChange,
+  onStateChange,
   onSaved,
   onLoginEnded,
 }: {
@@ -40,7 +43,7 @@ export function ItemForm({
   item?: Item;
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
-  onUnsavedChange: (unsaved: boolean) => void;
+  onStateChange: (state: FormState) => void;
   onSaved: (item: Item) => void;
   onLoginEnded: () => void;
 }) {
@@ -61,22 +64,27 @@ export function ItemForm({
     warnAt: useRef<HTMLInputElement>(null),
   };
   const formRef = useRef<HTMLFormElement>(null);
-  const unsaved =
-    sending || Object.entries(typed).some(([key, value]) => value !== initial[key as Field]);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  // What was sent and got no answer yet. Until there is one, only the same may be sent again.
+  const [sent, setSent] = useState<ItemValues | null>(null);
+  // The last try got none.
+  const [unanswered, setUnanswered] = useState(false);
+  const locked = sent !== null;
+  const changed = Object.entries(typed).some(([key, value]) => value !== initial[key as Field]);
+  const state: FormState = locked ? "unconfirmed" : changed ? "typed" : null;
 
   useEffect(() => {
-    onUnsavedChange(unsaved);
-    return () => onUnsavedChange(false);
-  }, [unsaved, onUnsavedChange]);
+    onStateChange(state);
+    return () => onStateChange(null);
+  }, [state, onStateChange]);
 
-  function refuse(field: Field, text: string) {
+  function refuse(field: Field, text: string): undefined {
     setError({ field, text });
     refs[field].current?.focus();
   }
 
-  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (sending) return;
+  // The typed values, or nothing when one of them can't be saved.
+  function read(): ItemValues | undefined {
     // Any whitespace becomes a plain space, the only kind the server takes.
     const name = typed.name.replaceAll(/\s/g, " ").trim();
     const { kind } = typed;
@@ -90,7 +98,16 @@ export function ItemForm({
     if (count === null) return refuse("count", notWhole);
     if (kind === "usedUp" && warnAt === null) return refuse("warnAt", notWhole);
 
-    const values = { name, kind: kind as ItemKind, count, warnAt };
+    return { name, kind: kind as ItemKind, count, warnAt };
+  }
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending) return;
+    const values = sent ?? read();
+    if (!values) return;
+    setSent(values);
+    setUnanswered(false);
     setError(null);
     onSendingChange(true);
     const result = await track(saveItem(id, values));
@@ -99,14 +116,21 @@ export function ItemForm({
     onSendingChange(false);
     if (result === "loggedOut") onLoginEnded();
     else if (result === "ok") onSaved({ id, ...values });
-    else if (result === "nameTaken") {
-      refuse("name", `Not saved. There is already an item called ${name}.`);
-    } else if (result === "invalid") {
-      refuse("name", "Not saved. The name has a character that can’t be saved.");
-    } else {
+    else if (result === "failed") {
+      setUnanswered(true);
       setError({
-        text: "Could not confirm that this is saved. Check your connection, then save again.",
+        text: "Could not confirm that this is saved. Try again before you change anything.",
       });
+      submitRef.current?.focus();
+    } else {
+      // The server has answered that it did not save it.
+      setSent(null);
+      refuse(
+        "name",
+        result === "nameTaken"
+          ? `Not saved. There is already an item called ${values.name}.`
+          : "Not saved. The name has a character that can’t be saved.",
+      );
     }
   }
 
@@ -120,7 +144,7 @@ export function ItemForm({
     value: typed[key],
     onChange: (event: { target: { value: string } }) =>
       setTyped({ ...typed, [key]: event.target.value }),
-    readOnly: sending,
+    readOnly: locked,
     autoComplete: "off",
     ...described(key),
   });
@@ -148,7 +172,7 @@ export function ItemForm({
         />
         {errorFor("name")}
       </div>
-      <fieldset className="flex min-w-0 flex-col gap-2" disabled={sending}>
+      <fieldset className="flex min-w-0 flex-col gap-2" disabled={locked}>
         <legend className="mb-2 text-sm font-medium">Kind</legend>
         {kindOptions.map(({ kind, label }) => (
           <label
@@ -187,12 +211,13 @@ export function ItemForm({
       )}
       {errorFor()}
       <Button
+        ref={submitRef}
         type="submit"
         disabled={sending}
         focusableWhenDisabled
         className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
       >
-        {sending ? "Sending…" : "Save item"}
+        {sending ? "Sending…" : unanswered ? "Try again" : "Save item"}
       </Button>
     </form>
   );

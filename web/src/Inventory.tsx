@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fetchItems, removeItem, type Item, type ItemKind } from "@/api";
 import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/ErrorMessage";
-import { ItemForm } from "@/ItemForm";
+import { ItemForm, type FormState } from "@/ItemForm";
 import { cardClass } from "@/lib/styles";
 import { ScreenHeading } from "@/ScreenHeading";
 import { changesAnswered, maxCount, track, useCounts, type CountState } from "@/useCounts";
@@ -18,6 +18,12 @@ const isLow = ({ kind, count, warnAt }: Item) =>
 
 const counts = new Intl.NumberFormat("fi-FI");
 const formatCount = (count: number) => counts.format(count);
+
+// What is asked before a form is left.
+const questions = {
+  typed: "What you typed is not saved. Leave without saving it?",
+  unconfirmed: "This item may or may not be saved. Leave anyway?",
+};
 
 export function Inventory({
   focusOnOpen,
@@ -38,7 +44,7 @@ export function Inventory({
 
   // One form at a time, so that only one can hold something unsaved.
   const [openForm, setOpenForm] = useState<string | null>(null);
-  const [formUnsaved, setFormUnsaved] = useState(false);
+  const [formState, setFormState] = useState<FormState>(null);
   const [sending, setSending] = useState(false);
   // The items whose removal got no answer.
   const [notRemoved, setNotRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -46,6 +52,8 @@ export function Inventory({
   // Where the focus goes after the next render. A new object each time.
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  // Where the focus goes when the list has been loaded again.
+  const focusAfterLoad = useRef<string | null>(null);
 
   useEffect(() => {
     if (focus) document.getElementById(focus.id)?.focus();
@@ -65,10 +73,14 @@ export function Inventory({
   });
   const unconfirmed = counts.size > 0;
 
+  let question: boolean | string = formState === "typed";
+  if (formState === "unconfirmed") question = questions.unconfirmed;
+  else if (!question && unconfirmed) question = "A count is not saved yet. Leave anyway?";
+
   useEffect(() => {
-    onUnsavedChange(formUnsaved || (unconfirmed && "A count is not saved yet. Leave anyway?"));
+    onUnsavedChange(question);
     return () => onUnsavedChange(false);
-  }, [formUnsaved, unconfirmed, onUnsavedChange]);
+  }, [question, onUnsavedChange]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,18 +88,20 @@ export function Inventory({
       .then(() => fetchItems(controller.signal))
       .then((result) => {
         if (controller.signal.aborted) return;
-        if (result === "loggedOut") onLoginEnded();
-        else setItems(result);
+        if (result === "loggedOut") return onLoginEnded();
+        setItems(result);
+        const id = focusAfterLoad.current;
+        if (id && result !== "failed") setFocus({ id });
       });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
-  function retry() {
+  function load() {
     setItems("loading");
     setAttempt((previous) => previous + 1);
-    // The button goes away.
+    // What had the focus goes away.
     sectionRef.current?.focus();
   }
 
@@ -100,9 +114,15 @@ export function Inventory({
 
   function toggle(form: string) {
     if (sending) return;
-    if (formUnsaved && !confirm("What you typed is not saved. Leave without saving it?")) return;
+    if (formState && !confirm(questions[formState])) return;
     setDone(null);
     setOpenForm((previous) => (previous === form ? null : form));
+    // The list may not show what the server has. Counting on from it could undo the save.
+    if (formState === "unconfirmed" && openForm) {
+      forget(openForm);
+      focusAfterLoad.current = form === "new" ? "add-item" : `change-${form}`;
+      load();
+    }
   }
 
   function handleSaved(saved: Item) {
@@ -146,7 +166,7 @@ export function Inventory({
   const formProps = {
     sending,
     onSendingChange: setSending,
-    onUnsavedChange: setFormUnsaved,
+    onStateChange: setFormState,
     onSaved: handleSaved,
     onLoginEnded,
   };
@@ -179,7 +199,7 @@ export function Inventory({
               The inventory can’t be shown right now. Check your connection, or try again in a
               moment.
             </p>
-            <Button className="h-12 w-full rounded-xl text-base" onClick={retry}>
+            <Button className="h-12 w-full rounded-xl text-base" onClick={load}>
               Try again
             </Button>
           </div>
@@ -216,6 +236,7 @@ export function Inventory({
                           }}
                           open={openForm === item.id}
                           sending={sending}
+                          unconfirmed={openForm === item.id && formState === "unconfirmed"}
                           notRemoved={notRemoved.has(item.id)}
                           onToggle={() => toggle(item.id)}
                           onRemove={() => void handleRemove(item)}
@@ -271,6 +292,7 @@ function ItemRow({
   onRetry,
   open,
   sending,
+  unconfirmed,
   notRemoved,
   onToggle,
   onRemove,
@@ -284,6 +306,8 @@ function ItemRow({
   // Its form is open.
   open: boolean;
   sending: boolean;
+  // Its form holds a save without an answer, which could bring a removed item back.
+  unconfirmed: boolean;
   // Its removal got no answer, so saving it could bring it back.
   notRemoved: boolean;
   onToggle: () => void;
@@ -326,7 +350,7 @@ function ItemRow({
           <Button
             variant="ghost"
             aria-label={`Remove ${item.name}`}
-            disabled={sending || saving}
+            disabled={sending || saving || unconfirmed}
             focusableWhenDisabled
             className="size-[48px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
             onClick={onRemove}
