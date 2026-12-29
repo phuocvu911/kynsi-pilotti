@@ -213,7 +213,8 @@ function PercentageForm({
             </span>
           </div>
         </div>
-        <div className="flex min-w-0 grow basis-24 flex-col gap-2">
+        {/* On a narrow phone the day takes a row of its own, to show all of it. */}
+        <div className="flex min-w-0 grow basis-36 flex-col gap-2">
           <Label htmlFor={`${id}-from`}>From</Label>
           <Input
             ref={fromRef}
