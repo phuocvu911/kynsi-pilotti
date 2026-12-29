@@ -19,7 +19,7 @@ On 2026-12-28 Hoang shortened this from 8 weeks to 8 days, so version 1 is due o
 | 5, Sat 2 Jan | Monthly VAT estimate |
 | 6, Sun 3 Jan | Costs and profit |
 | 7, Mon 4 Jan | Inventory |
-| 8, Tue 5 Jan | Fixes from the owner's first days |
+| 8, Tue 5 Jan | Fixes from a full run through with demo data |
 
 Cut features rather than move the date: inventory first, then costs and profit. The check against a real month is never cut, but it doesn't hold up the build.
 
@@ -67,6 +67,8 @@ The sample month shows that the sums are right, not that they match how this own
 ## Going online
 
 On 29 December Hoang decided to test the app locally first and to deploy it later. So it is not online on day 5, and the EU host is chosen when Hoang wants to deploy.
+
+The app is not deployed and the owner does not use it yet. So day 8 is fixes from a full run through with demo data, and deployment comes later.
 
 ## Rules
 
