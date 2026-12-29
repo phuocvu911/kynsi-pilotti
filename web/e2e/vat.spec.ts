@@ -271,6 +271,11 @@ test("the numbers are said to be updating until the saved rate is loaded", async
   await expect(rateCard(page)).not.toContainText("Updating");
 });
 
+// Fonts differ between computers: Linux and many Android phones draw the same text wider than a
+// Mac. The headings' font comes with the app, so it is the same everywhere.
+const largeWideText =
+  "html { font-size: 200% } *:not(.font-heading) { letter-spacing: 0.08em !important }";
+
 for (const width of [320, 390]) {
   test(`with text twice as large, the screens fit ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
@@ -283,7 +288,7 @@ for (const width of [320, 390]) {
     await put(page, "/api/sales/2027-02-01/1", { amountCents: 1234567 });
     await page.request.post("/api/workers", { data: { name: "Sofia", kind: "chair_renter" } });
     await page.reload();
-    await page.addStyleTag({ content: "html { font-size: 200% }" });
+    await page.addStyleTag({ content: largeWideText });
     const links = page.getByRole("navigation", { name: "Screens" }).getByRole("link");
     for (const name of ["Sales", "Split", "Rent", "VAT", "Workers"] as const) {
       const behindMore = name !== "Sales" && name !== "Split";
@@ -294,10 +299,148 @@ for (const width of [320, 390]) {
       await expect(link).toHaveAttribute("aria-current", behindMore ? "true" : "page");
       await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
       await expect(page.getByText("Loading…")).toBeHidden();
+      if (name === "Sales") {
+        // Wide enough to read the day, also with the arrows around it.
+        const day = await page.getByLabel("Day", { exact: true }).boundingBox();
+        expect(day?.width).toBeGreaterThanOrEqual(200);
+      }
       const box = await link.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate("document.documentElement.scrollWidth"), name).toBe(width);
+    }
+  });
+}
+
+// Every amount on the screen, with its font size and whether it stays inside the card or box
+// around it. As text, because these files are type-checked without the DOM.
+const measureAmounts = `(() => {
+  const amounts = [];
+  const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!node.textContent.includes("€") || !/\\d/.test(node.textContent)) continue;
+    const box = node.parentElement.closest("li.rounded-2xl, section");
+    if (!box) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const around = box.getBoundingClientRect();
+    const style = getComputedStyle(box);
+    const fits = [...range.getClientRects()].every(
+      (r) =>
+        r.left >= around.left + parseFloat(style.paddingLeft) - 0.5 &&
+        r.right <= around.right - parseFloat(style.paddingRight) + 0.5,
+    );
+    amounts.push({
+      text: node.textContent,
+      size: parseFloat(getComputedStyle(node.parentElement).fontSize),
+      fits,
+    });
+  }
+  return amounts;
+})()`;
+
+for (const width of [320, 390]) {
+  test(`six-digit amounts fit their cards at ${width} px with large, wide text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.request.post("/api/workers", { data: { name: "Minna", kind: "employee" } });
+    await page.request.post("/api/workers", { data: { name: "Aino", kind: "employee" } });
+    await page.request.post("/api/workers", { data: { name: "Sofia", kind: "chair_renter" } });
+    const cents = -10_000_000;
+    const answers: Record<string, object> = {
+      "sales/*": {
+        sales: [
+          { workerId: 1, amountCents: -cents },
+          { workerId: 2, amountCents: -cents },
+        ],
+      },
+      "shares/*": {
+        shares: [
+          {
+            workerId: 1,
+            salesCents: cents,
+            correctionCents: cents,
+            salesWithoutVatCents: cents,
+            shareCents: cents,
+            missing: null,
+          },
+        ],
+      },
+      "corrections/*": {
+        corrections: [{ id: "1", workerId: 1, day: "2026-12-01", amountCents: cents }],
+      },
+      "closed-months": { closedThrough: "2026-12" },
+      renters: {
+        renters: [
+          {
+            workerId: 3,
+            details: {
+              name: "Sofia",
+              businessId: "",
+              street: "Kynsikuja 1",
+              postalCode: "00100",
+              city: "Helsinki",
+              rentCents: -cents,
+              chargesVat: true,
+            },
+          },
+        ],
+      },
+      invoices: {
+        invoices: [
+          {
+            number: 1001,
+            workerId: 3,
+            month: "2027-02",
+            dueOn: null,
+            totalCents: cents,
+            credits: 1000,
+            creditedBy: null,
+          },
+        ],
+      },
+      "vat/*": {
+        salesCents: cents,
+        salesVatCents: cents,
+        rentCents: cents,
+        rentVatCents: 0,
+        noRateOn: null,
+      },
+    };
+    for (const [path, json] of Object.entries(answers)) {
+      await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+    }
+    await page.reload();
+    await page.addStyleTag({ content: largeWideText });
+
+    // The total comes last on Sales and Split, and first on VAT.
+    for (const [name, total] of [
+      ["Sales", "200 000,00 €"],
+      ["Split", "−100 000,00 €"],
+      ["Rent", null],
+      ["VAT", "−100 000,00 €"],
+    ] as const) {
+      await page.getByRole("link", { name, exact: true }).click();
+      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+      await expect(page.getByText("Loading…")).toBeHidden();
+      await expect(page.getByText("000,00 €").first()).toBeVisible();
+      const amounts =
+        await page.evaluate<{ text: string; size: number; fits: boolean }[]>(measureAmounts);
+      expect(amounts.length, name).toBeGreaterThan(0);
+      expect(
+        amounts.filter(({ fits }) => !fits),
+        name,
+      ).toEqual([]);
+      expect(await page.evaluate("document.documentElement.scrollWidth"), name).toBe(width);
+      if (total) {
+        const largest = Math.max(...amounts.map(({ size }) => size));
+        const shown = amounts.find(
+          ({ text, size }) => size === largest && text.replaceAll(/\s/g, " ") === total,
+        );
+        expect(shown, `${name}: the total is the largest amount`).toBeDefined();
+      }
     }
   });
 }

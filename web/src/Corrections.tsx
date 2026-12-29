@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addDays, addMonths, formatDate } from "@/lib/day";
 import { formatEuros, inputToCents } from "@/lib/money";
-import { cardClass, inputClass } from "@/lib/styles";
+import { amountClass, cardClass, inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
 const maxCents = 10_000_000;
@@ -195,7 +195,7 @@ export function Corrections({
             return (
               <li key={correction.id} className="flex min-h-14 flex-wrap items-center gap-3 py-1">
                 <span className="grow basis-16 wrap-anywhere">{what}</span>{" "}
-                <span className="ml-auto shrink-0 font-medium tabular-nums">
+                <span className={cn("ml-auto shrink-0 font-medium tabular-nums", amountClass)}>
                   {formatEuros(correction.amountCents)}
                 </span>
                 {canChange && (
