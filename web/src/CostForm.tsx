@@ -37,7 +37,7 @@ export function CostForm({
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
   onUnsavedChange: (unsaved: boolean, question?: string) => void;
-  onSaved: (day: string) => void;
+  onSaved: (cost: Cost) => void;
   // The server may have changed the costs, also when its answer got lost.
   onSent: () => void;
   onLoginEnded: () => void;
@@ -130,7 +130,7 @@ export function CostForm({
     setSaving(false);
     if (result === "loggedOut") return onLoginEnded();
     onSent();
-    if (result === "ok") onSaved(sent.day);
+    if (result === "ok") onSaved(sent);
     else if (result === "invalid") {
       setUnconfirmed(null);
       refuse("name", "Not saved. The name has a character that can’t be saved.");

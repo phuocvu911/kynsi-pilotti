@@ -11,6 +11,7 @@ import { amountClass, cardClass, totalClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
+import { SavedPanel } from "@/SavedPanel";
 import { ScreenHeading } from "@/ScreenHeading";
 import { useMonth } from "@/useMonth";
 
@@ -32,7 +33,8 @@ export function Costs({
   // when its form was opened, to keep the form on the screen if the list loses it.
   const [openForm, setOpenForm] = useState<Cost | "new" | null>(null);
   const [sending, setSending] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  // What the last thing done came to.
+  const [done, setDone] = useState<ReactNode>(null);
   // A removal that got no answer.
   const [removing, setRemoving] = useState<string | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -54,10 +56,15 @@ export function Costs({
     setOpenForm(same ? null : form);
   }
 
-  function handleSaved(day: string) {
-    setOpenForm(null);
+  function handleSaved({ name, day, amountCents }: Cost) {
     const savedMonth = day.slice(0, 7);
-    setDone(savedMonth === month ? "Saved" : `Saved in ${formatMonth(savedMonth)}`);
+    setDone(
+      <SavedPanel title={openForm === "new" ? "All done, it’s in!" : "Saved, looking good!"}>
+        {name}, <span className={amountClass}>{formatEuros(amountCents)}</span>
+        {savedMonth !== month && ` in ${formatMonth(savedMonth)}`}
+      </SavedPanel>,
+    );
+    setOpenForm(null);
     // The form is gone.
     statusRef.current?.focus();
   }
@@ -180,14 +187,14 @@ export function Costs({
           </>
         )}
         {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
-        <p
+        <div
           ref={statusRef}
           role="status"
           tabIndex={-1}
           className="text-center font-medium outline-none empty:-mt-5"
         >
           {done}
-        </p>
+        </div>
       </section>
     </>
   );
