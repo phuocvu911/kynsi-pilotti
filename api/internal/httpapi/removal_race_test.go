@@ -36,10 +36,41 @@ func TestCorrectionSentDuringARemovalIsRefused(t *testing.T) {
 	}
 }
 
+func TestPercentageSentDuringARemovalIsRefused(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-02-03T10:00:00+02:00"))
+	api.addWorker("Minna", "employee")
+
+	removal, split := api.duringRemoval("sales", "2027-01-10",
+		"/api/splits/2027-02-01/1", `{"basisPoints":5000}`)
+
+	if removal != http.StatusNoContent || split != http.StatusNotFound {
+		t.Errorf("got %d for the removal and %d for the percentage, want 204 and 404", removal, split)
+	}
+}
+
+func TestInvoiceSentDuringARemovalIsRefused(t *testing.T) {
+	t.Parallel()
+	api := newAPIWithRenters(t)
+
+	removal, invoice := api.duringRemovalOf("sales", "2026-12-31",
+		http.MethodPost, "/api/invoices", `{"workerId":1,"month":"2027-01"}`)
+
+	if removal != http.StatusNoContent || invoice != http.StatusNotFound {
+		t.Errorf("got %d for the removal and %d for the invoice, want 204 and 404", removal, invoice)
+	}
+}
+
 // duringRemoval sends a PUT while worker 1 is being removed, and returns both statuses. The removal
 // is held where it looks for their latest sale, by locking a table that it reads there and that the
 // other request does not need before it has read the worker.
 func (a *testAPI) duringRemoval(locked, lastDay, path, body string) (removal, other int) {
+	a.t.Helper()
+	return a.duringRemovalOf(locked, lastDay, http.MethodPut, path, body)
+}
+
+// duringRemovalOf is duringRemoval for a request of any method.
+func (a *testAPI) duringRemovalOf(locked, lastDay, method, path, body string) (removal, other int) {
 	a.t.Helper()
 	tx, err := a.pool.Begin(a.t.Context())
 	if err != nil {
@@ -50,10 +81,10 @@ func (a *testAPI) duringRemoval(locked, lastDay, path, body string) (removal, ot
 		a.t.Fatalf("lock %s: %v", locked, err)
 	}
 
-	send := func(path, body string) <-chan int {
+	send := func(method, path, body string) <-chan int {
 		answer := make(chan int, 1)
 		go func() {
-			req, err := http.NewRequestWithContext(a.t.Context(), http.MethodPut, a.url+path, strings.NewReader(body))
+			req, err := http.NewRequestWithContext(a.t.Context(), method, a.url+path, strings.NewReader(body))
 			if err != nil {
 				answer <- 0
 				return
@@ -86,9 +117,9 @@ func (a *testAPI) duringRemoval(locked, lastDay, path, body string) (removal, ot
 		}
 	}
 
-	removing := send("/api/workers/1/last-day", `{"lastDay":"`+lastDay+`"}`)
+	removing := send(http.MethodPut, "/api/workers/1/last-day", `{"lastDay":"`+lastDay+`"}`)
 	waitFor(1, removing)
-	sending := send(path, body)
+	sending := send(method, path, body)
 	waitFor(2, sending)
 	if err := tx.Rollback(a.t.Context()); err != nil {
 		a.t.Fatalf("unlock %s: %v", locked, err)
