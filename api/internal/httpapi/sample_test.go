@@ -307,7 +307,7 @@ func TestSampleDataWorksOnTheFirstOfAMonth(t *testing.T) {
 		yesterday                  time.Time
 	}{
 		// Still 31 December in UTC, but not in Finland.
-		{"2027-01-01T00:30:00+02:00", "2026-11", "2026-12", "2027-01", date(2026, time.December, 31)},
+		{"2026-12-31T22:30:00Z", "2026-11", "2026-12", "2027-01", date(2026, time.December, 31)},
 		{"2027-03-01T10:00:00+02:00", "2027-01", "2027-02", "2027-03", date(2027, time.February, 27)},
 	} {
 		t.Run(test.current, func(t *testing.T) {
