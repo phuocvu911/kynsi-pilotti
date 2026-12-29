@@ -65,6 +65,36 @@ test("a missing percentage is asked for instead of guessed", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Workers" })).toBeVisible();
 });
 
+test("a first percentage set from a month covers that month", async ({ page }) => {
+  await add(page, "Liisa");
+  await save(page, "sales/2027-01-30/1", { amountCents: 10000 });
+
+  await openSplit(page);
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await page.getByRole("link", { name: "Set a percentage" }).click();
+  await page.getByRole("button", { name: "Set percentage for Liisa" }).click();
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-01-01");
+  await page.getByLabel("Percentage", { exact: true }).fill("50");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("50 % since 1 Jan 2027")).toBeVisible();
+
+  await openSplit(page);
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(page.getByRole("listitem")).toContainText(["Liisa 39,84 €"]);
+});
+
+test("an employee who has a percentage keeps the usual starting day", async ({ page }) => {
+  await add(page, "Liisa");
+  await save(page, "splits/2027-02-01/1", { basisPoints: 5000 });
+  await save(page, "sales/2027-01-30/1", { amountCents: 10000 });
+
+  await openSplit(page);
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await page.getByRole("link", { name: "Set a percentage" }).click();
+  await page.getByRole("button", { name: "Change percentage for Liisa" }).click();
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-02-01");
+});
+
 test("shares that can't be loaded can be tried again", async ({ page }) => {
   await page.route("**/api/shares/**", (route) => route.abort(), { times: 1 });
   await openSplit(page);
