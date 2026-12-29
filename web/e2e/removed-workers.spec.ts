@@ -133,8 +133,9 @@ test("saving one removed employee's percentage keeps the warning for the other",
   const sofia = shares.filter({ hasText: "Sofia" });
   await minna.getByRole("button", { name: "Set percentage for Minna" }).click();
   await minna.getByLabel("Percentage").fill("50");
-  await sofia.getByRole("button", { name: "Set percentage for Sofia" }).click();
   // Opening the second asks about the first, which stays open with what was typed.
+  page.once("dialog", (question) => void question.accept());
+  await sofia.getByRole("button", { name: "Set percentage for Sofia" }).click();
   await sofia.getByLabel("Percentage").fill("40");
   await sofia.getByRole("button", { name: "Save", exact: true }).click();
   await expect(sofia).toContainText("31,87");

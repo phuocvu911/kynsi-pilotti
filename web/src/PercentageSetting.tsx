@@ -18,6 +18,7 @@ const errorMessages = {
   closedSaving: "Not saved. That day is in a closed month.",
   gone: "Not saved. They were removed, and that day is after their last one.",
   closedRemoving: "Not removed. That day is in a closed month.",
+  keptRemoving: "Not removed. They were removed, so nothing of theirs can be deleted.",
   removing: "Could not confirm that this is removed. Check your connection, then try again.",
 };
 
@@ -45,7 +46,7 @@ const words = {
 
 const wordsFor = (of: PercentageOf) => words[typeof of === "string" ? of : "employee"];
 
-type Sent = Promise<"ok" | "closed" | "gone" | "loggedOut" | "failed">;
+type Sent = Promise<"ok" | "closed" | "gone" | "kept" | "loggedOut" | "failed">;
 
 interface FormProps {
   of: PercentageOf;
@@ -54,7 +55,8 @@ interface FormProps {
   // The day the form starts with, when it is not the first of this month.
   defaultFrom?: string;
   onSave: (percentage: Percentage) => Sent;
-  onRemove: (percentage: Percentage) => Sent;
+  // Left out when none can be deleted.
+  onRemove?: (percentage: Percentage) => Sent;
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
   onUnsavedChange: (unsaved: boolean) => void;
@@ -177,7 +179,7 @@ function PercentageForm({
   }
 
   async function handleRemove(entry: Percentage) {
-    if (sending) return;
+    if (sending || !onRemove) return;
     const what = `${formatPercentage(entry.basisPoints)} from ${formatDate(entry.from)}`;
     if (!confirm(`Remove ${what}? ${wordsFor(of).removing}`)) return;
     const result = await send(() => onRemove(entry));
@@ -186,6 +188,7 @@ function PercentageForm({
       // The button that had the focus is gone.
       statusRef.current?.focus();
     } else if (result === "closed") setError("closedRemoving");
+    else if (result === "kept") setError("keptRemoving");
     else if (result === "failed") setError("removing");
   }
 
@@ -263,14 +266,16 @@ function PercentageForm({
             return (
               <li key={entry.from} className="flex items-center justify-between gap-3 py-1">
                 <span className="tabular-nums">{what}</span>
-                <Button
-                  variant="ghost"
-                  aria-label={`Remove ${what}`}
-                  className="size-11 shrink-0 rounded-xl text-muted-foreground"
-                  onClick={() => void handleRemove(entry)}
-                >
-                  <Trash2 aria-hidden="true" className="size-5" />
-                </Button>
+                {onRemove && (
+                  <Button
+                    variant="ghost"
+                    aria-label={`Remove ${what}`}
+                    className="size-11 shrink-0 rounded-xl text-muted-foreground"
+                    onClick={() => void handleRemove(entry)}
+                  >
+                    <Trash2 aria-hidden="true" className="size-5" />
+                  </Button>
+                )}
               </li>
             );
           })}

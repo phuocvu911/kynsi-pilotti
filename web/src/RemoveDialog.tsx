@@ -4,7 +4,7 @@ import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatDate, today } from "@/lib/day";
+import { formatDate, formatMonth, today } from "@/lib/day";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
@@ -80,6 +80,10 @@ export function RemoveDialog({
     if (result === "ok") onRemoved(day);
     else if (result === "failed") {
       setError(`Could not confirm that ${name} is removed. Check your connection, then try again.`);
+    } else if ("invoicedMonth" in result) {
+      setError(
+        `Rent is invoiced for ${formatMonth(result.invoicedMonth)}, so their last day can’t be before that month. If that invoice is wrong, credit it first.`,
+      );
     } else if ("latestSale" in result) {
       setLatest({ sale: result.latestSale });
       setError(soldLater(result.latestSale));

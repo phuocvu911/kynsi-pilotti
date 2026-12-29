@@ -140,7 +140,14 @@ export async function renameWorker(
 export async function removeWorker(
   id: number,
   lastDay: string,
-): Promise<"ok" | { latestSale: string } | { removedWith: string } | "loggedOut" | "failed"> {
+): Promise<
+  | "ok"
+  | { latestSale: string }
+  | { invoicedMonth: string }
+  | { removedWith: string }
+  | "loggedOut"
+  | "failed"
+> {
   try {
     const response = await sendWithTimeout(`/api/workers/${id}/last-day`, {
       method: "PUT",
@@ -150,15 +157,21 @@ export async function removeWorker(
     if (response.status === 204) return "ok";
     if (response.status === 401) return "loggedOut";
     if (response.status !== 409) return "failed";
-    const body = (await response.json()) as { latestSale?: string; lastDay?: string };
+    const body = (await response.json()) as {
+      latestSale?: string;
+      invoicedMonth?: string;
+      lastDay?: string;
+    };
     if (body.latestSale) return { latestSale: body.latestSale };
+    if (body.invoicedMonth) return { invoicedMonth: body.invoicedMonth };
     return body.lastDay ? { removedWith: body.lastDay } : "failed";
   } catch {
     return "failed";
   }
 }
 
-// The latest day that a worker sold something on, also by a correction.
+// The latest day that a worker sold something on, also by a correction. A total of nothing is what
+// is left of a day entered by mistake.
 export async function fetchLatestSale(
   id: number,
   signal: AbortSignal,
@@ -169,9 +182,12 @@ export async function fetchLatestSale(
     if (response.status !== 200) return "failed";
     const { sales, corrections } = (await response.json()) as Record<
       "sales" | "corrections",
-      { day: string }[]
+      { day: string; amountCents: number }[]
     >;
-    const days = [...sales, ...corrections].map(({ day }) => day).toSorted();
+    const days = [...sales, ...corrections]
+      .filter(({ amountCents }) => amountCents !== 0)
+      .map(({ day }) => day)
+      .toSorted();
     return { sale: days.at(-1) ?? null };
   } catch {
     return "failed";
@@ -263,12 +279,16 @@ export async function saveSplit({
 export async function removeSplit({
   workerId,
   from,
-}: Split): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
+}: Split): Promise<"ok" | "closed" | "kept" | "loggedOut" | "failed"> {
   try {
     const response = await fetchPrivate(`/api/splits/${from}/${workerId}`, { method: "DELETE" });
     // 404 means that it is already gone.
     if (response.status === 204 || response.status === 404) return "ok";
-    if (response.status === 409) return "closed";
+    if (response.status === 409) {
+      const { error } = (await response.json()) as { error: string };
+      // Nothing of a removed worker is deleted.
+      return error.startsWith("they have been removed") ? "kept" : "closed";
+    }
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
     return "failed";
@@ -455,7 +475,9 @@ export async function fetchCorrections(
 export async function saveCorrection({
   id,
   ...body
-}: Correction): Promise<"ok" | "alreadySaved" | { refused: string } | "loggedOut" | "failed"> {
+}: Correction): Promise<
+  "ok" | "alreadySaved" | "gone" | { refused: string } | "loggedOut" | "failed"
+> {
   try {
     const response = await fetchPrivate(`/api/corrections/${id}`, {
       method: "PUT",
@@ -463,6 +485,8 @@ export async function saveCorrection({
       body: JSON.stringify(body),
     });
     if (response.status === 204) return "ok";
+    // Removed meanwhile, and the day is after their last one.
+    if (response.status === 404) return "gone";
     if (response.status === 409) {
       const { error } = (await response.json()) as { error: string };
       return error === "another correction has that id" ? "alreadySaved" : { refused: error };

@@ -64,6 +64,8 @@ export function Corrections({
   const amountCents = typedCents !== null && typed.takesBack ? -typedCents : typedCents;
   const lastDay = addDays(`${addMonths(closedThrough, 1)}-01`, -1);
   const names = new Map(workers.map((worker) => [worker.id, nameOf(worker)]));
+  // Nothing of a removed worker is deleted.
+  const kept = new Set(workers.filter((worker) => worker.lastDay).map((worker) => worker.id));
 
   useEffect(() => {
     onUnsavedChange(unsaved);
@@ -156,7 +158,9 @@ export function Corrections({
     const result = await send(() => saveCorrection({ id, workerId, day, amountCents }));
     if (result === "ok") handleSaved();
     else if (result === "alreadySaved") handleFirstTryArrived();
-    else if (result === "failed") {
+    else if (result === "gone") {
+      setError({ text: "Not saved. They were removed, and that day is after their last one." });
+    } else if (result === "failed") {
       setError({
         text: "Could not confirm that this is saved. Check your connection, then save again.",
       });
@@ -208,7 +212,7 @@ export function Corrections({
                 <span className={cn("ml-auto shrink-0 font-medium tabular-nums", amountClass)}>
                   {formatEuros(correction.amountCents)}
                 </span>
-                {canChange && (
+                {canChange && !kept.has(correction.workerId) && (
                   <Button
                     variant="ghost"
                     aria-label={`Remove the correction for ${what}, ${formatEuros(correction.amountCents)}`}
