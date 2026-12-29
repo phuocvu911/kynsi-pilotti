@@ -534,3 +534,41 @@ export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedO
     return "failed";
   }
 }
+
+// A change that gets no answer in this time counts as one without an answer.
+const answerTimeout = 15_000;
+
+async function sendItem(id: string, options: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), answerTimeout);
+  try {
+    // keepalive lets a change arrive even when the page is closed.
+    return await fetchPrivate(`/api/inventory/${id}`, {
+      ...options,
+      signal: controller.signal,
+      keepalive: true,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Stores the whole item. Sending the same again changes nothing.
+export async function saveItem(
+  id: string,
+  values: ItemValues,
+): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendItem(id, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(values),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) return "invalid";
+    if (response.status === 401) return "loggedOut";
+    return response.status === 409 ? "nameTaken" : "failed";
+  } catch {
+    return "failed";
+  }
+}

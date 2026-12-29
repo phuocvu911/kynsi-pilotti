@@ -36,7 +36,8 @@ function screenInAddress(): ScreenHash {
 
 // Asks before anything typed but not saved is lost.
 function useUnsaved() {
-  const unsaved = useRef(false);
+  // True, or the question to ask instead of the usual one.
+  const unsaved = useRef<boolean | string>(false);
   useEffect(() => {
     // For reloading and closing the page. The browser asks in its own words.
     const warn = (event: BeforeUnloadEvent) => {
@@ -46,11 +47,17 @@ function useUnsaved() {
     return () => removeEventListener("beforeunload", warn);
   }, []);
   return {
-    onUnsavedChange: useCallback((next: boolean) => {
+    onUnsavedChange: useCallback((next: boolean | string) => {
       unsaved.current = next;
     }, []),
     confirmLeaving: useCallback(
-      () => !unsaved.current || confirm("What you typed is not saved. Leave without saving it?"),
+      () =>
+        !unsaved.current ||
+        confirm(
+          typeof unsaved.current === "string"
+            ? unsaved.current
+            : "What you typed is not saved. Leave without saving it?",
+        ),
       [],
     ),
   };
