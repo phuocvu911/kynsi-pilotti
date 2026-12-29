@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,15 +25,36 @@ type Cost struct {
 	VATBasisPoints int   `json:"vatBasisPoints"`
 }
 
-// ErrNoCost says that there is no cost with the id.
-var ErrNoCost = errors.New("there is no such cost")
+const (
+	maxNameLength  = 100
+	maxAmountCents = 10_000_000
+	maxBasisPoints = 10_000
+)
+
+// Reasons a change to the costs is refused.
+var (
+	ErrInvalidName   = errors.New("the name must be 1 to 100 visible characters")
+	ErrInvalidAmount = errors.New("the amount must be 1 to 10000000 cents")
+	ErrInvalidVAT    = errors.New("the VAT rate must be 0 to 10000 basis points")
+	ErrNoCost        = errors.New("there is no such cost")
+)
 
 // Save stores a cost, replacing the one with the same id.
 func Save(ctx context.Context, pool *pgxpool.Pool, c Cost, day time.Time) error {
+	c.Name = strings.TrimSpace(c.Name)
+	switch {
+	case c.Name == "" || utf8.RuneCountInString(c.Name) > maxNameLength ||
+		strings.ContainsFunc(c.Name, func(r rune) bool { return !unicode.IsPrint(r) }):
+		return ErrInvalidName
+	case c.AmountCents < 1 || c.AmountCents > maxAmountCents:
+		return ErrInvalidAmount
+	case c.VATBasisPoints < 0 || c.VATBasisPoints > maxBasisPoints:
+		return ErrInvalidVAT
+	}
 	_, err := pool.Exec(ctx, `INSERT INTO costs (id, day, name, amount_cents, vat_basis_points)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (id) DO UPDATE SET day = excluded.day, name = excluded.name,
-			amount_cents = excluded.amount_cents, vat_basis_points = excluded.vat_basis_points`, c.ID, day, strings.TrimSpace(c.Name), c.AmountCents, c.VATBasisPoints)
+			amount_cents = excluded.amount_cents, vat_basis_points = excluded.vat_basis_points`, c.ID, day, c.Name, c.AmountCents, c.VATBasisPoints)
 	return err
 }
 

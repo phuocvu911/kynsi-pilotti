@@ -32,22 +32,35 @@ func saveCost(db *pgxpool.Pool) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		var cost costs.Cost
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&cost); err != nil {
+		var body struct {
+			costs.Cost
+			// Hides the field in Cost, to notice when it is missing: 0 is a valid rate.
+			VATBasisPoints *int `json:"vatBasisPoints"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "send day, name, amountCents and vatBasisPoints as JSON")
 			return
 		}
-		cost.ID = id
-		day, err := time.Parse(time.DateOnly, cost.Day)
+		day, err := time.Parse(time.DateOnly, body.Day)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, invalidDay)
 			return
 		}
-		if err := costs.Save(r.Context(), db, cost, day); err != nil {
-			internalError(w, r, err)
+		if body.VATBasisPoints == nil {
+			writeError(w, http.StatusBadRequest, costs.ErrInvalidVAT.Error())
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		body.ID, body.Cost.VATBasisPoints = id, *body.VATBasisPoints
+		err = costs.Save(r.Context(), db, body.Cost, day)
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, costs.ErrInvalidName), errors.Is(err, costs.ErrInvalidAmount),
+			errors.Is(err, costs.ErrInvalidVAT):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
+			internalError(w, r, err)
+		}
 	}
 }
 
