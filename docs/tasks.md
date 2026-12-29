@@ -59,7 +59,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 ## Inventory, day 7
 
 - [x] `feat(inventory)`: the API keeps the inventory and says what is low
-- [ ] `feat(inventory)`: phone-sized screen for the inventory
+- [x] `feat(inventory)`: phone-sized screen for the inventory
 
 ## Trying it out
 
