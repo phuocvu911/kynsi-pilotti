@@ -61,7 +61,7 @@ count_owners() {
 port_free() { # port, variable that changes it
 	command -v lsof >/dev/null 2>&1 || return 0
 	if lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; then
-		fail "Port $1 is already in use, maybe by another 'make dev'. Stop that program, or run: make dev $2=$(($1 + 1))"
+		fail "Port $1 is already in use. If 'make dev' is running elsewhere, stop it there first. Otherwise run: make dev $2=$(($1 + 1))"
 	fi
 }
 
@@ -111,7 +111,7 @@ dev() {
 	web=
 	build=$(mktemp -d)
 	trap stop_servers EXIT
-	trap 'exit 130' INT
+	trap 'exit 0' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
 
@@ -125,7 +125,7 @@ dev() {
 	set -m
 	PORT=$port JWT_SECRET=$JWT_SECRET ALLOW_HTTP_COOKIES=true "$build/server" </dev/null &
 	api=$!
-	(cd web && API_URL="http://localhost:$port" exec vp dev --port "$web_port" --strictPort) </dev/null &
+	(cd web && API_URL="http://localhost:$port" exec vp dev --port "$web_port" --strictPort --clearScreen false) </dev/null &
 	web=$!
 	set +m
 
