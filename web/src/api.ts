@@ -131,11 +131,15 @@ export async function saveSales(
   }
 }
 
-// An employee's percentage from a day until their next one.
-export interface Split {
-  workerId: number;
+// A percentage from a day until the next one.
+export interface Percentage {
   from: string;
   basisPoints: number;
+}
+
+// An employee's percentage of their sales.
+export interface Split extends Percentage {
+  workerId: number;
 }
 
 export async function fetchSplits(signal: AbortSignal): Promise<Split[] | "loggedOut" | "failed"> {

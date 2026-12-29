@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Split, Worker, WorkerKind } from "@/api";
+import { removeSplit, saveSplit, type Split, type Worker, type WorkerKind } from "@/api";
 import { PercentageSetting } from "@/PercentageSetting";
 import { Nail } from "@/Nail";
 
@@ -48,9 +48,10 @@ export function WorkerList({
           </div>{" "}
           {kind === "employee" && (
             <PercentageSetting
-              workerId={id}
-              name={name}
-              splits={splits.filter(({ workerId }) => workerId === id)}
+              of={{ employee: name }}
+              list={splits.filter(({ workerId }) => workerId === id)}
+              onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
+              onRemove={(percentage) => removeSplit({ workerId: id, ...percentage })}
               open={openId === id}
               sending={sending}
               onToggle={() => {

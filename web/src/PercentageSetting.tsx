@@ -1,6 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
-import { removeSplit, saveSplit, type Split } from "@/api";
+import type { Percentage } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,10 +19,24 @@ const errorMessages = {
   removing: "Could not confirm that this is removed. Check your connection, then try again.",
 };
 
+// What the percentages are of: an employee's share, or VAT.
+export type PercentageOf = { employee: string } | "vat";
+
+const words = {
+  employee: { one: "percentage", list: "Percentages", previous: "percentage" },
+  vat: { one: "VAT rate", list: "VAT rates", previous: "rate" },
+};
+
+const wordsFor = (of: PercentageOf) => words[of === "vat" ? "vat" : "employee"];
+
+type Sent = Promise<"ok" | "closed" | "loggedOut" | "failed">;
+
 interface FormProps {
-  workerId: number;
+  of: PercentageOf;
   // Ordered by the day they start.
-  splits: Split[];
+  list: Percentage[];
+  onSave: (percentage: Percentage) => Sent;
+  onRemove: (percentage: Percentage) => Sent;
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
   onUnsavedChange: (unsaved: boolean) => void;
@@ -33,22 +47,25 @@ interface FormProps {
 
 // The percentage that applies today, and a form that opens below it to change it.
 export function PercentageSetting({
-  name,
   open,
   onToggle,
   ...formProps
-}: FormProps & { name: string; open: boolean; onToggle: () => void }) {
+}: FormProps & { open: boolean; onToggle: () => void }) {
   const formId = useId();
-  const { splits, sending } = formProps;
-  const current = splits.findLast(({ from }) => from <= today());
-  const [first] = splits;
-  let summary = "No percentage yet";
+  const { of, list, sending } = formProps;
+  const { one } = wordsFor(of);
+  const current = list.findLast(({ from }) => from <= today());
+  const [first] = list;
+  let summary = `No ${one} yet`;
   if (current) {
     summary = `${formatPercentage(current.basisPoints)} since ${formatDate(current.from)}`;
-  } else if (first) summary = `No percentage until ${formatDate(first.from)}`;
+  } else if (first) summary = `No ${one} until ${formatDate(first.from)}`;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3 pl-[1.875rem]">
+      {/* An employee's is indented to line up with their name. */}
+      <div
+        className={cn("flex items-center justify-between gap-3", of !== "vat" && "pl-[1.875rem]")}
+      >
         <span className="text-muted-foreground">{summary}</span>
         <Button
           variant="outline"
@@ -59,8 +76,8 @@ export function PercentageSetting({
           className="h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
           onClick={onToggle}
         >
-          {open ? "Close" : splits.length > 0 ? "Change" : "Set"}
-          <span className="sr-only"> percentage for {name}</span>
+          {open ? "Close" : list.length > 0 ? "Change" : "Set"}
+          <span className="sr-only"> {of === "vat" ? one : `${one} for ${of.employee}`}</span>
         </Button>
       </div>
       {open && <PercentageForm id={formId} {...formProps} />}
@@ -70,8 +87,10 @@ export function PercentageSetting({
 
 function PercentageForm({
   id,
-  workerId,
-  splits,
+  of,
+  list,
+  onSave,
+  onRemove,
   sending,
   onSendingChange,
   onUnsavedChange,
@@ -91,7 +110,7 @@ function PercentageForm({
     return () => onUnsavedChange(false);
   }, [unsaved, onUnsavedChange]);
 
-  async function send(change: () => Promise<"ok" | "closed" | "loggedOut" | "failed">) {
+  async function send(change: () => Sent) {
     onSendingChange(true);
     setDone(null);
     setError(null);
@@ -121,7 +140,7 @@ function PercentageForm({
       fromRef.current?.focus();
       return;
     }
-    const result = await send(() => saveSplit({ workerId, from, basisPoints }));
+    const result = await send(() => onSave({ from, basisPoints }));
     if (result === "ok") {
       setPercentage("");
       setDone("Saved");
@@ -129,12 +148,12 @@ function PercentageForm({
     else if (result === "failed") setError("saving");
   }
 
-  async function handleRemove(split: Split) {
+  async function handleRemove(entry: Percentage) {
     if (sending) return;
-    const what = `${formatPercentage(split.basisPoints)} from ${formatDate(split.from)}`;
-    const effect = "Sales since then will use the percentage before it, if there is one.";
+    const what = `${formatPercentage(entry.basisPoints)} from ${formatDate(entry.from)}`;
+    const effect = `Sales since then will use the ${wordsFor(of).previous} before it, if there is one.`;
     if (!confirm(`Remove ${what}? ${effect}`)) return;
-    const result = await send(() => removeSplit(split));
+    const result = await send(() => onRemove(entry));
     if (result === "ok") {
       setDone("Removed");
       // The button that had the focus is gone.
@@ -183,7 +202,7 @@ function PercentageForm({
             id={`${id}-from`}
             type="date"
             readOnly={sending}
-            // The first day of this month, because shares are paid by the month.
+            // The first day of this month, because shares and VAT are counted by the month.
             defaultValue={`${today().slice(0, 7)}-01`}
             aria-invalid={error === "from"}
             aria-describedby={error ? `${id}-error` : undefined}
@@ -209,18 +228,18 @@ function PercentageForm({
       >
         {done}
       </p>
-      {splits.length > 0 && (
-        <ul role="list" aria-label="Percentages" className="divide-y border-t">
-          {splits.toReversed().map((split) => {
-            const what = `${formatPercentage(split.basisPoints)} from ${formatDate(split.from)}`;
+      {list.length > 0 && (
+        <ul role="list" aria-label={wordsFor(of).list} className="divide-y border-t">
+          {list.toReversed().map((entry) => {
+            const what = `${formatPercentage(entry.basisPoints)} from ${formatDate(entry.from)}`;
             return (
-              <li key={split.from} className="flex items-center justify-between gap-3 py-1">
+              <li key={entry.from} className="flex items-center justify-between gap-3 py-1">
                 <span className="tabular-nums">{what}</span>
                 <Button
                   variant="ghost"
                   aria-label={`Remove ${what}`}
                   className="size-11 shrink-0 rounded-xl text-muted-foreground"
-                  onClick={() => void handleRemove(split)}
+                  onClick={() => void handleRemove(entry)}
                 >
                   <Trash2 aria-hidden="true" className="size-5" />
                 </Button>
