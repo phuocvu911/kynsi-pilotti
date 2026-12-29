@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { largeWideText, logIn, openScreen, startFresh } from "./test-app.ts";
+import { largeWideText, logIn, markedTabs, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -40,17 +40,6 @@ test("More lists the other screens, and leads back to the list", async ({ page }
   await page.goBack();
   await expect(heading(page, "Rent")).toBeFocused();
 });
-
-// The tabs whose background differs from that of the others, so the ones that look open. As text,
-// because these files are type-checked without the DOM.
-const markedTabs = `(() => {
-  const tabs = [...document.querySelectorAll("nav a")].map((a) => ({
-    name: a.textContent,
-    background: getComputedStyle(a).backgroundColor,
-  }));
-  const count = (color) => tabs.filter(({ background }) => background === color).length;
-  return tabs.filter(({ background }) => count(background) === 1).map(({ name }) => name);
-})()`;
 
 test("the open tab looks different from the others", async ({ page }) => {
   await expect.poll(() => page.evaluate(markedTabs)).toEqual(["Sales"]);

@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { largeWideText, logIn, measureAmounts, startFresh, type Amount } from "./test-app.ts";
+import {
+  largeWideText,
+  logIn,
+  markedTabs,
+  measureAmounts,
+  startFresh,
+  type Amount,
+} from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -219,6 +226,11 @@ test("an estimate that is not loaded again after a change says so", async ({ pag
   await page.unroute("**/api/profit/2027-01");
   await card(page).getByRole("button", { name: "Try again" }).click();
   await expect(result(page)).toContainText("1 005,00 €");
+});
+
+test("the Profit tab looks open", async ({ page }) => {
+  await openProfit(page);
+  await expect.poll(() => page.evaluate(markedTabs)).toEqual(["Profit"]);
 });
 
 for (const { width, text, css } of [

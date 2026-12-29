@@ -1,5 +1,12 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { largeWideText, logIn, measureAmounts, startFresh, type Amount } from "./test-app.ts";
+import {
+  largeWideText,
+  logIn,
+  markedTabs,
+  measureAmounts,
+  startFresh,
+  type Amount,
+} from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -342,6 +349,11 @@ test("an ended login leads to the login screen", async ({ page, context }) => {
   await context.clearCookies();
   await save(page);
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});
+
+test("the Costs tab looks open", async ({ page }) => {
+  await openCosts(page);
+  await expect.poll(() => page.evaluate(markedTabs)).toEqual(["Costs"]);
 });
 
 for (const { width, text, css } of [
