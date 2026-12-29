@@ -30,7 +30,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 - [x] `feat(splits)`: the owner sets an employee's percentage on the workers screen
 - [x] `feat(splits)`: the API keeps VAT rates with start dates and calculates each employee's share for a month
 - [x] `feat(splits)`: phone-sized screen for the monthly split
-- [ ] `feat(vat)`: the owner changes the VAT rate from a date in the app
+- [x] `feat(vat)`: the owner changes the VAT rate from a date in the app
 
 ## Closed months, day 3
 
@@ -48,7 +48,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 ## VAT, day 5
 
 - [x] `feat(vat)`: the API estimates the VAT of a month
-- [ ] `feat(vat)`: a phone-sized screen with the estimate, where the owner can also change the VAT rate
+- [x] `feat(vat)`: a phone-sized screen with the estimate, where the owner can also change the VAT rate
 
 ## Putting it online, by day 5
 
