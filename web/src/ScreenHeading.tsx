@@ -20,7 +20,7 @@ export function ScreenHeading({
     <h1
       ref={ref}
       tabIndex={-1}
-      className="mb-5 font-heading text-[length:min(2.25rem,17vw)]/[calc(2.5/2.25)] font-semibold outline-none"
+      className="mb-5 wrap-anywhere font-heading text-[length:min(2.25rem,17vw)]/[calc(2.5/2.25)] font-semibold outline-none"
     >
       {children}
     </h1>
