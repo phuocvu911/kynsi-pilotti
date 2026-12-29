@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { addWorker, type WorkerKind } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
@@ -23,9 +23,11 @@ const cleanName = (typed: string) => typed.replaceAll(/\s/g, " ").trim();
 
 export function AddWorkerForm({
   onAdded,
+  onUnsavedChange,
   onLoginEnded,
 }: {
   onAdded: () => void;
+  onUnsavedChange: (unsaved: boolean) => void;
   onLoginEnded: () => void;
 }) {
   const [sending, setSending] = useState(false);
@@ -33,7 +35,14 @@ export function AddWorkerForm({
     null,
   );
   const [added, setAdded] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
   const nameRef = useRef<HTMLInputElement>(null);
+  const unsaved = sending || cleanName(typed) !== "";
+
+  useEffect(() => {
+    onUnsavedChange(unsaved);
+    return () => onUnsavedChange(false);
+  }, [unsaved, onUnsavedChange]);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,7 +64,10 @@ export function AddWorkerForm({
     setSending(false);
     if (result === "ok") {
       // Keeps the next name if the owner has already started typing it.
-      if (cleanName(nameRef.current?.value ?? "") === name) form.reset();
+      if (cleanName(nameRef.current?.value ?? "") === name) {
+        form.reset();
+        setTyped("");
+      }
       setAdded(name);
       onAdded();
       return;
@@ -76,6 +88,8 @@ export function AddWorkerForm({
           ref={nameRef}
           id="worker-name"
           name="name"
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
           autoComplete="off"
           autoCapitalize="words"
           spellCheck={false}
