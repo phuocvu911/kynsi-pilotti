@@ -200,12 +200,14 @@ export function Split({
   );
 }
 
-const unknown = (
-  <>
-    <span aria-hidden="true">–</span>
-    <span className="sr-only">not known yet</span>
-  </>
-);
+export function Unknown() {
+  return (
+    <>
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">not known yet</span>
+    </>
+  );
+}
 
 function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) {
   const names = new Map(workers.map(({ id, name }) => [id, name]));
@@ -231,7 +233,7 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
               <p className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 text-lg font-medium wrap-anywhere">{name}</span>{" "}
                 <span className="shrink-0 text-xl font-semibold tabular-nums">
-                  {shareCents === null ? unknown : formatEuros(shareCents)}
+                  {shareCents === null ? <Unknown /> : formatEuros(shareCents)}
                 </span>
               </p>
               <p className="flex justify-between gap-3 text-sm text-muted-foreground tabular-nums">
@@ -265,7 +267,15 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
                 </>
               )}
               {missing?.what === "vatRate" && (
-                <p className="font-medium">No VAT rate on {formatDate(missing.day)}</p>
+                <>
+                  <p className="font-medium">No VAT rate on {formatDate(missing.day)}</p>
+                  <a
+                    href="#vat"
+                    className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+                  >
+                    Set a VAT rate
+                  </a>
+                </>
               )}
             </li>
           ),
@@ -277,7 +287,7 @@ function ShareList({ shares, workers }: { shares: Share[]; workers: Worker[] }) 
       <p className="flex items-baseline justify-between gap-3 border-t pt-4">
         <span className="font-medium">Total shares</span>{" "}
         <span className="text-2xl font-semibold tabular-nums">
-          {total === null ? unknown : formatEuros(total)}
+          {total === null ? <Unknown /> : formatEuros(total)}
         </span>
       </p>
     </>

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
+import { Vat } from "@/Vat";
 import { Workers } from "@/Workers";
 
 // The address holds the open screen, so that reloading and the back button work.
@@ -12,6 +13,7 @@ const screens = {
   "#sales": { label: "Sales", Screen: Sales },
   "#split": { label: "Split", Screen: Split },
   "#rent": { label: "Rent", Screen: Rent },
+  "#vat": { label: "VAT", Screen: Vat },
   "#workers": { label: "Workers", Screen: Workers },
 };
 
@@ -98,7 +100,7 @@ export function LoggedIn({
             key={screenHash}
             href={screenHash}
             aria-current={screenHash === current ? "page" : undefined}
-            className="flex min-h-11 flex-1 items-center justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-[current=page]:bg-card aria-[current=page]:shadow-sm"
+            className="flex min-h-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-[current=page]:bg-card aria-[current=page]:shadow-sm"
           >
             {label}
           </a>

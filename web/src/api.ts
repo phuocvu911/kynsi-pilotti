@@ -187,6 +187,76 @@ export async function removeSplit({
   }
 }
 
+export async function fetchVatRates(
+  signal: AbortSignal,
+): Promise<Percentage[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/vat-rates", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { vatRates: Percentage[] }).vatRates;
+  } catch {
+    return "failed";
+  }
+}
+
+export async function saveVatRate({
+  from,
+  basisPoints,
+}: Percentage): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/vat-rates/${from}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ basisPoints }),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 409) return "closed";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function removeVatRate({
+  from,
+}: Percentage): Promise<"ok" | "closed" | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/vat-rates/${from}`, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    if (response.status === 409) return "closed";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// The VAT the salon owes for a month, before the VAT on what it bought.
+export interface VatEstimate {
+  salesCents: number;
+  // Null when a day with sales has no VAT rate, which noRateOn then names.
+  salesVatCents: number | null;
+  // Invoiced rent without VAT.
+  rentCents: number;
+  rentVatCents: number;
+  noRateOn: string | null;
+}
+
+export async function fetchVat(
+  month: string,
+  signal: AbortSignal,
+): Promise<VatEstimate | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate(`/api/vat/${month}`, { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return (await response.json()) as VatEstimate;
+  } catch {
+    return "failed";
+  }
+}
+
 // An employee's sales and share for a month. An amount is null when a number it needs is missing.
 export interface Share {
   workerId: number;
