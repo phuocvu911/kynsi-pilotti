@@ -78,6 +78,13 @@ func List(ctx context.Context, pool *pgxpool.Pool, first time.Time) ([]Cost, err
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Cost])
 }
 
+// Any reports whether there is a cost in any month.
+func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var found bool
+	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM costs)").Scan(&found)
+	return found, err
+}
+
 // Database is a pool or a transaction.
 type Database interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)

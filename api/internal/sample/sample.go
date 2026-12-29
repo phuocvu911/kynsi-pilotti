@@ -14,6 +14,7 @@ import (
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/billing"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/corrections"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/costs"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/db"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/invoices"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/months"
@@ -27,7 +28,7 @@ import (
 var ErrNotLocal = errors.New("the database is not on this computer")
 
 // ErrNotEmpty means that the database may hold a real salon's data.
-var ErrNotEmpty = errors.New("the database already has workers, business details or a closed month")
+var ErrNotEmpty = errors.New("the database already has workers, business details, costs or a closed month")
 
 type employee struct {
 	name string
@@ -82,6 +83,22 @@ const (
 	correctedCents = -35_00
 )
 
+// monthlyCosts are what the salon pays each month, with VAT.
+var monthlyCosts = []struct {
+	// day is the day of the month.
+	day            int
+	name           string
+	amountCents    int64
+	vatBasisPoints int
+}{
+	// Renting out premises is usually without VAT.
+	{day: 1, name: "Premises rent", amountCents: 1850_00},
+	{day: 5, name: "Gel and supplies", amountCents: 486_40, vatBasisPoints: 2550},
+	{day: 10, name: "Coffee for customers", amountCents: 38_60, vatBasisPoints: 1350},
+	{day: 15, name: "Phone bill", amountCents: 29_90, vatBasisPoints: 2550},
+	{day: 20, name: "Gel and supplies", amountCents: 312_75, vatBasisPoints: 2550},
+}
+
 // Fill adds invented data that ends on the day before now: two months and the current one.
 func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	if err := checkLocal(pool); err != nil {
@@ -109,6 +126,9 @@ func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		return err
 	}
 	if err := addSales(ctx, pool, ids, first, today); err != nil {
+		return err
+	}
+	if err := addCosts(ctx, pool, first, today); err != nil {
 		return err
 	}
 	if err := closeMonth(ctx, pool, first, now); err != nil {
@@ -153,7 +173,11 @@ func checkEmpty(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("get the closed months: %w", err)
 	}
-	if len(list) > 0 || business != nil || closed != nil {
+	hasCosts, err := costs.Any(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("look for costs: %w", err)
+	}
+	if len(list) > 0 || business != nil || closed != nil || hasCosts {
 		return ErrNotEmpty
 	}
 	return nil
@@ -233,6 +257,28 @@ func addSales(ctx context.Context, pool *pgxpool.Pool, ids []int64, first, today
 			total := sales.Total{WorkerID: ids[i], AmountCents: amountCents(day, i)}
 			if err := sales.Save(ctx, pool, day, total); err != nil {
 				return fmt.Errorf("save the sales of %s on %s: %w", e.name, day.Format(time.DateOnly), err)
+			}
+		}
+	}
+	return nil
+}
+
+// addCosts adds the costs of each month, up to yesterday.
+func addCosts(ctx context.Context, pool *pgxpool.Pool, first, today time.Time) error {
+	number := 0
+	for month := first; month.Before(today); month = month.AddDate(0, 1, 0) {
+		for _, c := range monthlyCosts {
+			day := month.AddDate(0, 0, c.day-1)
+			if !day.Before(today) {
+				break
+			}
+			number++
+			cost := costs.Cost{
+				ID:   fmt.Sprintf("5a3b1e00-0000-4000-8000-%012d", 100+number),
+				Name: c.name, AmountCents: c.amountCents, VATBasisPoints: c.vatBasisPoints,
+			}
+			if err := costs.Save(ctx, pool, cost, day); err != nil {
+				return fmt.Errorf("save %s of %s: %w", c.name, day.Format(time.DateOnly), err)
 			}
 		}
 	}
