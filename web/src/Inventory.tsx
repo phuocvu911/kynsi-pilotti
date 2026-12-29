@@ -342,7 +342,7 @@ function ItemRow({
           </span>
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-[8px]">
         <div className="flex flex-wrap gap-[8px]">
           <Button
             id={`change-${item.id}`}
@@ -351,7 +351,7 @@ function ItemRow({
             aria-expanded={open}
             disabled={sending || saving || notRemoved}
             focusableWhenDisabled
-            className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[14px] text-base aria-disabled:opacity-50"
+            className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[12px] text-base aria-disabled:opacity-50"
             onClick={onToggle}
           >
             {open ? "Close" : "Change"}
@@ -378,7 +378,7 @@ function ItemRow({
           >
             <Minus aria-hidden="true" className="size-5" />
           </Button>
-          <p className="min-w-[48px] text-center text-[length:min(1.5rem,7.5vw)] font-semibold whitespace-nowrap tabular-nums">
+          <p className="min-w-[40px] text-center text-[length:min(1.5rem,7.5vw)] font-semibold whitespace-nowrap tabular-nums">
             <span className="sr-only">Count </span>
             <span data-testid="count">{formatCount(item.count)}</span>
           </p>
