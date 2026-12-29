@@ -372,3 +372,205 @@ test("logging out with an unsaved count asks, and then logs out", async ({ page 
   await expect(page.getByText("You are logged out.")).toBeVisible();
   expect(question).toBe("A count is not saved yet. Leave anyway?");
 });
+
+const add = (page: Page) => page.getByRole("button", { name: "Add an item" });
+const change = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Change ${name}`, exact: true });
+const remove = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Remove ${name}`, exact: true });
+const nameField = (page: Page) => page.getByLabel("Name", { exact: true });
+const countField = (page: Page) => page.getByLabel("Count", { exact: true });
+const warnField = (page: Page) => page.getByLabel("Warn me at");
+const usedUp = (page: Page) => page.getByRole("radio", { name: "Used up, such as gel" });
+const lasts = (page: Page) => page.getByRole("radio", { name: "Lasts, such as scissors" });
+const save = (page: Page) => page.getByRole("button", { name: "Save item" });
+const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
+
+async function savedItems(page: Page) {
+  const response = await page.request.get("/api/inventory");
+  const { items } = (await response.json()) as { items: Record<string, unknown>[] };
+  return items.map(({ name, kind, count, warnAt }) => ({ name, kind, count, warnAt }));
+}
+
+test("the owner adds an item of each kind", async ({ page }) => {
+  await openInventory(page);
+  await add(page).click();
+  await expect(warnField(page)).toHaveCount(0);
+  await nameField(page).fill(" Nail tips ");
+  await usedUp(page).check();
+  await countField(page).fill("3");
+  await warnField(page).fill("5");
+  await save(page).click();
+
+  await expect(status(page, "Nail tips is added.")).toBeVisible();
+  await expect(add(page)).toBeFocused();
+  await expect(row(page, "Nail tips")).toContainText("Warns at 5");
+  await expect(save(page)).toHaveCount(0);
+
+  await add(page).click();
+  await expect(nameField(page)).toHaveValue("");
+  await nameField(page).fill("Scissors");
+  await lasts(page).check();
+  await expect(warnField(page)).toHaveCount(0);
+  await countField(page).fill("100 000");
+  await save(page).click();
+  await expect(group(page, "Lasts").getByRole("heading")).toHaveText(["Scissors"]);
+  expect(await savedItems(page)).toEqual([
+    { name: "Nail tips", kind: "usedUp", count: 3, warnAt: 5 },
+    { name: "Scissors", kind: "lasts", count: 100000, warnAt: null },
+  ]);
+});
+
+test("a value that can't be saved is said at its field", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentCounts(page);
+  await add(page).click();
+  const refused = async (field: ReturnType<typeof nameField>, message: string) => {
+    await save(page).click();
+    await expect(page.getByRole("alert")).toHaveText(message);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(message);
+  };
+  const wholeNumber = "Not saved. Enter a whole number from 0 to 100 000.";
+
+  await refused(nameField(page), "Not saved. Write a name, such as Gel polish.");
+  await nameField(page).fill("Tips");
+  await save(page).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Not saved. Choose whether it is used up or lasts.",
+  );
+  await expect(usedUp(page)).toBeFocused();
+  await usedUp(page).check();
+  for (const wrong of ["", "1,5", "-1", "100001"]) {
+    await countField(page).fill(wrong);
+    await refused(countField(page), wholeNumber);
+  }
+  await countField(page).fill("2");
+  await refused(warnField(page), wholeNumber);
+  expect(sent).toEqual([]);
+
+  await warnField(page).fill("0");
+  await nameField(page).fill("gel POLISH");
+  await refused(nameField(page), "Not saved. There is already an item called gel POLISH.");
+  await expect(nameField(page)).toBeEditable();
+});
+
+test("the owner changes an item, and its kind both ways", async ({ page }) => {
+  await openInventory(page, gel);
+  await change(page, "Gel polish").click();
+  await expect(nameField(page)).toHaveValue("Gel polish");
+  await expect(usedUp(page)).toBeChecked();
+  await expect(countField(page)).toHaveValue("14");
+  await expect(warnField(page)).toHaveValue("5");
+  // The form holds the count now.
+  await expect(more(page, "Gel polish")).toBeDisabled();
+  await expect(less(page, "Gel polish")).toBeDisabled();
+
+  await lasts(page).check();
+  await save(page).click();
+  await expect(group(page, "Lasts").getByRole("heading")).toHaveText(["Gel polish"]);
+  await expect(change(page, "Gel polish")).toBeFocused();
+  await expect(status(page, "Gel polish is saved.")).toBeVisible();
+  await expect(more(page, "Gel polish")).toBeEnabled();
+  expect(await savedItems(page)).toEqual([
+    { name: "Gel polish", kind: "lasts", count: 14, warnAt: null },
+  ]);
+
+  await change(page, "Gel polish").click();
+  await usedUp(page).check();
+  await nameField(page).fill("Gel");
+  await countField(page).fill("4");
+  await warnField(page).fill("4");
+  await save(page).click();
+  await expect(row(page, "Gel")).toContainText("Low");
+  await expect(change(page, "Gel")).toBeFocused();
+  await expect(page.getByText("1 thing is running low")).toBeVisible();
+  expect(await savedItems(page)).toEqual([{ name: "Gel", kind: "usedUp", count: 4, warnAt: 4 }]);
+});
+
+test("closing a form with something typed asks first", async ({ page }) => {
+  await openInventory(page, gel);
+  await change(page, "Gel polish").click();
+  await nameField(page).fill("Gel");
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await change(page, "Gel polish").click();
+  await add(page).click();
+  await tab(page, "Sales").click();
+  await expect.poll(() => questions).toHaveLength(3);
+  expect(new Set(questions)).toEqual(
+    new Set(["What you typed is not saved. Leave without saving it?"]),
+  );
+  await expect(nameField(page)).toHaveValue("Gel");
+});
+
+test("a count that is not saved goes along in the form", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.route("**/api/inventory/*", (route) => route.abort());
+  await more(page, "Gel polish").click();
+  await expect(row(page, "Gel polish")).toContainText("Not saved");
+  await page.unroute("**/api/inventory/*");
+
+  await change(page, "Gel polish").click();
+  await expect(countField(page)).toHaveValue("15");
+  await save(page).click();
+  await expect(row(page, "Gel polish")).not.toContainText("Not saved");
+  await expect(count(page, "Gel polish")).toHaveText("15");
+});
+
+test("while a count is being saved, its item can't be changed or removed", async ({ page }) => {
+  await openInventory(page, gel);
+  const release = await holdSaves(page);
+  await more(page, "Gel polish").click();
+  await expect(change(page, "Gel polish")).toBeDisabled();
+  await expect(remove(page, "Gel polish")).toBeDisabled();
+  release();
+  await expect(change(page, "Gel polish")).toBeEnabled();
+  await expect(remove(page, "Gel polish")).toBeEnabled();
+});
+
+test("removing an item asks first", async ({ page }) => {
+  await openInventory(page, gel);
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await remove(page, "Gel polish").click();
+  await expect(row(page, "Gel polish")).toBeVisible();
+
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.accept();
+  });
+  await remove(page, "Gel polish").click();
+  await expect(status(page, "Gel polish is removed.")).toBeFocused();
+  await expect(row(page, "Gel polish")).toHaveCount(0);
+  await expect(page.getByText("Add your first item")).toBeVisible();
+  expect(question).toBe("Remove Gel polish?");
+  expect(await savedItems(page)).toEqual([]);
+});
+
+test("a removal without an answer can be repeated, and counts 404 as removed", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.route("**/api/inventory/*", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  page.on("dialog", (dialog) => void dialog.accept());
+  await remove(page, "Gel polish").click();
+  await expect(row(page, "Gel polish").getByRole("alert")).toHaveText(
+    "Could not confirm that this is removed. Check your connection, then try again.",
+  );
+  // Saving the item now would bring it back.
+  await expect(more(page, "Gel polish")).toBeDisabled();
+  await expect(change(page, "Gel polish")).toBeDisabled();
+
+  await page.unroute("**/api/inventory/*");
+  const answer = page.waitForResponse((response) => response.request().method() === "DELETE");
+  await remove(page, "Gel polish").click();
+  expect((await answer).status()).toBe(404);
+  await expect(status(page, "Gel polish is removed.")).toBeFocused();
+  await expect(row(page, "Gel polish")).toHaveCount(0);
+});
