@@ -32,7 +32,8 @@ const words = {
   vat: {
     one: "VAT rate",
     list: "VAT rates",
-    removing: "Sales since then will use the rate before it, if there is one.",
+    removing:
+      "Sales since then will use the rate before it, if there is one. New rent invoices with VAT need a rate.",
   },
   employerCosts: {
     one: "employer cost rate",
