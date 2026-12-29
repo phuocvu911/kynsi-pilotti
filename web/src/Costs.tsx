@@ -42,6 +42,8 @@ export function Costs({
   if (removing && typeof data === "object" && !data.some((cost) => cost.id === removing)) {
     setRemoving(null);
     setDone("Removed");
+    // Saving its form would bring the cost back.
+    if (openId === removing) setOpenForm(null);
   }
 
   function toggle(form: Cost | "new") {
