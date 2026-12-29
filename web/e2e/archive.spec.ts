@@ -170,3 +170,20 @@ test("with text twice as large, the archive fits 320 px", async ({ page }) => {
     await page.getByRole("button", { name: "Back to the archive" }).click();
   }
 });
+
+test("a long name fits its record at 320 px with large text", async ({ page }) => {
+  const name = "Maximiliana-Aleksandrantytär";
+  await send(page, "post", "workers", { name, kind: "employee" });
+  await send(page, "put", "workers/1/last-day", { lastDay: "2026-03-31" });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openScreen(page, "Archive");
+  await page.addStyleTag({ content: largeWideText });
+  await page.getByRole("button", { name }).click();
+
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+  const overflow = await page.evaluate(
+    "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+  );
+  expect(overflow).toBe(0);
+});
