@@ -134,6 +134,16 @@ test("a missing percentage is named, with a link to set it", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Workers", exact: true })).toBeFocused();
 });
 
+test("a first percentage set from a month's profit covers that month", async ({ page }) => {
+  await send(page, "post", "/api/workers", { name: "Minna", kind: "employee" });
+  await send(page, "put", "/api/sales/2026-12-04/1", { amountCents: 12550 });
+  await openProfit(page);
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await card(page).getByRole("link", { name: "Set a percentage" }).click();
+  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2026-12-01");
+});
+
 test("missing employer costs are set on the same screen", async ({ page }) => {
   await workedMonth(page);
   await send(page, "delete", "/api/employer-cost-rates/2000-01-01");
