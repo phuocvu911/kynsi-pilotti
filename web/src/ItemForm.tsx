@@ -152,7 +152,10 @@ export function ItemForm({
     autoComplete: "off",
     ...described(key),
   });
-  const numberClass = cn(inputClass, "text-right tabular-nums");
+  // The look of a locked costs form. Read-only, not disabled, so that a screen reader can still
+  // read the fields.
+  const fieldClass = cn(inputClass, "read-only:border-dashed read-only:bg-secondary");
+  const numberClass = cn(fieldClass, "text-right tabular-nums");
   const errorFor = (key?: Field) =>
     error &&
     error.field === key && <ErrorMessage id={`${formId}-error`}>{error.text}</ErrorMessage>;
@@ -172,16 +175,16 @@ export function ItemForm({
           {...field("name")}
           autoCapitalize="sentences"
           enterKeyHint="next"
-          className={inputClass}
+          className={fieldClass}
         />
         {errorFor("name")}
       </div>
-      <fieldset className="flex min-w-0 flex-col gap-2" disabled={locked}>
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">Kind</legend>
         {kindOptions.map(({ kind, label }) => (
           <label
             key={kind}
-            className="flex min-h-14 cursor-pointer items-center gap-[12px] rounded-xl border border-input px-[12px] py-2.5 has-checked:border-primary has-checked:bg-secondary has-focus-visible:ring-3 has-focus-visible:ring-ring/80"
+            className="flex min-h-14 cursor-pointer items-center gap-[12px] rounded-xl border border-input px-[12px] py-2.5 has-checked:border-primary has-checked:bg-secondary has-focus-visible:ring-3 has-focus-visible:ring-ring/80 has-aria-disabled:cursor-default has-aria-disabled:border-dashed"
           >
             <input
               ref={kind === "usedUp" ? refs.kind : undefined}
@@ -189,7 +192,11 @@ export function ItemForm({
               name={`${formId}-kind`}
               value={kind}
               checked={typed.kind === kind}
-              onChange={() => setTyped({ ...typed, kind })}
+              // A radio can't be read-only, so a change of a locked one is ignored.
+              onChange={() => {
+                if (!locked) setTyped({ ...typed, kind });
+              }}
+              aria-disabled={locked}
               {...described("kind")}
               className="size-[20px] shrink-0 accent-primary outline-none"
             />
