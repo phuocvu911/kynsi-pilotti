@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchSplits, fetchWorkers, type Split, type Worker } from "@/api";
 import { AddWorkerForm } from "@/AddWorkerForm";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,20 @@ export function Workers({
   // The list on screen could not be loaded again after a change.
   const [outdated, setOutdated] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Two forms can hold something unsaved here: the new worker's and one percentage.
+  const unsaved = useRef({ name: false, percentage: false });
+  const report = useCallback(
+    (form: "name" | "percentage", isUnsaved: boolean) => {
+      unsaved.current[form] = isUnsaved;
+      onUnsavedChange(unsaved.current.name || unsaved.current.percentage);
+    },
+    [onUnsavedChange],
+  );
+  const onNameUnsavedChange = useCallback((is: boolean) => report("name", is), [report]);
+  const onPercentageUnsavedChange = useCallback(
+    (is: boolean) => report("percentage", is),
+    [report],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,14 +93,19 @@ export function Workers({
           {typeof loaded === "object" && (
             <WorkerList
               {...loaded}
-              confirmLeaving={confirmLeaving}
-              onUnsavedChange={onUnsavedChange}
+              // Closing a percentage keeps the typed name, so it asks only about the percentage.
+              confirmLeaving={() => !unsaved.current.percentage || confirmLeaving()}
+              onUnsavedChange={onPercentageUnsavedChange}
               onSplitSent={load}
               onLoginEnded={onLoginEnded}
             />
           )}
         </section>
-        <AddWorkerForm onAdded={load} onLoginEnded={onLoginEnded} />
+        <AddWorkerForm
+          onAdded={load}
+          onUnsavedChange={onNameUnsavedChange}
+          onLoginEnded={onLoginEnded}
+        />
       </div>
     </>
   );
