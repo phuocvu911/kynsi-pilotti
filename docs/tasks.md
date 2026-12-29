@@ -45,6 +45,10 @@ The database and money tasks go to Hoang for review, about one or two a day.
 - [x] `feat(invoices)`: the API makes a numbered invoice for a renter and month as a Finnish PDF, and cancels one with a credit note
 - [x] `feat(invoices)`: phone-sized screens for the details and the invoices
 
+## Trying it out
+
+- [x] `feat(api)`: a command that fills an empty database with demo data
+
 ## Putting it online, by day 5
 
 Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers.
