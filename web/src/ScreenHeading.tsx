@@ -1,10 +1,14 @@
 import { useEffect, useRef } from "react";
+import { cn } from "@/lib/utils";
 
 export function ScreenHeading({
   focusOnOpen,
+  breakWords = false,
   children,
 }: {
   focusOnOpen: boolean;
+  // For a name, which can be longer than the screen. The screens' own words stay whole.
+  breakWords?: boolean;
   children: string;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -20,7 +24,10 @@ export function ScreenHeading({
     <h1
       ref={ref}
       tabIndex={-1}
-      className="mb-5 wrap-anywhere font-heading text-[length:min(2.25rem,17vw)]/[calc(2.5/2.25)] font-semibold outline-none"
+      className={cn(
+        "mb-5 font-heading text-[length:min(2.25rem,17vw)]/[calc(2.5/2.25)] font-semibold outline-none",
+        breakWords && "wrap-anywhere",
+      )}
     >
       {children}
     </h1>

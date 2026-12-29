@@ -50,7 +50,9 @@ export function RecordView({
       >
         Back to the archive
       </Button>
-      <ScreenHeading focusOnOpen>{name}</ScreenHeading>
+      <ScreenHeading focusOnOpen breakWords>
+        {name}
+      </ScreenHeading>
       <p className="-mt-3 mb-5 text-muted-foreground">
         {kindNames[kind]}. Last day {formatDate(lastDay)}.
       </p>
