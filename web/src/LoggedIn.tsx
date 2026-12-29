@@ -9,6 +9,7 @@ import { Profit } from "@/Profit";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
+import { clearCounts, holdCounts, releaseCounts } from "@/useCounts";
 import { Vat } from "@/Vat";
 import { Workers } from "@/Workers";
 
@@ -102,10 +103,14 @@ export function LoggedIn({
     if (!confirmLeaving()) return;
     setSending(true);
     setFailed(false);
+    // A count that waits for more taps must not be sent once the owner has chosen to leave it.
+    holdCounts();
     if ((await logOut()) === "ok") {
+      clearCounts();
       onLoggedOut();
       return;
     }
+    releaseCounts();
     setSending(false);
     setFailed(true);
   }

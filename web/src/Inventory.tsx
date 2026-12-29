@@ -56,7 +56,7 @@ export function Inventory({
     if (focus) document.getElementById(focus.id)?.focus();
   }, [focus]);
 
-  const { counts, change, sendNow, sendWaiting, keepOnly, forget } = useCounts({
+  const { counts, change, sendNow, sendWaiting, refresh, forget } = useCounts({
     onSaved: ({ id, name }, count) => {
       setItems((previous) =>
         typeof previous === "object"
@@ -89,7 +89,7 @@ export function Inventory({
         if (controller.signal.aborted) return;
         if (result === "loggedOut") return onLoginEnded();
         setItems(result);
-        if (result !== "failed") keepOnly(new Set(result.map((item) => item.id)));
+        if (result !== "failed") refresh(result);
         const id = focusAfterLoad.current;
         if (id && result !== "failed") setFocus({ id });
       });
