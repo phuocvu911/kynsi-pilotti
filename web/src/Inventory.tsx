@@ -236,6 +236,8 @@ export function Inventory({
                           onStep={(step) => handleStep(item, step)}
                           onRetry={() => {
                             retried.current.add(item.id);
+                            // Or a second failure says the same words, which are not read again.
+                            setAnnouncement("");
                             sendNow(item.id);
                           }}
                           open={openForm === item.id}
