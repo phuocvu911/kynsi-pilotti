@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { logIn, startFresh } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
@@ -117,4 +117,63 @@ test("the owner scans a receipt, checks what it filled in and saves it", async (
   await page.getByRole("button", { name: "Previous month" }).click();
   await page.getByRole("button", { name: "Previous month" }).click();
   await expect(costs(page)).toHaveText([/Kynsitukku, gel.*25,10.*5 Dec 2026.*VAT 25,5\s%/]);
+});
+
+const nothing = { name: null, day: null, amountCents: null, vatBasisPoints: null };
+const gel = { name: "Gel", day: "2027-02-03", amountCents: 2510, vatBasisPoints: 1350 };
+
+// The API's answer to the next scans, in place of the real one.
+const answerScans = (page: Page, response: Parameters<Route["fulfill"]>[0]) =>
+  page.route("**/api/receipt-scans", (route) => route.fulfill(response));
+
+const choosePhoto = async (page: Page) => photoInput(page).setInputFiles(await picture(page));
+
+const scanStatus = (page: Page) =>
+  page.getByRole("status").filter({ hasText: /receipt|Filled|Could not/ });
+const filledIn = "Filled in from the receipt. Check it before you save.";
+
+test("what was not read is left empty and named, and what was typed is kept", async ({ page }) => {
+  await openNewCost(page);
+  await expectFields(page, ["", "", "25,5", "2027-02-10"]);
+  await answerScans(page, { json: { ...nothing, amountCents: 2510 } });
+  await choosePhoto(page);
+  // Neither the usual rate nor today looks as if it came from the receipt.
+  await expectFields(page, ["", "25,10", "", ""]);
+  await expect(scanStatus(page)).toHaveText(
+    `${filledIn} Could not read the name, the VAT rate and the day. ` +
+      "If the receipt has several VAT rates, add a cost for each.",
+  );
+  await expect(scanButton(page)).toBeFocused();
+  await save(page);
+  await expect(page.getByRole("alert")).toContainText("Write a name");
+  await expect(scanStatus(page)).toBeHidden();
+  await page.getByLabel("Name").fill("Gel");
+  await save(page);
+  await expect(page.getByRole("alert")).toContainText("Enter a rate");
+  await page.getByLabel("VAT rate").fill("0");
+  await save(page);
+  await expect(page.getByRole("alert")).toContainText("Choose a day");
+});
+
+test("a field the owner typed in is kept when the receipt does not give it", async ({ page }) => {
+  await openNewCost(page);
+  await page.getByLabel("Name").fill("Nail files");
+  await page.getByLabel("VAT rate").fill("10");
+  await answerScans(page, { json: { ...nothing, day: "2027-02-03", amountCents: 900 } });
+  await choosePhoto(page);
+  await expectFields(page, ["Nail files", "9,00", "10", "2027-02-03"]);
+  await expect(scanStatus(page)).toHaveText(filledIn);
+});
+
+test("a second scan keeps nothing of the first one's values", async ({ page }) => {
+  await openNewCost(page);
+  await answerScans(page, { json: gel });
+  await choosePhoto(page);
+  await expectFields(page, ["Gel", "25,10", "13,5", "2027-02-03"]);
+  await expect(scanStatus(page)).toHaveText(filledIn);
+  // Typed over after the first scan.
+  await page.getByLabel("Name").fill("Gel and paper");
+  await answerScans(page, { json: { ...nothing, amountCents: 700 } });
+  await choosePhoto(page);
+  await expectFields(page, ["Gel and paper", "7,00", "", ""]);
 });
