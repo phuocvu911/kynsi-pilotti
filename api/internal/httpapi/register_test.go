@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 )
 
@@ -29,5 +30,32 @@ func TestRegisteringLogsTheOwnerIn(t *testing.T) {
 	}
 	if status, body := api.newBrowser().login(ownerEmail, ownerPassword); status != http.StatusNoContent {
 		t.Errorf("login in another browser: got %d %s, want 204", status, body)
+	}
+}
+
+func TestRegistrationIsOpenOnlyWhileThereIsNoOwner(t *testing.T) {
+	t.Parallel()
+
+	for name, makeOwner := range map[string]func(*testAPI){
+		"registered":   func(a *testAPI) { a.register(ownerEmail, ownerPassword) },
+		"from outside": func(a *testAPI) { a.setOwner(ownerEmail, ownerPassword) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := newAPI(t)
+			api.wantRegistration(true)
+
+			makeOwner(api)
+
+			api.newBrowser().wantRegistration(false)
+		})
+	}
+}
+
+func (a *testAPI) wantRegistration(open bool) {
+	a.t.Helper()
+	want := `{"open":` + strconv.FormatBool(open) + `}`
+	if status, body := a.do(http.MethodGet, "/api/registration", ""); status != http.StatusOK || body != want {
+		a.t.Errorf("GET /api/registration: got %d %s, want 200 %s", status, body, want)
 	}
 }
