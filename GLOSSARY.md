@@ -19,3 +19,4 @@
 - **Used up**: inventory that runs out, such as gel, paper and fake nails. It has a low-stock warning.
 - **Lasts**: inventory that is only counted, such as scissors.
 - **Low**: used up inventory with no more left than its warning limit, which the owner sets for each item.
+- **Theme**: how the app looks, Pinky or Aesthetic, chosen for each device.

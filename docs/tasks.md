@@ -87,6 +87,10 @@ On 30 December Hoang decided that the VAT rate is not a setting, because the sal
 - [x] `feat(costs)`: the API reads a photo of a receipt with a vision model
 - [ ] `feat(costs)`: the owner scans a receipt on the add cost form, added to the browser run
 
+## Themes and landing page
+
+- [x] `feat(theme)`: the owner chooses between the Pinky and Aesthetic themes
+
 ## Putting it online, waiting for Hoang
 
 On 29 December Hoang decided to test locally first and deploy later. Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers. Before the app is reachable by others, the owner's login must be made, or registration must be protected, because whoever registers first becomes the owner. The same applies to running it on your own computer: the API also answers other computers on the network, so until the login is made, anyone there could register first. Emails are not verified until there is a mail server.
