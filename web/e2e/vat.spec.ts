@@ -83,6 +83,10 @@ test("a day without a VAT rate is named, with nothing to set", async ({ page }) 
     await expect(page.getByText("No VAT rate on 30 Aug 2024")).toBeVisible();
     await expect(page.getByRole("link", { name: /VAT/ })).toHaveCount(0);
   }
+  await page.goto("/#vat/2024-08");
+  const august = page.getByRole("region", { name: "August 2024" });
+  await expect(august).toContainText("No VAT rate on 30 Aug 2024");
+  await expect(august).toContainText("not known yet");
 });
 
 test("an estimate that can't be loaded can be tried again", async ({ page }) => {
