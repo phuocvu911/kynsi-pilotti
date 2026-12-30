@@ -2,6 +2,7 @@ import { Archive, Boxes, ChevronRight, Percent, ReceiptText, Users } from "lucid
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
+import { ThemeChooser } from "@/ThemeChooser";
 
 // The screens that have no tab of their own.
 const links = [
@@ -62,6 +63,9 @@ export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
           </li>
         ))}
       </ul>
+      <div className={cn(cardClass, "mt-4")}>
+        <ThemeChooser />
+      </div>
     </>
   );
 }
