@@ -76,6 +76,12 @@ The database and money tasks go to Hoang for review, about one or two a day.
 - [x] `feat(auth)`: the API registers the owner with their own email, only while there is no owner
 - [x] `feat(auth)`: phone-sized screen for creating the login, added to the browser run
 
+## A fixed VAT rate
+
+On 30 December Hoang decided that the VAT rate is not a setting, because the salon is in Finland.
+
+- [x] `feat(vat)`: the VAT rate is always 25.5%, and is no longer a setting
+
 ## Receipt scans
 
 - [x] `feat(costs)`: the API reads a photo of a receipt with a vision model

@@ -35,7 +35,7 @@ func TestCorrectionIsPaidInTheFirstOpenMonth(t *testing.T) {
 	api := newAPIWithClosedJanuary(t)
 	const january = `{"shares":[{"workerId":1,"salesCents":10000,"correctionCents":0,"salesWithoutVatCents":7968,"shareCents":3984,"missing":null}]}`
 	api.wantShares("2027-01", january)
-	api.saveVATRate("2027-02-01", `{"basisPoints":0}`)
+	api.saveVATRate("2027-02-01", 0)
 
 	// €25.10 with VAT is €20.00 without, and January's 50% of that is €10.00.
 	const more = `{"workerId":1,"day":"2027-01-04","amountCents":2510}`
@@ -210,7 +210,7 @@ func TestHalfACentTakenBackIsRoundedUpToo(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t, at(t, "2027-03-03T10:00:00+02:00"))
 	api.addWorker("Minna", "employee")
-	api.saveVATRate("2027-01-01", `{"basisPoints":0}`)
+	api.saveVATRate("2027-01-01", 0)
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":4001}`)
 	api.wantStatusFor(http.MethodPut, "/api/closed-months/2027-01", closing(2001), http.StatusNoContent)

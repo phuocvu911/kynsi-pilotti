@@ -19,12 +19,12 @@ test("More lists the other screens, and leads back to the list", async ({ page }
   await expect(tab(page, "More")).toHaveAttribute("aria-current", "page");
   for (const [name, line] of [
     ["Rent", "Invoices for your chair renters"],
-    ["VAT", "The estimate for a month, and the VAT rate"],
+    ["VAT", "The estimate for a month"],
     ["Workers", "Employees, chair renters and percentages"],
     ["Inventory", "What you have, and what is running low"],
     ["Archive", "Workers who have left, by year"],
   ] as const) {
-    await expect(screenLink(page, name)).toContainText(line);
+    await expect(screenLink(page, name)).toHaveAccessibleDescription(line);
     const box = await screenLink(page, name).boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
@@ -47,20 +47,6 @@ test("the open tab looks different from the others", async ({ page }) => {
   await expect.poll(() => page.evaluate(markedTabs)).toEqual(["Sales"]);
   await openScreen(page, "VAT");
   await expect.poll(() => page.evaluate(markedTabs)).toEqual(["More"]);
-});
-
-test("pressing More asks before typed text is lost", async ({ page }) => {
-  await openScreen(page, "VAT");
-  await page.getByRole("button", { name: "Change VAT rate" }).click();
-  await page.getByLabel("Percentage").fill("14");
-  let question = "";
-  page.once("dialog", (dialog) => {
-    question = dialog.message();
-    void dialog.dismiss();
-  });
-  await tab(page, "More").click();
-  await expect.poll(() => question).toContain("Leave without saving it?");
-  await expect(page.getByLabel("Percentage")).toHaveValue("14");
 });
 
 // The words of the list that are broken over two lines. As text, because these files are

@@ -30,13 +30,6 @@ async function sell(page: Page, day: string, amountCents: number) {
 
 const openVat = (page: Page) => openScreen(page, "VAT");
 const estimate = (page: Page) => page.getByRole("region", { name: /^(January|February) 2027$/ });
-const change = (page: Page) => page.getByRole("button", { name: "Change VAT rate" }).click();
-const rateCard = (page: Page) => page.getByRole("region", { name: "VAT rate", exact: true });
-
-async function saveTenPercent(page: Page) {
-  await page.getByLabel("Percentage").fill("10");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-}
 
 test("the owner sees what VAT a month brings", async ({ page }) => {
   await sell(page, "2027-02-01", 25100);
@@ -73,108 +66,29 @@ test("sales and invoiced rent are added up", async ({ page }) => {
   await expect(estimate(page)).toContainText("178,50 €");
 });
 
-test("the owner changes the VAT rate from a day", async ({ page }) => {
-  await sell(page, "2027-02-01", 11000);
+test("the VAT rate is stated, and there is nothing to change it with", async ({ page }) => {
   await openVat(page);
-  await expect(page.getByText("25,5 % since 1 Sept 2024")).toBeVisible();
-  await change(page);
-  await page.getByLabel("Percentage").fill("10");
-  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-02-01");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText(["Saved"]);
-  await expect(page.getByText("10 % since 1 Feb 2027")).toBeVisible();
-  await expect(estimate(page)).toContainText("10,00 €");
-
-  let question = "";
-  page.once("dialog", (dialog) => {
-    question = dialog.message();
-    void dialog.accept();
-  });
-  await page.getByRole("button", { name: "Remove 10 % from 1 Feb 2027" }).click();
-  await expect
-    .poll(() => question)
-    .toContain(
-      "Sales since then will use the rate before it, if there is one. New rent invoices with VAT need a rate.",
-    );
-  await expect(page.getByText("25,5 % since 1 Sept 2024")).toBeVisible();
-  await expect(estimate(page)).toContainText("22,35 €");
+  await expect(estimate(page)).toContainText("VAT is counted at 25,5 %.");
+  await expect(page.getByRole("region", { name: "VAT rate", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change VAT rate" })).toHaveCount(0);
 });
 
-test("the rate of a closed month can't be changed", async ({ page }) => {
-  // The server closes only a month that is over by its own clock, so this one is in the past.
-  await sell(page, "2026-11-02", 10000);
-  await put(page, "/api/splits/2026-11-01/1", { basisPoints: 5000 });
-  await put(page, "/api/closed-months/2026-11", { shares: [{ workerId: 1, shareCents: 3984 }] });
-  await openVat(page);
-  await change(page);
-  await page.getByLabel("Percentage").fill("10");
-  await page.getByLabel("From", { exact: true }).fill("2026-11-15");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText("Not saved. That day is in a closed month.");
-  await expect(page.getByLabel("Percentage")).toHaveValue("10");
-});
-
-test("a day without a VAT rate is named", async ({ page }) => {
-  await sell(page, "2027-02-03", 10000);
-  expect((await page.request.delete("/api/vat-rates/2024-09-01")).status()).toBe(204);
-  await page.getByRole("link", { name: "Split", exact: true }).click();
-  await page.getByRole("link", { name: "Set a VAT rate" }).click();
-  await expect(estimate(page)).toContainText("No VAT rate on 3 Feb 2027");
-  await expect(estimate(page)).toContainText("not known yet");
-  await expect(page.getByText("No VAT rate yet")).toBeVisible();
-  await page.getByRole("button", { name: "Set VAT rate" }).click();
-  await page.getByLabel("Percentage").fill("25,5");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(estimate(page)).toContainText("20,32 €");
-});
-
-test("the VAT rate is opened on the month it is missing in", async ({ page }) => {
-  await sell(page, "2027-01-30", 10000);
-  expect((await page.request.delete("/api/vat-rates/2024-09-01")).status()).toBe(204);
-  for (const from of ["Split", "Profit"]) {
-    await page.getByRole("link", { name: from, exact: true }).click();
-    await page.getByRole("button", { name: "Previous month" }).click();
-    await page.getByRole("link", { name: "Set a VAT rate" }).click();
-    await expect(page.getByRole("heading", { name: "VAT", exact: true })).toBeFocused();
-    await expect(estimate(page)).toContainText("January 2027");
-    await expect(estimate(page)).toContainText("No VAT rate on 30 Jan 2027");
+// Before 1 September 2024 the salon has no rate.
+test("a day without a VAT rate is named, with nothing to set", async ({ page }) => {
+  await sell(page, "2024-08-30", 10000);
+  await put(page, "/api/splits/2024-08-01/1", { basisPoints: 5000 });
+  for (const screen of ["Split", "Profit"]) {
+    await page.goto(`/#${screen.toLowerCase()}/2024-08`);
+    await expect(page.getByRole("heading", { name: screen, exact: true })).toBeVisible();
+    await expect(page.getByText("No VAT rate on 30 Aug 2024")).toBeVisible();
+    await expect(page.getByRole("link", { name: /VAT/ })).toHaveCount(0);
   }
-});
-
-test("a first VAT rate set from a month covers that month", async ({ page }) => {
-  await sell(page, "2027-01-30", 10000);
-  expect((await page.request.delete("/api/vat-rates/2024-09-01")).status()).toBe(204);
-  await page.getByRole("link", { name: "Split", exact: true }).click();
-  await page.getByRole("button", { name: "Previous month" }).click();
-  await page.getByRole("link", { name: "Set a VAT rate" }).click();
-  await page.getByRole("button", { name: "Set VAT rate" }).click();
-  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-01-01");
-  await page.getByLabel("Percentage").fill("25,5");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(estimate(page)).toContainText("20,32 €");
-});
-
-test("leaving asks before a typed rate is lost", async ({ page }) => {
-  await openVat(page);
-  await change(page);
-  await page.getByLabel("Percentage").fill("14");
-  for (const leave of [
-    page.getByRole("button", { name: "Close VAT rate" }),
-    page.getByRole("link", { name: "More", exact: true }),
-  ]) {
-    let question = "";
-    page.once("dialog", (dialog) => {
-      question = dialog.message();
-      void dialog.dismiss();
-    });
-    await leave.click();
-    await expect.poll(() => question).toContain("Leave without saving it?");
-    await expect(page.getByLabel("Percentage")).toHaveValue("14");
-  }
-  // The form is not about the month, so looking at another one keeps it.
-  await page.getByRole("button", { name: "Previous month" }).click();
-  await expect(estimate(page)).toContainText("January 2027");
-  await expect(page.getByLabel("Percentage")).toHaveValue("14");
+  await page.goto("/#vat/2024-08");
+  const august = page.getByRole("region", { name: "August 2024" });
+  await expect(august).toContainText("No VAT rate on 30 Aug 2024");
+  await expect(august).toContainText("not known yet");
+  // It would contradict the line that there is no rate.
+  await expect(august).not.toContainText("25,5 %");
 });
 
 test("an estimate that can't be loaded can be tried again", async ({ page }) => {
@@ -211,22 +125,6 @@ test("rent below zero is taken off the estimate", async ({ page }) => {
   await expect(estimate(page)).toContainText("−76,50 €");
 });
 
-test("an estimate that is not loaded again after a change says so", async ({ page }) => {
-  await sell(page, "2027-02-01", 11000);
-  await openVat(page);
-  await change(page);
-  await page.route("**/api/vat/2027-02", (route) => route.abort());
-  await page.getByLabel("Percentage").fill("10");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText("This estimate may be out of date.");
-  await expect(estimate(page)).toContainText("22,35 €");
-
-  await page.unroute("**/api/vat/2027-02");
-  await page.getByRole("button", { name: "Try again" }).click();
-  await expect(estimate(page)).toContainText("10,00 €");
-  await expect(page.getByRole("alert")).toBeHidden();
-});
-
 test("the tabs and large amounts fit a narrow phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await estimateIs(page, {
@@ -248,69 +146,6 @@ test("the tabs and large amounts fit a narrow phone", async ({ page }) => {
   }
   // As text, because these files are type-checked without the DOM.
   expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
-});
-
-test("a saved rate is shown when the estimate can't be loaded", async ({ page }) => {
-  await openVat(page);
-  await change(page);
-  await page.route("**/api/vat/2027-01", (route) => route.abort());
-  await page.getByRole("button", { name: "Previous month" }).click();
-  await expect(estimate(page)).toContainText("can’t be shown right now");
-  await saveTenPercent(page);
-  await expect(rateCard(page)).toContainText("10 % since 1 Feb 2027");
-});
-
-test("a fresh estimate is shown when the rates can't be loaded again", async ({ page }) => {
-  await sell(page, "2027-02-01", 11000);
-  await openVat(page);
-  await change(page);
-  await page.route("**/api/vat-rates", (route) => route.abort());
-  await saveTenPercent(page);
-  await expect(estimate(page)).toContainText("10,00 €");
-  await expect(estimate(page).getByRole("alert")).toBeHidden();
-  await expect(rateCard(page).getByRole("alert")).toHaveText("The VAT rate may be out of date.");
-
-  await page.unroute("**/api/vat-rates");
-  await rateCard(page).getByRole("button", { name: "Try again" }).click();
-  await expect(rateCard(page)).toContainText("10 % since 1 Feb 2027");
-  await expect(page.getByRole("alert")).toBeHidden();
-});
-
-test("rates that can't be loaded at all can be tried again", async ({ page }) => {
-  await sell(page, "2027-02-01", 25100);
-  await page.route("**/api/vat-rates", (route) => route.abort());
-  await openVat(page);
-  await expect(estimate(page)).toContainText("251,00 €");
-  await expect(rateCard(page).getByRole("alert")).toContainText("can’t be shown right now");
-  await page.unroute("**/api/vat-rates");
-  await rateCard(page).getByRole("button", { name: "Try again" }).click();
-  await expect(rateCard(page)).toContainText("25,5 % since 1 Sept 2024");
-});
-
-test("a reload that fails altogether marks both cards as out of date", async ({ page }) => {
-  await openVat(page);
-  await change(page);
-  await page.route(/\/api\/(vat\/2027-02|vat-rates)$/, (route) => route.abort());
-  await saveTenPercent(page);
-  await expect(estimate(page).getByRole("alert")).toHaveText("This estimate may be out of date.");
-  await expect(rateCard(page).getByRole("alert")).toHaveText("The VAT rate may be out of date.");
-});
-
-test("the numbers are said to be updating until the saved rate is loaded", async ({ page }) => {
-  await openVat(page);
-  await change(page);
-  let answer = () => {};
-  const held = new Promise<void>((resolve) => (answer = resolve));
-  await page.route("**/api/vat/2027-02", async (route) => {
-    await held;
-    await route.fallback();
-  });
-  await saveTenPercent(page);
-  await expect(rateCard(page)).toContainText("Saved");
-  await expect(rateCard(page)).toContainText("Updating the numbers…");
-  answer();
-  await expect(rateCard(page)).toContainText("10 % since 1 Feb 2027");
-  await expect(rateCard(page)).not.toContainText("Updating");
 });
 
 for (const width of [320, 390]) {

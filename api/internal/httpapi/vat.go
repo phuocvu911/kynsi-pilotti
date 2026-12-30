@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"net/http"
 	"time"
 
@@ -9,59 +8,6 @@ import (
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/vat"
 )
-
-func listVATRates(db *pgxpool.Pool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		list, err := vat.List(r.Context(), db)
-		if err != nil {
-			internalError(w, r, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string][]vat.Rate{"vatRates": list})
-	}
-}
-
-func saveVATRate(db *pgxpool.Pool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		from, ok := dayInPath(w, r)
-		if !ok {
-			return
-		}
-		basisPoints, ok := basisPointsInBody(w, r)
-		if !ok {
-			return
-		}
-		err := vat.Save(r.Context(), db, from, basisPoints)
-		if errors.Is(err, vat.ErrInvalidRate) {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if err != nil {
-			changeError(w, r, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
-func deleteVATRate(db *pgxpool.Pool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		from, ok := dayInPath(w, r)
-		if !ok {
-			return
-		}
-		err := vat.Delete(r.Context(), db, from)
-		if errors.Is(err, vat.ErrNoRate) {
-			writeError(w, http.StatusNotFound, err.Error())
-			return
-		}
-		if err != nil {
-			changeError(w, r, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
 
 func estimateVAT(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

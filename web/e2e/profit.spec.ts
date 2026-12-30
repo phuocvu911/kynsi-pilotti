@@ -113,17 +113,6 @@ test("a month that loses money says so", async ({ page }) => {
   await expect(card(page)).not.toContainText("Estimated profit");
 });
 
-test("a missing VAT rate is named, with a link to set it", async ({ page }) => {
-  await workedMonth(page);
-  await send(page, "delete", "/api/vat-rates/2024-09-01");
-  await openProfit(page);
-  await expect(result(page)).toContainText("not known yet");
-  await expect(card(page)).toContainText("No VAT rate on 4 Jan 2027");
-  await expect(card(page).getByRole("definition").first()).toContainText("not known yet");
-  await card(page).getByRole("link", { name: "Set a VAT rate" }).click();
-  await expect(page.getByRole("heading", { name: "VAT", exact: true })).toBeFocused();
-});
-
 test("a missing percentage is named, with a link to set it", async ({ page }) => {
   await send(page, "post", "/api/workers", { name: "Minna", kind: "employee" });
   await send(page, "put", "/api/sales/2027-01-04/1", { amountCents: 12550 });
@@ -218,9 +207,46 @@ test("rates that can't be loaded can be tried again", async ({ page }) => {
   await page.route("**/api/employer-cost-rates", (route) => route.abort());
   await openProfit(page);
   await expect(employerCard(page).getByRole("alert")).toContainText("can’t be shown right now");
+  await expect(result(page)).toContainText("0,00 €");
   await page.unroute("**/api/employer-cost-rates");
   await employerCard(page).getByRole("button", { name: "Try again" }).click();
   await expect(employerCard(page)).toContainText("20 % since 1 Jan 2000");
+});
+
+const changeEmployerCosts = (page: Page) =>
+  page.getByRole("button", { name: "Change employer cost rate" }).click();
+
+async function saveThirtyPercent(page: Page) {
+  await page.getByLabel("Percentage").fill("30");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+}
+
+test("a saved rate is shown when the estimate can't be loaded", async ({ page }) => {
+  await openProfit(page);
+  await changeEmployerCosts(page);
+  await page.route("**/api/profit/2026-12", (route) => route.abort());
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(card(page)).toContainText("can’t be shown right now");
+  await saveThirtyPercent(page);
+  await expect(employerCard(page)).toContainText("30 % since 1 Jan 2027");
+});
+
+test("a fresh estimate is shown when the rates can't be loaded again", async ({ page }) => {
+  await workedMonth(page);
+  await openProfit(page);
+  await changeEmployerCosts(page);
+  await page.route("**/api/employer-cost-rates", (route) => route.abort());
+  await saveThirtyPercent(page);
+  await expect(result(page)).toContainText("1 005,00 €");
+  await expect(card(page).getByRole("alert")).toBeHidden();
+  await expect(employerCard(page).getByRole("alert")).toHaveText(
+    "The employer cost rate may be out of date.",
+  );
+
+  await page.unroute("**/api/employer-cost-rates");
+  await employerCard(page).getByRole("button", { name: "Try again" }).click();
+  await expect(employerCard(page)).toContainText("30 % since 1 Jan 2027");
+  await expect(page.getByRole("alert")).toBeHidden();
 });
 
 test("an estimate that is not loaded again after a change says so", async ({ page }) => {
@@ -236,6 +262,34 @@ test("an estimate that is not loaded again after a change says so", async ({ pag
   await page.unroute("**/api/profit/2027-01");
   await card(page).getByRole("button", { name: "Try again" }).click();
   await expect(result(page)).toContainText("1 005,00 €");
+});
+
+test("a reload that fails altogether marks both cards as out of date", async ({ page }) => {
+  await openProfit(page);
+  await changeEmployerCosts(page);
+  await page.route(/\/api\/(profit\/2027-01|employer-cost-rates)$/, (route) => route.abort());
+  await saveThirtyPercent(page);
+  await expect(card(page).getByRole("alert")).toHaveText("This estimate may be out of date.");
+  await expect(employerCard(page).getByRole("alert")).toHaveText(
+    "The employer cost rate may be out of date.",
+  );
+});
+
+test("the numbers are said to be updating until the saved rate is loaded", async ({ page }) => {
+  await openProfit(page);
+  await changeEmployerCosts(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/profit/2027-01", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await saveThirtyPercent(page);
+  await expect(employerCard(page)).toContainText("Saved");
+  await expect(employerCard(page)).toContainText("Updating the numbers…");
+  answer();
+  await expect(employerCard(page)).toContainText("30 % since 1 Jan 2027");
+  await expect(employerCard(page)).not.toContainText("Updating");
 });
 
 test("the Profit tab looks open", async ({ page }) => {

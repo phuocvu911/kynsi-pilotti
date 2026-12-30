@@ -72,8 +72,8 @@ func TestProfitWithoutAVATRate(t *testing.T) {
 	t.Parallel()
 	api := newAPIWithRenters(t)
 	api.addWorker("Minna", "employee")
-	api.saveVATRate("2027-01-16", `{"basisPoints":1000}`)
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2024-09-01", http.StatusNoContent)
+	api.saveVATRate("2027-01-16", 1000)
+	api.removeFirstVATRate()
 	api.saveSplit("/api/splits/2027-01-01/3", `{"basisPoints":5000}`)
 	api.saveSales("/api/sales/2027-01-20/3", `{"amountCents":10000}`)
 	api.saveSales("/api/sales/2027-01-10/3", `{"amountCents":10000}`)
@@ -118,8 +118,8 @@ func TestProfitNamesOneMissingNumberAtATime(t *testing.T) {
 	api.addWorker("Minna", "employee")
 	api.addWorker("Sofia", "employee")
 	// Minna has no percentage, and on 6 January there is no VAT rate for Sofia.
-	api.saveVATRate("2027-01-07", `{"basisPoints":2550}`)
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2024-09-01", http.StatusNoContent)
+	api.saveVATRate("2027-01-07", 2550)
+	api.removeFirstVATRate()
 	api.wantStatus(http.MethodDelete, "/api/employer-cost-rates/2000-01-01", http.StatusNoContent)
 	api.saveSales("/api/sales/2027-01-08/1", `{"amountCents":10000}`)
 	api.saveSales("/api/sales/2027-01-06/2", `{"amountCents":10000}`)
@@ -127,7 +127,7 @@ func TestProfitNamesOneMissingNumberAtATime(t *testing.T) {
 	api.wantProfit("2027-01", `{"salesCents":null,"rentCents":0,"payCents":null,"employerCostsCents":null,`+
 		`"costsCents":0,"profitCents":null,"missing":{"what":"vatRate","day":"2027-01-06"}}`)
 
-	api.saveVATRate("2027-01-01", `{"basisPoints":2550}`)
+	api.saveVATRate("2027-01-01", 2550)
 	api.wantProfit("2027-01", `{"salesCents":15936,"rentCents":0,"payCents":null,"employerCostsCents":null,`+
 		`"costsCents":0,"profitCents":null,"missing":{"what":"percentage","day":"2027-01-06"}}`)
 }

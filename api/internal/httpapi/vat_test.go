@@ -50,7 +50,7 @@ func TestVATUsesTheRateOfEachDay(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
-	api.saveVATRate("2027-01-16", `{"basisPoints":1000}`)
+	api.saveVATRate("2027-01-16", 1000)
 	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-01-16/1", `{"amountCents":11000}`)
 
@@ -63,7 +63,7 @@ func TestVATIsRoundedOnceForTheMonth(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
-	api.saveVATRate("2027-01-16", `{"basisPoints":1000}`)
+	api.saveVATRate("2027-01-16", 1000)
 	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":10001}`)
 	api.saveSales("/api/sales/2027-01-16/1", `{"amountCents":10004}`)
 
@@ -84,7 +84,7 @@ func TestVATCountsAllSalesWhenSomeDaysHaveNoRate(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
-	api.saveVATRate("2024-08-31", `{"basisPoints":2400}`)
+	api.saveVATRate("2024-08-31", 2400)
 	api.saveSales("/api/sales/2024-08-30/1", `{"amountCents":5000}`)
 	api.saveSales("/api/sales/2024-08-31/1", `{"amountCents":10000}`)
 
@@ -95,7 +95,7 @@ func TestVATCountsAllSalesWhenSomeDaysHaveNoRate(t *testing.T) {
 func TestVATIncludesCorrections(t *testing.T) {
 	t.Parallel()
 	api := newAPIWithClosedJanuary(t)
-	api.saveVATRate("2027-02-01", `{"basisPoints":1000}`)
+	api.saveVATRate("2027-02-01", 1000)
 	api.saveCorrection(correction1, `{"workerId":1,"day":"2027-01-04","amountCents":12550}`)
 
 	api.wantVAT("2027-02", `{"salesCents":12550,"salesVatCents":2550,"rentCents":0,"rentVatCents":0,"noRateOn":null}`)

@@ -320,15 +320,7 @@ function ShareList({
                 </>
               )}
               {missing?.what === "vatRate" && (
-                <>
-                  <p className="font-medium">No VAT rate on {formatDate(missing.day)}</p>
-                  <a
-                    href={`#vat/${month}`}
-                    className="flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
-                  >
-                    Set a VAT rate
-                  </a>
-                </>
+                <p className="font-medium">No VAT rate on {formatDate(missing.day)}</p>
               )}
               {/* The workers screen does not list a removed employee, so theirs is set here. */}
               {worker?.lastDay &&

@@ -1,3 +1,4 @@
+// Package vat estimates the VAT the salon owes. The rates are rows of vat_rates, which only a migration changes.
 package vat
 
 import (
