@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fetchSession, type Session } from "@/api";
 import { Button } from "@/components/ui/button";
+import { Landing } from "@/Landing";
 import { LoggedIn } from "@/LoggedIn";
 import { LoginForm } from "@/LoginForm";
 import { NailRow } from "@/NailRow";
@@ -15,10 +16,38 @@ const loginNotices = {
   ownerExists: "This salon already has a login. Log in.",
 };
 
+// The front page has these addresses. Any other one shows the form before logging in, so that a
+// saved link still leads to its screen.
+const isLandingAddress = (hash: string) => hash === "" || hash === "#features";
+
+function onHashChange(update: () => void) {
+  addEventListener("hashchange", update);
+  return () => removeEventListener("hashchange", update);
+}
+
 function App() {
   const [session, setSession] = useState<Session | { status: "loading" }>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [loginReason, setLoginReason] = useState<keyof typeof loginNotices | null>(null);
+
+  const hash = useSyncExternalStore(onHashChange, () => location.hash);
+  const showsLanding =
+    (session.status === "loggedOut" || session.status === "noOwner") && isLandingAddress(hash);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const leftLanding = useRef(false);
+
+  // From the front page to the form: start at the top, and move screen readers to the form.
+  useEffect(() => {
+    if (showsLanding) {
+      leftLanding.current = true;
+      return;
+    }
+    if (!leftLanding.current) return;
+    leftLanding.current = false;
+    scrollTo(0, 0);
+    // A notice that has taken the focus keeps it.
+    if (document.activeElement === document.body) headingRef.current?.focus();
+  }, [showsLanding]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -40,8 +69,14 @@ function App() {
   }
 
   function showLogin(reason: "logOut" | "loginEnded" | "ownerExists") {
+    // The form and its notice show, also after a reload.
+    if (isLandingAddress(location.hash)) history.replaceState(null, "", "#login");
     setLoginReason(reason);
     setSession({ status: "loggedOut" });
+  }
+
+  if (showsLanding) {
+    return <Landing action={session.status === "noOwner" ? "Create your login" : "Log in"} />;
   }
 
   return (
@@ -49,7 +84,13 @@ function App() {
       {session.status !== "loggedIn" && (
         <header className="mb-8 flex flex-col items-center gap-5 text-center">
           <NailRow />
-          <h1 className="font-heading text-4xl font-semibold">Kynsi Pilotti</h1>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="font-heading text-4xl font-semibold outline-none"
+          >
+            Kynsi Pilotti
+          </h1>
         </header>
       )}
 
