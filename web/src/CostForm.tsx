@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
-import { saveCost, type Cost } from "@/api";
+import { saveCost, type Cost, type ReceiptValues } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
+import { ReceiptScan, type ScanState } from "@/ReceiptScan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,9 +14,21 @@ import { cn } from "@/lib/utils";
 const maxCents = 10_000_000;
 const maxNameLength = 100;
 
+// As it is typed in the field.
+const rateToInput = (basisPoints: number) => String(basisPoints / 100).replace(".", ",");
+
 const leaveQuestion = "This cost may or may not be saved. Leave anyway?";
 
 type Field = "name" | "amount" | "rate" | "day";
+
+// As a sentence names them.
+const fieldNames: Record<Field, string> = {
+  name: "the name",
+  amount: "the amount",
+  rate: "the VAT rate",
+  day: "the day",
+};
+const list = new Intl.ListFormat("en-GB");
 
 // A new cost, or the changes to one.
 export function CostForm({
@@ -50,7 +63,7 @@ export function CostForm({
   const [initial] = useState(() => ({
     name: cost?.name ?? "",
     amount: cost ? centsToInput(cost.amountCents) : "",
-    rate: cost ? String(cost.vatBasisPoints / 100).replace(".", ",") : "25,5",
+    rate: cost ? rateToInput(cost.vatBasisPoints) : "25,5",
     day: cost?.day ?? newDay,
   }));
   const [typed, setTyped] = useState(initial);
@@ -62,11 +75,16 @@ export function CostForm({
     day: useRef<HTMLInputElement>(null),
   };
   const formRef = useRef<HTMLFormElement>(null);
+  const [scan, setScan] = useState<ScanState>({});
+  // What scans have put in the fields.
+  const scanned = useRef<Partial<typeof initial>>({});
   const [saving, setSaving] = useState(false);
   // What was sent when no answer came back. It may be saved, so it is sent again as it is until an
   // answer does come: the same id makes that safe however often it happens.
   const [unconfirmed, setUnconfirmed] = useState<Cost | null>(null);
-  const locked = sending || unconfirmed !== null;
+  const scanning = scan.scanning === true;
+  // Nothing can be saved, or must change, while a scan is on its way.
+  const locked = sending || scanning || unconfirmed !== null;
   const unsaved =
     saving ||
     unconfirmed !== null ||
@@ -95,6 +113,38 @@ export function CostForm({
     // Only when it is left.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unconfirmed]);
+
+  // A value that was not read must not leave one behind that looks as if it was on this receipt,
+  // such as the usual VAT rate, today, or what was read from another one. What the owner typed
+  // stays.
+  function fillIn({ name, day, amountCents, vatBasisPoints }: ReceiptValues): string {
+    const read = {
+      name,
+      amount: amountCents === null ? null : centsToInput(amountCents),
+      rate: vatBasisPoints === null ? null : rateToInput(vatBasisPoints),
+      day,
+    };
+    const next = { ...typed };
+    const unread: Field[] = [];
+    for (const key of Object.keys(fieldNames) as Field[]) {
+      const value = read[key];
+      if (value !== null) {
+        next[key] = scanned.current[key] = value;
+        continue;
+      }
+      if (typed[key] === initial[key] || typed[key] === scanned.current[key]) next[key] = "";
+      if (next[key] === "") unread.push(key);
+    }
+    setTyped(next);
+    const sentences = ["Filled in from the receipt. Check it before you save."];
+    if (unread.length > 0) {
+      sentences.push(`Could not read ${list.format(unread.map((key) => fieldNames[key]))}.`);
+    }
+    if (next.rate === "") {
+      sentences.push("If the receipt has several VAT rates, add a cost for each.");
+    }
+    return sentences.join(" ");
+  }
 
   function refuse(field: Field, text: string): undefined {
     setError({ field, text });
@@ -130,7 +180,8 @@ export function CostForm({
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending) return;
+    if (sending || scanning) return;
+    setScan({});
     const sent = unconfirmed ?? typedCost();
     if (!sent) return;
     setError(null);
@@ -181,6 +232,21 @@ export function CostForm({
       className="@container flex flex-col gap-4"
       onSubmit={(event) => void handleSubmit(event)}
     >
+      {!cost && (
+        <ReceiptScan
+          formId={formId}
+          state={scan}
+          // Stopping one stays possible while another cost is removed.
+          disabled={!scanning && (sending || unconfirmed !== null)}
+          onStateChange={(next) => {
+            // What was said about saving is old news, and two alerts at once are too many.
+            if (next.scanning) setError(null);
+            setScan(next);
+          }}
+          onRead={fillIn}
+          onLoginEnded={onLoginEnded}
+        />
+      )}
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${formId}-name`}>Name</Label>
         <Input {...field("name")} enterKeyHint="next" className={fieldClass} />
@@ -232,7 +298,7 @@ export function CostForm({
       {error && <ErrorMessage id={`${formId}-error`}>{error.text}</ErrorMessage>}
       <Button
         type="submit"
-        disabled={sending}
+        disabled={sending || scanning}
         focusableWhenDisabled
         className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
       >

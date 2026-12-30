@@ -1,5 +1,5 @@
 export const cardClass =
-  "flex flex-col gap-5 rounded-3xl bg-card p-[24px] text-card-foreground shadow-[0_1px_2px_rgb(91_17_50/0.06),0_12px_32px_-12px_rgb(91_17_50/0.18)]";
+  "flex flex-col gap-5 rounded-3xl bg-card p-[24px] text-card-foreground shadow-raised";
 
 // Cards below each other, and from 1280 px beside each other.
 export const columnsClass =

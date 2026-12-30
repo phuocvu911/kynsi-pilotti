@@ -89,7 +89,12 @@ On 30 December Hoang decided that the VAT rate is not a setting, because the sal
 ## Receipt scans
 
 - [x] `feat(costs)`: the API reads a photo of a receipt with a vision model
-- [ ] `feat(costs)`: the owner scans a receipt on the add cost form, added to the browser run
+- [x] `feat(costs)`: the owner scans a receipt on the add cost form, added to the browser run
+
+## Themes and landing page
+
+- [x] `feat(theme)`: the owner chooses between the Pinky and Aesthetic themes
+- [x] `feat(landing)`: the front page of the app before logging in
 
 ## Putting it online, waiting for Hoang
 
