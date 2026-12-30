@@ -91,14 +91,15 @@ export function ReceiptScan({
         {scanning ? "Reading the receipt… This can take up to a minute." : message}
       </p>
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      {/* The button opens it. Without capture, a phone offers both its camera and its photos. */}
+      {/* The button opens it. Hidden also from screen readers, which would offer it as a second
+          button. Without capture, a phone offers both its camera and its photos. */}
       <input
         ref={inputRef}
         type="file"
         accept="image/*"
         aria-label="Photo of the receipt"
-        tabIndex={-1}
-        className="sr-only"
+        disabled={disabled}
+        className="hidden"
         onChange={(event) => void handleChoice(event)}
       />
     </div>
