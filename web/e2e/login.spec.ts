@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { logIn, owner, startFresh } from "./test-app.ts";
+import {
+  expectNailsToFit,
+  logIn,
+  narrowPhoneTexts,
+  owner,
+  startFresh,
+  themes,
+} from "./test-app.ts";
 
 test.beforeEach(startFresh);
 
@@ -24,3 +31,35 @@ test("a wrong password is refused", async ({ page }) => {
   await page.reload();
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });
+
+for (const theme of themes) {
+  for (const { text, css } of narrowPhoneTexts) {
+    test.describe(`on a narrow phone, ${theme}, ${text} text`, () => {
+      test.use({ viewport: { width: 320, height: 700 } });
+      test.beforeEach(async ({ page }) => {
+        await page.addInitScript(`localStorage.setItem("theme", "${theme}")`);
+      });
+
+      test("the login form fits", async ({ page }) => {
+        await page.goto("/#login");
+        await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+        await expectNailsToFit(page, css);
+      });
+
+      test("the opening screen fits", async ({ page }) => {
+        let release = () => {};
+        const held = new Promise<void>((done) => (release = done));
+        await page.route("**/api/me", async (route) => {
+          await held;
+          await route.continue();
+        });
+        await page.goto("/#login");
+        await expect(page.getByText("Opening…")).toBeVisible();
+        await expectNailsToFit(page, css);
+
+        release();
+        await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+      });
+    });
+  }
+}

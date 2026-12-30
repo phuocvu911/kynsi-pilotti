@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { Client, escapeIdentifier } from "pg";
 
 if (!process.env.TEST_DATABASE_URL) {
@@ -72,6 +72,24 @@ export async function openScreen(
 // Mac. The headings' font comes with the app, so it is the same everywhere.
 export const largeWideText =
   "html { font-size: 200% } *:not(.font-heading) { letter-spacing: 0.08em !important }";
+
+export const themes = ["pinky", "aesthetic"];
+
+export const narrowPhoneTexts = [
+  { text: "usual", css: "html {}" },
+  { text: "large, wide", css: largeWideText },
+];
+
+// The screens with the row of nails above them, on a 320 pixel phone. The page has to be open.
+export async function expectNailsToFit(page: Page, css: string) {
+  // Measured at the end of any animation to a new size.
+  await page.addStyleTag({ content: `${css} * { transition: none !important }` });
+  await page.evaluate("document.fonts.ready");
+  const nails = (await page.locator("header svg").boundingBox())!;
+  expect.soft(nails.x).toBeGreaterThanOrEqual(0);
+  expect.soft(nails.x + nails.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
+}
 
 // Every amount on the screen, with its font size and whether it stays inside the card or box
 // around it. As text, because these files are type-checked without the DOM.
