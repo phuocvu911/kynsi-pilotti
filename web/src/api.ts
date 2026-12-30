@@ -3,18 +3,50 @@ import { changeLogin, fetchPrivate, setLoggedIn } from "@/login";
 export type Session =
   | { status: "loggedIn"; email: string }
   | { status: "loggedOut" }
+  | { status: "noOwner" }
   | { status: "failed" };
 
 export async function fetchSession(signal: AbortSignal): Promise<Session> {
   try {
     const response = await fetchPrivate("/api/me", { signal });
-    if (response.status === 401) return { status: "loggedOut" };
+    if (response.status === 401) return await fetchRegistration(signal);
     if (response.status !== 200) return { status: "failed" };
     const body = (await response.json()) as { email?: unknown } | null;
     if (typeof body?.email !== "string") return { status: "failed" };
     return { status: "loggedIn", email: body.email };
   } catch {
     return { status: "failed" };
+  }
+}
+
+// Without a login, whether there is one to log in with or it has yet to be made.
+async function fetchRegistration(signal: AbortSignal): Promise<Session> {
+  const response = await fetch("/api/registration", { signal });
+  if (response.status !== 200) return { status: "failed" };
+  const body = (await response.json()) as { open?: unknown } | null;
+  if (typeof body?.open !== "boolean") return { status: "failed" };
+  return { status: body.open ? "noOwner" : "loggedOut" };
+}
+
+export async function register(
+  email: string,
+  password: string,
+): Promise<"ok" | "invalid" | "ownerExists" | "failed"> {
+  try {
+    const status = await changeLogin(async () => {
+      const response = await fetch("/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (response.status === 204) setLoggedIn(true);
+      return response.status;
+    });
+    if (status === 204) return "ok";
+    if (status === 400) return "invalid";
+    return status === 409 ? "ownerExists" : "failed";
+  } catch {
+    return "failed";
   }
 }
 
