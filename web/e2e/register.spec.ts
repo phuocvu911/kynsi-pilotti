@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { emptyDatabase, logIn, makeOwner, owner } from "./test-app.ts";
+import {
+  emptyDatabase,
+  expectNailsToFit,
+  logIn,
+  makeOwner,
+  narrowPhoneTexts,
+  owner,
+  themes,
+} from "./test-app.ts";
 
 test.beforeEach(emptyDatabase);
 
@@ -63,3 +71,15 @@ test("a login made meanwhile leads to the login form", async ({ page }) => {
   await expect(notice).toBeFocused();
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });
+
+for (const theme of themes) {
+  for (const { text, css } of narrowPhoneTexts) {
+    test(`the register form fits a narrow phone, ${theme}, ${text} text`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.addInitScript(`localStorage.setItem("theme", "${theme}")`);
+      await page.goto("/#login");
+      await expect(page.getByRole("button", { name: "Create login" })).toBeVisible();
+      await expectNailsToFit(page, css);
+    });
+  }
+}
