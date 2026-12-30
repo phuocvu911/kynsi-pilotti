@@ -37,9 +37,13 @@ func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFun
 			writeError(w, http.StatusRequestEntityTooLarge, "the photo must be at most 4 MB")
 			return
 		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "the photo did not arrive; try again")
+			return
+		}
 		// The bytes say what it is, not the request.
 		contentType := http.DetectContentType(photo)
-		if err != nil || (contentType != "image/jpeg" && contentType != "image/png" && contentType != "image/webp") {
+		if contentType != "image/jpeg" && contentType != "image/png" && contentType != "image/webp" {
 			writeError(w, http.StatusBadRequest, "send a JPEG, PNG or WebP photo")
 			return
 		}
