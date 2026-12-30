@@ -1,21 +1,35 @@
 import { Camera } from "lucide-react";
 import { useRef, type ChangeEvent } from "react";
 import { scanReceipt, type ReceiptValues } from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { shrinkPhoto } from "@/lib/photo";
+
+const unusable = "This file can’t be used. Choose a photo of a receipt.";
+const errorTexts = {
+  unusable,
+  unreadable: "Could not read the receipt. Try a sharper photo, or fill in the cost yourself.",
+  notSetUp: "Receipts can’t be scanned yet. Fill in the cost yourself.",
+  failed: "Could not scan the receipt right now. Try again, or fill in the cost yourself.",
+};
+
+// What the last scan came to.
+export type ScanOutcome = { message?: string; error?: string };
 
 // Fills in a new cost from a photo of its receipt.
 export function ReceiptScan({
   formId,
-  message,
-  onStart,
+  outcome,
+  onOutcomeChange,
   onRead,
+  onLoginEnded,
 }: {
   formId: string;
-  // What the last scan came to.
-  message: string;
-  onStart: () => void;
-  onRead: (values: ReceiptValues) => void;
+  outcome: ScanOutcome;
+  onOutcomeChange: (outcome: ScanOutcome) => void;
+  // Fills in the form, and says what became of it.
+  onRead: (values: ReceiptValues) => string;
+  onLoginEnded: () => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -27,9 +41,13 @@ export function ReceiptScan({
     if (!file) return;
     // Back from the file picker.
     buttonRef.current?.focus();
-    onStart();
-    const result = await scanReceipt(await shrinkPhoto(file), new AbortController().signal);
-    if (typeof result === "object") onRead(result);
+    onOutcomeChange({});
+    const photo = await shrinkPhoto(file).catch(() => null);
+    if (!photo) return onOutcomeChange({ error: unusable });
+    const result = await scanReceipt(photo, new AbortController().signal);
+    if (result === "loggedOut") return onLoginEnded();
+    if (typeof result === "string") onOutcomeChange({ error: errorTexts[result] });
+    else onOutcomeChange({ message: onRead(result) });
   }
 
   return (
@@ -50,8 +68,9 @@ export function ReceiptScan({
       </p>
       {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
       <p role="status" className="font-medium empty:-mt-2">
-        {message}
+        {outcome.message}
       </p>
+      {outcome.error && <ErrorMessage>{outcome.error}</ErrorMessage>}
       {/* The button opens it. Without capture, a phone offers both its camera and its photos. */}
       <input
         ref={inputRef}

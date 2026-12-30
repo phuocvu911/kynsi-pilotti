@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
 import { saveCost, type Cost, type ReceiptValues } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
-import { ReceiptScan } from "@/ReceiptScan";
+import { ReceiptScan, type ScanOutcome } from "@/ReceiptScan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,8 +75,7 @@ export function CostForm({
     day: useRef<HTMLInputElement>(null),
   };
   const formRef = useRef<HTMLFormElement>(null);
-  // What the last scan of a receipt came to.
-  const [scanMessage, setScanMessage] = useState("");
+  const [scanOutcome, setScanOutcome] = useState<ScanOutcome>({});
   // What scans have put in the fields.
   const scanned = useRef<Partial<typeof initial>>({});
   const [saving, setSaving] = useState(false);
@@ -116,7 +115,7 @@ export function CostForm({
   // A value that was not read must not leave one behind that looks as if it was on this receipt,
   // such as the usual VAT rate, today, or what was read from another one. What the owner typed
   // stays.
-  function fillIn({ name, day, amountCents, vatBasisPoints }: ReceiptValues) {
+  function fillIn({ name, day, amountCents, vatBasisPoints }: ReceiptValues): string {
     const read = {
       name,
       amount: amountCents === null ? null : centsToInput(amountCents),
@@ -143,7 +142,7 @@ export function CostForm({
     if (next.rate === "") {
       sentences.push("If the receipt has several VAT rates, add a cost for each.");
     }
-    setScanMessage(sentences.join(" "));
+    return sentences.join(" ");
   }
 
   function refuse(field: Field, text: string): undefined {
@@ -181,7 +180,7 @@ export function CostForm({
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    setScanMessage("");
+    setScanOutcome({});
     const sent = unconfirmed ?? typedCost();
     if (!sent) return;
     setError(null);
@@ -235,9 +234,10 @@ export function CostForm({
       {!cost && (
         <ReceiptScan
           formId={formId}
-          message={scanMessage}
-          onStart={() => setScanMessage("")}
+          outcome={scanOutcome}
+          onOutcomeChange={setScanOutcome}
           onRead={fillIn}
+          onLoginEnded={onLoginEnded}
         />
       )}
       <div className="flex flex-col gap-2">
