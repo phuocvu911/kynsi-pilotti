@@ -21,6 +21,15 @@ const leaveQuestion = "This cost may or may not be saved. Leave anyway?";
 
 type Field = "name" | "amount" | "rate" | "day";
 
+// As a sentence names them.
+const fieldNames: Record<Field, string> = {
+  name: "the name",
+  amount: "the amount",
+  rate: "the VAT rate",
+  day: "the day",
+};
+const list = new Intl.ListFormat("en-GB");
+
 // A new cost, or the changes to one.
 export function CostForm({
   formId,
@@ -66,6 +75,10 @@ export function CostForm({
     day: useRef<HTMLInputElement>(null),
   };
   const formRef = useRef<HTMLFormElement>(null);
+  // What the last scan of a receipt came to.
+  const [scanMessage, setScanMessage] = useState("");
+  // What scans have put in the fields.
+  const scanned = useRef<Partial<typeof initial>>({});
   const [saving, setSaving] = useState(false);
   // What was sent when no answer came back. It may be saved, so it is sent again as it is until an
   // answer does come: the same id makes that safe however often it happens.
@@ -100,13 +113,37 @@ export function CostForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unconfirmed]);
 
+  // A value that was not read must not leave one behind that looks as if it was on this receipt,
+  // such as the usual VAT rate, today, or what was read from another one. What the owner typed
+  // stays.
   function fillIn({ name, day, amountCents, vatBasisPoints }: ReceiptValues) {
-    setTyped((typed) => ({
-      name: name ?? typed.name,
-      amount: amountCents === null ? typed.amount : centsToInput(amountCents),
-      rate: vatBasisPoints === null ? typed.rate : rateToInput(vatBasisPoints),
-      day: day ?? typed.day,
-    }));
+    const read = {
+      name,
+      amount: amountCents === null ? null : centsToInput(amountCents),
+      rate: vatBasisPoints === null ? null : rateToInput(vatBasisPoints),
+      day,
+    };
+    const next = { ...typed };
+    const unread: Field[] = [];
+    for (const key of Object.keys(fieldNames) as Field[]) {
+      const value = read[key];
+      if (value !== null) {
+        next[key] = scanned.current[key] = value;
+        continue;
+      }
+      if (typed[key] === initial[key] || typed[key] === scanned.current[key]) next[key] = "";
+      if (next[key] === "") unread.push(key);
+    }
+    setTyped(next);
+    setError(null);
+    const sentences = ["Filled in from the receipt. Check it before you save."];
+    if (unread.length > 0) {
+      sentences.push(`Could not read ${list.format(unread.map((key) => fieldNames[key]))}.`);
+    }
+    if (next.rate === "") {
+      sentences.push("If the receipt has several VAT rates, add a cost for each.");
+    }
+    setScanMessage(sentences.join(" "));
   }
 
   function refuse(field: Field, text: string): undefined {
@@ -144,6 +181,7 @@ export function CostForm({
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
+    setScanMessage("");
     const sent = unconfirmed ?? typedCost();
     if (!sent) return;
     setError(null);
@@ -194,7 +232,14 @@ export function CostForm({
       className="@container flex flex-col gap-4"
       onSubmit={(event) => void handleSubmit(event)}
     >
-      {!cost && <ReceiptScan formId={formId} onRead={fillIn} />}
+      {!cost && (
+        <ReceiptScan
+          formId={formId}
+          message={scanMessage}
+          onStart={() => setScanMessage("")}
+          onRead={fillIn}
+        />
+      )}
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${formId}-name`}>Name</Label>
         <Input {...field("name")} enterKeyHint="next" className={fieldClass} />
