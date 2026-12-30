@@ -52,7 +52,8 @@ export async function startFresh() {
 }
 
 export async function logIn(page: Page, password = owner.password) {
-  await page.goto("/");
+  // "/" is the front page, which has no form.
+  await page.goto("/#login");
   await page.getByLabel("Email").fill(owner.email);
   await page.getByRole("textbox", { name: "Password" }).fill(password);
   await page.getByRole("button", { name: "Log in" }).click();

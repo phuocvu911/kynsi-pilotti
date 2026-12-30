@@ -10,7 +10,7 @@ async function createLogin(page: Page, password = owner.password) {
 }
 
 test("the owner creates the login and can log in with it again", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#login");
   await expect(page.getByRole("heading", { name: "Create your login" })).toBeVisible();
   await createLogin(page);
   await expect(page.getByText(`Logged in as ${owner.email}`)).toBeVisible();
@@ -28,7 +28,7 @@ test("the owner creates the login and can log in with it again", async ({ page }
 });
 
 test("a password of the wrong length is refused and what was typed is kept", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#login");
   const password = page.getByRole("textbox", { name: "Password" });
   await expect(password).toHaveAccessibleDescription(/12 to 72 characters/);
 
@@ -53,7 +53,7 @@ test("a password of the wrong length is refused and what was typed is kept", asy
 });
 
 test("a login made meanwhile leads to the login form", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#login");
   await expect(page.getByRole("button", { name: "Create login" })).toBeVisible();
   makeOwner();
 
