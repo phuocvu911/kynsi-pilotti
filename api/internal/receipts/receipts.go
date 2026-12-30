@@ -98,6 +98,10 @@ func (s Scanner) Scan(ctx context.Context, image []byte, contentType string, tod
 	if err != nil {
 		return Receipt{}, err
 	}
+	// Out of tokens, the model never got to its answer: what is there may be a draft.
+	if reply.cutOff {
+		return Receipt{}, &UpstreamError{Status: http.StatusOK, Cause: errors.New("the reply was cut off")}
+	}
 	// Each value is read on its own, so that a bad one doesn't lose the others.
 	var fields map[string]json.RawMessage
 	// Without a JSON object there are no fields, and so nothing is read.
@@ -111,10 +115,6 @@ func (s Scanner) Scan(ctx context.Context, image []byte, contentType string, tod
 		VATBasisPoints: rate(fields["vatRate"]),
 	}
 	if receipt.Name == nil && receipt.Day == nil && receipt.AmountCents == nil {
-		// Out of tokens, the model never got to say what it read.
-		if reply.cutOff {
-			return Receipt{}, &UpstreamError{Status: http.StatusOK, Cause: errors.New("the reply was cut off")}
-		}
 		return Receipt{}, ErrNothingRead
 	}
 	return receipt, nil
@@ -183,6 +183,10 @@ func rate(raw json.RawMessage) *int {
 func object(reply string) string {
 	if end := strings.LastIndex(reply, "</think>"); end >= 0 {
 		reply = reply[end+len("</think>"):]
+	}
+	// Thinking that did not end holds drafts, not the answer.
+	if strings.Contains(reply, "<think>") {
+		return ""
 	}
 	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
 	if start < 0 || end < start {
