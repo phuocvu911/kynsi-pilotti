@@ -113,8 +113,8 @@ test("an employee's record has their sales, shares, percentages and corrections"
   await expect(section(page, "Corrections")).toContainText(
     /16 Nov 2026.*20,00.*Paid in December 2026/,
   );
-  // Read only.
-  await expect(page.locator("main input, main select")).toHaveCount(0);
+  // Read only. The sidebar's theme radios, which a phone hides, don't count.
+  await expect(page.locator("main input:visible, main select:visible")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Back to the archive" }).click();
   await expect(workers(page)).toBeVisible();
