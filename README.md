@@ -26,17 +26,13 @@ make dev
 
 It starts the database, installs the web app's dependencies when needed, and runs the API and the web app in one terminal. When it says it is ready, open <http://localhost:5173>. Ctrl+C stops the API and the web app.
 
-The first time, make the login in a second terminal. It asks for the email and then twice for a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more.
-
-```sh
-make owner
-```
+The first time, the app asks you to create the login, with your email and a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more. It is the only login, and no email is sent.
 
 | Command | What it does |
 | --- | --- |
 | `make` | lists these commands |
 | `make dev` | runs the app |
-| `make owner` | makes the login, or sets a new password, which logs out every device |
+| `make owner` | sets a new password, which logs out every device, or makes the login from the terminal |
 | `make demo` | adds invented data to an empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds |
 | `make stop` | stops the Docker database. Its data is kept |
 
@@ -67,22 +63,16 @@ Start at the top of the repository.
    export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/kynsi?sslmode=disable'
    ```
 
-2. Make the login. It asks twice for a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more.
+2. In the same terminal, start the API. It keeps the terminal busy until you stop it with Ctrl+C.
 
    ```sh
    cd api
-   go run ./cmd/set-owner -email owner@example.com
-   ```
-
-   To try the app with invented data, also run `go run ./cmd/sample-data` on the empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds.
-
-3. In the same terminal, start the API. It keeps the terminal busy until you stop it with Ctrl+C.
-
-   ```sh
    JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
    ```
 
-4. In a second terminal, again from the top of the repository, start the web app:
+   To try the app with invented data, first run `go run ./cmd/sample-data` in `api/` on the empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds.
+
+3. In a second terminal, again from the top of the repository, start the web app:
 
    ```sh
    cd web
@@ -90,7 +80,13 @@ Start at the top of the repository.
    vp dev
    ```
 
-5. Open <http://localhost:5173> and log in with the email and password from step 2. If that port is taken, `vp dev` prints the one it uses instead.
+4. Open <http://localhost:5173> and create the login: your email and a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more. If that port is taken, `vp dev` prints the one it uses instead.
+
+To set a new password later, or to make the login from the terminal, run this in `api/` with the same `DATABASE_URL`. It asks twice for the password.
+
+```sh
+go run ./cmd/set-owner -email owner@example.com
+```
 
 ## Map of the code
 

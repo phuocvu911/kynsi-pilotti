@@ -74,7 +74,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 ## Registration
 
 - [x] `feat(auth)`: the API registers the owner with their own email, only while there is no owner
-- [ ] `feat(auth)`: phone-sized screen for creating the login, added to the browser run
+- [x] `feat(auth)`: phone-sized screen for creating the login, added to the browser run
 
 ## Putting it online, waiting for Hoang
 
