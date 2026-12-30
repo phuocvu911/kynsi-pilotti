@@ -27,7 +27,7 @@ Work that waits for a review is set aside, and the next task that doesn't depend
 
 ## Assumptions
 
-On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up the numbers, and look up the rules. So nothing here holds up the build, and none of these numbers is fixed in code. The owner can enter the real ones in the app at any time.
+On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up the numbers, and look up the rules. So nothing here holds up the build, and the owner can enter the real numbers in the app at any time. The one exception, decided by Hoang on 2026-12-30, is the VAT rate on sales and chair rent: it is fixed, and only a migration changes it.
 
 | Subject | We build with | Based on |
 | --- | --- | --- |
@@ -35,12 +35,12 @@ On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up
 | Card and Timma fees | The split is calculated before fees | Made up |
 | Rounding | Shares are rounded once a month. Profit adds up the rounded amounts it shows, and the employer costs are calculated from the rounded pay, because that is what is paid | Made up |
 | Correcting a closed month | The original date's VAT rate and percentage apply | Made up |
-| VAT on sales | 25.5% since 1 September 2024. The tax office's page names hairdressing, not nails | [Tax office: rates of VAT](https://vero.fi/en/businesses-and-corporations/taxes-and-charges/vat/rates-of-vat/) |
+| VAT on sales | 25.5% since 1 September 2024, fixed and not a setting, decided by Hoang 2026-12-30. The tax office's page names hairdressing, not nails | [Tax office: rates of VAT](https://vero.fi/en/businesses-and-corporations/taxes-and-charges/vat/rates-of-vat/) |
 | VAT on purchases | Not deducted in the VAT estimate | Made up |
 | Rent invoice | Issue date, running number, names and addresses of both, the salon's VAT number, what the rent is for and its period, amount without VAT, VAT rate, VAT and total. An invoice without VAT must say that it is exempt | [Tax office: VAT invoice requirements](https://www.vero.fi/en/detailed-guidance/guidance/48090/vat-invoice-requirements/) |
 | Invoice language | Finnish. The tax office accepts any language | Same page |
 | Due date and bank account | Shown on the invoice, 14 days | Made up |
-| VAT on chair rent | 25.5%, and the owner can turn it off for each renter | Uncertain, see below |
+| VAT on chair rent | 25.5%, fixed and not a setting, decided by Hoang 2026-12-30. The owner can turn VAT off for each renter | Uncertain, see below |
 | Chair rent | Samples use 500 € and 650 € a month without VAT | Made up |
 | Employer costs on top of pay | 20%. The rate on the first day of a month counts for that month's pay | See below |
 | Costs | The owner types any cost, with a name of their own. It is entered as on the receipt, with VAT and its rate. Profit uses the amount without VAT. Closing a month does not lock them, because receipts often arrive late | Made up |

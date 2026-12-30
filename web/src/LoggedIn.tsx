@@ -16,7 +16,7 @@ import { Workers } from "@/Workers";
 
 // The address holds the open screen, so that reloading and the back button work.
 // Each screen names the tab that stays marked while it is open. A link may name a month after the
-// screen, as in #vat/2026-11.
+// screen, as in #workers/2026-11.
 const screens = {
   "#sales": { tab: "#sales", Screen: Sales },
   "#split": { tab: "#split", Screen: Split },

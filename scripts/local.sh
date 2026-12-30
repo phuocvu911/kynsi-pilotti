@@ -64,8 +64,12 @@ featherless_key() {
 	if [ -n "${FEATHERLESS_API_KEY:-}" ]; then
 		printf '%s' "$FEATHERLESS_API_KEY"
 	elif [ -f .env ]; then
-		sed -n 's/^[[:space:]]*FEATHERLESS_API_KEY[[:space:]]*=//p' .env | tail -n 1 | tr -d '\r' |
-			sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/"
+		# The line may start with "export" and end with a comment.
+		sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}FEATHERLESS_API_KEY[[:space:]]*=//p' .env |
+			tail -n 1 | tr -d '\r' |
+			sed -e 's/^[[:space:]]*"\([^"]*\)"[[:space:]]*\(#.*\)\{0,1\}$/\1/' -e t \
+				-e "s/^[[:space:]]*'\\([^']*\\)'[[:space:]]*\\(#.*\\)\\{0,1\\}\$/\\1/" -e t \
+				-e 's/[[:space:]]#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
 	fi
 }
 

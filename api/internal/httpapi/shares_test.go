@@ -17,10 +17,19 @@ func (a *testAPI) wantShares(month, want string) {
 	}
 }
 
-func (a *testAPI) saveVATRate(day, body string) {
+// saveVATRate adds a rate as a migration would, because no request can.
+func (a *testAPI) saveVATRate(day string, basisPoints int) {
 	a.t.Helper()
-	if status, answer := a.do(http.MethodPut, "/api/vat-rates/"+day, body); status != http.StatusNoContent {
-		a.t.Fatalf("save the VAT rate from %s: got %d %s, want 204", day, status, answer)
+	if _, err := a.pool.Exec(a.t.Context(), "INSERT INTO vat_rates (start_date, basis_points) VALUES ($1, $2)", day, basisPoints); err != nil {
+		a.t.Fatalf("add the VAT rate from %s: %v", day, err)
+	}
+}
+
+// removeFirstVATRate leaves the days that the rate the database starts with covered without one.
+func (a *testAPI) removeFirstVATRate() {
+	a.t.Helper()
+	if _, err := a.pool.Exec(a.t.Context(), "DELETE FROM vat_rates WHERE start_date = '2024-09-01'"); err != nil {
+		a.t.Fatalf("remove the first VAT rate: %v", err)
 	}
 }
 
@@ -66,7 +75,7 @@ func TestHalfACentIsRoundedUp(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
-	api.saveVATRate("2027-01-01", `{"basisPoints":0}`)
+	api.saveVATRate("2027-01-01", 0)
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":4001}`)
 
@@ -78,19 +87,30 @@ func TestVATRateChangesFromADate(t *testing.T) {
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
-	api.saveVATRate("2027-01-16", `{"basisPoints":1000}`)
-	api.saveVATRate("2027-01-16", `{"basisPoints":2500}`)
+	api.saveVATRate("2027-01-16", 2500)
 	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-01-16/1", `{"amountCents":12500}`)
 	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"correctionCents":0,"salesWithoutVatCents":20000,"shareCents":10000,"missing":null}]}`)
+}
 
-	const rates = `{"vatRates":[{"from":"2024-09-01","basisPoints":2550},{"from":"2027-01-16","basisPoints":2500}]}`
-	if status, body := api.do(http.MethodGet, "/api/vat-rates", ""); status != http.StatusOK || body != rates {
-		t.Errorf("rates: got %d %s, want 200 %s", status, body, rates)
+// The rate is fixed by law, so no request reads or changes it.
+func TestVATRateIsNotASetting(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
+	api.saveSales("/api/sales/2027-01-31/1", `{"amountCents":10000}`)
+
+	for _, request := range [][2]string{
+		{http.MethodGet, "/api/vat-rates"},
+		{http.MethodPut, "/api/vat-rates/2027-01-01"},
+		{http.MethodDelete, "/api/vat-rates/2024-09-01"},
+	} {
+		if status, answer := api.do(request[0], request[1], `{"basisPoints":1000}`); status != http.StatusNotFound {
+			t.Errorf("%s %s: got %d %s, want 404", request[0], request[1], status, answer)
+		}
 	}
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-01-16", http.StatusNoContent)
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-01-16", http.StatusNotFound)
-	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"correctionCents":0,"salesWithoutVatCents":19960,"shareCents":9980,"missing":null}]}`)
+	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":10000,"correctionCents":0,"salesWithoutVatCents":7968,"shareCents":3984,"missing":null}]}`)
 }
 
 func TestShareIsNotGuessedWhenANumberIsMissing(t *testing.T) {
@@ -110,21 +130,10 @@ func TestShareIsNotGuessedWhenANumberIsMissing(t *testing.T) {
 		`"missing":{"what":"vatRate","day":"2024-08-30"}}]}`)
 }
 
-func TestInvalidMonthsAndVATRatesAreRefused(t *testing.T) {
+func TestInvalidMonthsAreRefused(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
 	for _, month := range []string{"2027-13", "2027-1", "January"} {
 		api.wantStatus(http.MethodGet, "/api/shares/"+month, http.StatusBadRequest)
 	}
-	for path, body := range map[string]string{
-		"2027-02-30": `{"basisPoints":2550}`,
-		"2027-01-01": `{}`,
-		"2027-01-02": `{"basisPoints":-1}`,
-		"2027-01-03": `{"basisPoints":10001}`,
-	} {
-		if status, answer := api.do(http.MethodPut, "/api/vat-rates/"+path, body); status != http.StatusBadRequest {
-			t.Errorf("save %s from %s: got %d %s, want 400", body, path, status, answer)
-		}
-	}
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-02-30", http.StatusBadRequest)
 }

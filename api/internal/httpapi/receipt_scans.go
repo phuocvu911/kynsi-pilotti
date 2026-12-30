@@ -14,8 +14,13 @@ import (
 // A phone's photo can be made this small and still be read.
 const maxPhotoBytes = 4 << 20
 
-// How long a scan may take, past the server's own timeouts: the model is slow.
-const scanTime = time.Minute
+// A scan takes longer than the server's own timeouts allow, so it has its own.
+const (
+	// For the photo to arrive.
+	uploadTime = 30 * time.Second
+	// For the rest around it: an answer about the photo, or about the model's time.
+	spareTime = 15 * time.Second
+)
 
 // Reads a photo of a receipt, to fill in a cost. Nothing is stored.
 func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFunc {
@@ -24,11 +29,12 @@ func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFun
 			writeError(w, http.StatusServiceUnavailable, "receipt scanning is not set up")
 			return
 		}
-		// Both, and before the body is read: the photo may be slow to arrive, and a
-		// read deadline that passes then also gives up the request. The network's
-		// clock is the real one, not now.
-		connection, deadline := http.NewResponseController(w), time.Now().Add(scanTime)
-		if err := errors.Join(connection.SetReadDeadline(deadline), connection.SetWriteDeadline(deadline)); err != nil {
+		// Before the body is read: the photo may be slow to arrive, and a read
+		// deadline that passes then also gives up the request. The network's clock
+		// is the real one, not now.
+		connection, start := http.NewResponseController(w), time.Now()
+		if err := errors.Join(connection.SetReadDeadline(start.Add(uploadTime)),
+			connection.SetWriteDeadline(start.Add(uploadTime+spareTime))); err != nil {
 			internalError(w, r, err)
 			return
 		}
@@ -37,10 +43,19 @@ func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFun
 			writeError(w, http.StatusRequestEntityTooLarge, "the photo must be at most 4 MB")
 			return
 		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "the photo did not arrive; try again")
+			return
+		}
 		// The bytes say what it is, not the request.
 		contentType := http.DetectContentType(photo)
-		if err != nil || (contentType != "image/jpeg" && contentType != "image/png" && contentType != "image/webp") {
+		if contentType != "image/jpeg" && contentType != "image/png" && contentType != "image/webp" {
 			writeError(w, http.StatusBadRequest, "send a JPEG, PNG or WebP photo")
+			return
+		}
+		// The model's time starts now, however long the photo took.
+		if err := connection.SetWriteDeadline(time.Now().Add(receipts.Timeout + spareTime)); err != nil {
+			internalError(w, r, err)
 			return
 		}
 		receipt, err := scanner.Scan(r.Context(), photo, contentType, months.Today(now()))
@@ -50,6 +65,8 @@ func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFun
 			writeJSON(w, http.StatusOK, receipt)
 		case errors.Is(err, receipts.ErrNothingRead):
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
+		case failed && r.Context().Err() != nil:
+			// The client left, which stopped the call. Nothing failed, and no one waits.
 		case failed:
 			slog.ErrorContext(r.Context(), "receipt scan failed", "status", upstream.Status,
 				"code", upstream.Code, "type", upstream.Type, "error", upstream)

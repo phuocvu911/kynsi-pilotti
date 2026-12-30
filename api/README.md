@@ -125,14 +125,13 @@ Amounts include VAT, up to €100,000. Saving again replaces the total. A chair 
 
 A percentage applies to sales without VAT, from its day until the employee's next one. It is written in basis points, hundredths of a percent: 5000 is 50%. Saving again for the same day replaces it.
 
-## VAT rates and shares
+## Shares
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/vat-rates` | 200 with `{"vatRates": [{"from", "basisPoints"}]}` |
-| `PUT /api/vat-rates/2027-01-01` with `{"basisPoints"}` | 204, or 400 if the day or rate is invalid |
-| `DELETE /api/vat-rates/2027-01-01` | 204, 400 if the day is invalid, or 404 if no rate starts then |
 | `GET /api/shares/2027-01` | 200 with `{"shares": [{"workerId", "salesCents", "correctionCents", "salesWithoutVatCents", "shareCents", "missing"}]}`, or 400 if the month is invalid |
+
+The VAT rate on the salon's sales and on chair rent is always 25.5%, from 1 September 2024. It is not a setting, and no request reads or changes it. If the law changes it, a new migration adds a row to `vat_rates` with the day it starts, so earlier days keep their rate. The rate written on the VAT screen (`web/src/Vat.tsx`) must change with that migration.
 
 Each day's sales use the VAT rate and percentage of that day. The fractions are added up exactly, and each result is rounded once, half a cent up. Only employees with sales or corrections in the month are listed. `salesWithoutVatCents` and `shareCents` include the corrections.
 
@@ -159,7 +158,7 @@ This is the VAT the salon owes for the month, before it deducts the VAT on what 
 
 Closing a month also closes every month before it. `shares` are the ones that the owner saw. If anyone's share is different by now, the month stays open and the answer is 409. A month can't be closed before it is over in Finland, while one of its shares misses a number, or while an earlier month with sales is open. In the last case `closeFirst` names that month. A month can't be opened again.
 
-Sales, percentages and VAT rates that start or fall in a closed month can't be saved or deleted, and answer 409. The database refuses them itself, with triggers.
+Sales and percentages that start or fall in a closed month can't be saved or deleted, and answer 409. The database refuses them itself, with triggers, and also a VAT rate that a migration would start in a closed month.
 
 ## Corrections
 
@@ -217,13 +216,13 @@ Closing a month does not lock its costs: closing is about the pay, and receipts 
 
 | Request | Answer |
 | --- | --- |
-| `POST /api/receipt-scans` with the photo as the body | 200 with `{"name", "day", "amountCents", "vatBasisPoints"}`, 400 if the body is not a JPEG, PNG or WebP, 413 if it is over 4 MB, 422 if nothing could be read, 502 if Featherless AI could not be asked, or 503 if no key is configured |
+| `POST /api/receipt-scans` with the photo as the body | 200 with `{"name", "day", "amountCents", "vatBasisPoints"}`, 400 if the body did not arrive or is not a JPEG, PNG or WebP, 413 if it is over 4 MB, 422 if nothing could be read, 502 if Featherless AI could not be asked or its reply was cut off or unusable, or 503 if no key is configured |
 
 The photo is sent to the model `meta-models/Muse-Glimmer-1.5-30B` on Featherless AI, and what it reads comes back, to fill in a cost. **Nothing is stored**: the owner checks the values and saves the cost with `PUT /api/costs/{id}`. The model can misread.
 
 All four keys are always there. A value that was not read, or that a cost could not have, is `null`: so is a day after today in Finland or before 2000, and the VAT rate of a receipt with several rates. Without a name, a day and an amount, the answer is 422.
 
-A scan can take up to a minute. The server's usual time limits are longer for this request only, and Featherless AI is given 45 seconds. The log says why a call to it failed, but nothing about the receipt.
+The photo has 30 seconds to arrive, and then Featherless AI is given 45 seconds, so a slow scan takes over a minute. For this request only, these replace the server's usual time limits. The log says why a call to it failed, but nothing about the receipt.
 
 ## Inventory
 
