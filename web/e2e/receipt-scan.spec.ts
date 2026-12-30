@@ -396,7 +396,9 @@ for (const width of [320, 390]) {
     const fits = async () => {
       expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
       // Nothing of the form's text is cut off by its button or reaches past the screen.
-      const cut = await page.evaluate<string[]>(`[...document.querySelectorAll("form button, form p")]
+      const cut = await page.evaluate<
+        string[]
+      >(`[...document.querySelectorAll("form button, form p")]
         .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
         .map((e) => e.textContent)`);
       expect(cut).toEqual([]);
