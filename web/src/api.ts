@@ -751,6 +751,13 @@ export async function scanReceipt(
     controller.signal.addEventListener("abort", () => reject(new Error("no answer"))),
   );
   try {
+    // With a run-out access token the server answers without reading the photo and hangs up, which
+    // a proxy in between turns into an error of its own, and the login would never be renewed. So
+    // it is renewed with a small request first.
+    const me = fetchPrivate("/api/me", { signal: controller.signal });
+    const session = await Promise.race([me, gaveUp]);
+    if (session.status === 401) return "loggedOut";
+    if (session.status !== 200) return "failed";
     const answer = fetchPrivate("/api/receipt-scans", {
       method: "POST",
       headers: { "Content-Type": photo.type },
