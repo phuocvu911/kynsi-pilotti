@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Locator, type Page } from "@playwright/test";
 import { logIn, startFresh } from "./test-app.ts";
 
 test.use({ ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } });
@@ -41,7 +41,7 @@ const lookingOpen = `(() => {
   return links.filter(({ background }) => count(background) === 1).map(({ name }) => name);
 })()`;
 
-async function box(locator: ReturnType<Page["locator"]>) {
+async function box(locator: Locator) {
   await expect(locator).toBeVisible();
   const found = await locator.boundingBox();
   if (!found) throw new Error("not on the page");
@@ -129,4 +129,49 @@ test("the sidebar takes over from the tabs at 1024 px", async ({ page }) => {
 test("the owner logs out from the desktop layout", async ({ page }) => {
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});
+
+async function expectSideBySide(left: Locator, right: Locator) {
+  const first = await box(left);
+  const second = await box(right);
+  expect(Math.abs(first.y - second.y)).toBeLessThan(1);
+  expect(first.x + first.width).toBeLessThan(second.x);
+}
+
+test("Workers shows the list beside the form", async ({ page }) => {
+  await sidebarLink(page, "Workers").click();
+  await expectSideBySide(
+    page.getByRole("region", { name: "All workers" }),
+    page.locator("form").filter({ has: page.getByRole("heading", { name: "Add a worker" }) }),
+  );
+});
+
+test("Profit shows the estimate beside the employer costs", async ({ page }) => {
+  await sidebarLink(page, "Profit").click();
+  await expectSideBySide(
+    page.getByRole("region", { name: /^\w+ 20\d\d$/ }),
+    page.getByRole("region", { name: "Employer costs" }),
+  );
+});
+
+test("Inventory shows its two groups side by side", async ({ page }) => {
+  const items = [
+    { name: "Gel polish", kind: "usedUp", count: 14, warnAt: 5 },
+    { name: "Scissors", kind: "lasts", count: 4 },
+  ];
+  for (const [index, data] of items.entries()) {
+    const id = `0b0e8a5c-5d0f-4c8e-9a51-00000000000${index + 1}`;
+    expect((await page.request.put(`/api/inventory/${id}`, { data })).status()).toBe(204);
+  }
+  await sidebarLink(page, "Inventory").click();
+  await expectSideBySide(
+    page
+      .locator("div")
+      .filter({ has: page.getByRole("list", { name: "Used up" }) })
+      .last(),
+    page
+      .locator("div")
+      .filter({ has: page.getByRole("list", { name: "Lasts" }) })
+      .last(),
+  );
 });
