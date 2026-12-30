@@ -353,11 +353,16 @@ test("no receipt is scanned while a cost is sent or may be saved", async ({ page
     await held;
     await route.fulfill({ status: 500 });
   });
+  // Only the button is offered, also to a screen reader.
+  await expect(page.getByRole("button", { name: "Photo of the receipt" })).toHaveCount(0);
+  await expect(photoInput(page)).toBeEnabled();
   await save(page);
   await expect(scanButton(page)).toBeDisabled();
+  await expect(photoInput(page)).toBeDisabled();
   fail();
   await expect(saveButton(page)).toHaveText("Try again");
   await expect(scanButton(page)).toBeDisabled();
+  await expect(photoInput(page)).toBeDisabled();
 });
 
 test("a scan can be stopped while another cost is removed", async ({ page }) => {
