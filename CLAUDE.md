@@ -65,7 +65,7 @@ After a successful merge, the PR's branch is deleted. GitHub does that by itself
 - Store and calculate amounts as integer euro cents. Use exact arithmetic for VAT and percentages. Round only an amount that is shown or paid, and never calculate from a rounded one. Shares round once a month, an assumption in `docs/plan.md`.
 - Sales are entered including VAT. Remove VAT first, then apply the split percentage.
 - Worked example, 25.5% VAT and a 50% split: €100.00 with VAT, €79.68 without, €39.84 share.
-- VAT rates and split percentages have start dates, so a change leaves earlier months as they were.
+- Split percentages have start dates that the owner sets. The VAT rate on sales and chair rent is fixed at 25.5%, and changes only by a migration that adds a rate with a start date. Either way, earlier months stay as they were.
 - A closed month is read-only. Its corrections are entered in the next month, as entries of their own.
 - A chair renter's sales are never salon revenue; only their rent is.
 
