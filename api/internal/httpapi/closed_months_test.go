@@ -58,7 +58,7 @@ func TestClosedMonthIsReadOnly(t *testing.T) {
 
 	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":10000}`)
 	api.saveSplit("/api/splits/2027-02-01/1", `{"basisPoints":6000}`)
-	api.saveVATRate("2027-02-01", `{"basisPoints":0}`)
+	api.saveVATRate("2027-02-01", 0)
 	api.wantStatus(http.MethodDelete, "/api/splits/2027-02-01/1", http.StatusNoContent)
 	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-02-01", http.StatusNoContent)
 }
@@ -201,7 +201,7 @@ func TestDatabaseRefusesEveryChangeToAClosedDay(t *testing.T) {
 	api.addWorker("Minna", "employee")
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
 	api.saveSplit("/api/splits/2027-02-01/1", `{"basisPoints":6000}`)
-	api.saveVATRate("2027-02-01", `{"basisPoints":1000}`)
+	api.saveVATRate("2027-02-01", 1000)
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":10000}`)
 	api.saveSales("/api/sales/2027-02-04/1", `{"amountCents":10000}`)
 	if _, err := api.pool.Exec(t.Context(), "INSERT INTO closed_months VALUES ('2027-01-01')"); err != nil {

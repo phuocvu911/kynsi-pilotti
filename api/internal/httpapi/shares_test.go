@@ -17,10 +17,19 @@ func (a *testAPI) wantShares(month, want string) {
 	}
 }
 
-func (a *testAPI) saveVATRate(day, body string) {
+// saveVATRate adds a rate as a migration would, because no request can.
+func (a *testAPI) saveVATRate(day string, basisPoints int) {
 	a.t.Helper()
-	if status, answer := a.do(http.MethodPut, "/api/vat-rates/"+day, body); status != http.StatusNoContent {
-		a.t.Fatalf("save the VAT rate from %s: got %d %s, want 204", day, status, answer)
+	if _, err := a.pool.Exec(a.t.Context(), "INSERT INTO vat_rates (start_date, basis_points) VALUES ($1, $2)", day, basisPoints); err != nil {
+		a.t.Fatalf("add the VAT rate from %s: %v", day, err)
+	}
+}
+
+// removeFirstVATRate leaves the days that the rate the database starts with covered without one.
+func (a *testAPI) removeFirstVATRate() {
+	a.t.Helper()
+	if _, err := a.pool.Exec(a.t.Context(), "DELETE FROM vat_rates WHERE start_date = '2024-09-01'"); err != nil {
+		a.t.Fatalf("remove the first VAT rate: %v", err)
 	}
 }
 
@@ -66,7 +75,7 @@ func TestHalfACentIsRoundedUp(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
-	api.saveVATRate("2027-01-01", `{"basisPoints":0}`)
+	api.saveVATRate("2027-01-01", 0)
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":4001}`)
 
@@ -78,8 +87,7 @@ func TestVATRateChangesFromADate(t *testing.T) {
 	api := newLoggedInAPI(t)
 	api.addWorker("Minna", "employee")
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
-	api.saveVATRate("2027-01-16", `{"basisPoints":1000}`)
-	api.saveVATRate("2027-01-16", `{"basisPoints":2500}`)
+	api.saveVATRate("2027-01-16", 2500)
 	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-01-16/1", `{"amountCents":12500}`)
 	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"correctionCents":0,"salesWithoutVatCents":20000,"shareCents":10000,"missing":null}]}`)

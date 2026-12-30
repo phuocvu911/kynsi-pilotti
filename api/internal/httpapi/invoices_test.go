@@ -74,7 +74,7 @@ func TestInvoiceStaysAsItWasSent(t *testing.T) {
 
 	api.wantStatusFor(http.MethodPut, "/api/business", strings.Replace(salon, "Mallikatu 1 A", "Uusikatu 2", 1), http.StatusNoContent)
 	api.wantStatusFor(http.MethodPut, "/api/renters/1", strings.Replace(renter, "50000", "70000", 1), http.StatusNoContent)
-	api.saveVATRate("2027-01-01", `{"basisPoints":2400}`)
+	api.saveVATRate("2027-01-01", 2400)
 	if now := api.pdfText("/api/invoices/1001/pdf"); now != sent {
 		t.Errorf("the invoice changed:\n%s\nwas\n%s", now, sent)
 	}
@@ -113,8 +113,8 @@ func TestWrongInvoiceIsCreditedAndSentAgain(t *testing.T) {
 func TestInvoiceUsesTheVATRateAtTheEndOfItsMonth(t *testing.T) {
 	t.Parallel()
 	api := newAPIWithRenters(t)
-	api.saveVATRate("2027-01-31", `{"basisPoints":1000}`)
-	api.saveVATRate("2027-02-01", `{"basisPoints":2000}`)
+	api.saveVATRate("2027-01-31", 1000)
+	api.saveVATRate("2027-02-01", 2000)
 	// 10% of 100,05 € is 10,005 €, and half a cent goes up.
 	api.wantStatusFor(http.MethodPut, "/api/renters/1", strings.Replace(renter, "50000", "10005", 1), http.StatusNoContent)
 	status, body := api.do(http.MethodPost, "/api/invoices", `{"workerId":1,"month":"2027-01"}`)
