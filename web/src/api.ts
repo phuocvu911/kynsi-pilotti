@@ -738,8 +738,8 @@ export interface ReceiptValues {
   vatBasisPoints: number | null;
 }
 
-// Reading a photo is slow. The server gives up first.
-const scanTimeout = 60_000;
+// Sending and reading a photo is slow. The server gives up first.
+const scanTimeout = 90_000;
 
 // Reads a photo of a receipt. Nothing is stored. Without keepalive, which takes only 64 kB.
 export async function scanReceipt(
