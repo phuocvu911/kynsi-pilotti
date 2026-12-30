@@ -87,6 +87,8 @@ test("a day without a VAT rate is named, with nothing to set", async ({ page }) 
   const august = page.getByRole("region", { name: "August 2024" });
   await expect(august).toContainText("No VAT rate on 30 Aug 2024");
   await expect(august).toContainText("not known yet");
+  // It would contradict the line that there is no rate.
+  await expect(august).not.toContainText("25,5 %");
 });
 
 test("an estimate that can't be loaded can be tried again", async ({ page }) => {
