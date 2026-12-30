@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { largeWideText, logIn, startFresh } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -227,3 +227,177 @@ test("an ended login leads from a scan to the login screen", async ({ page, cont
   await choosePhoto(page);
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });
+
+const saveButton = (page: Page) => page.locator('form button[type="submit"]');
+const stopButton = (page: Page) => page.getByRole("button", { name: "Stop" });
+const reading = "Reading the receipt… This can take up to a minute.";
+
+// Holds the scans back until let go, then answers them with gel.
+async function holdScans(page: Page) {
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route("**/api/receipt-scans", async (route) => {
+    await held;
+    // The page may have given up on it meanwhile.
+    await route.fulfill({ json: gel }).catch(() => {});
+  });
+  return letGo;
+}
+
+// Settles when the page gives up a scan.
+const givenUp = (page: Page) =>
+  page.waitForEvent("requestfailed", (request) => request.url().endsWith("/api/receipt-scans"));
+
+// Also a scan that was not held back long enough to be seen gets to the form.
+const sentScan = (page: Page) =>
+  page.waitForRequest((request) => request.url().endsWith("/api/receipt-scans"));
+
+test("during a scan the form waits, and nothing can be saved", async ({ page }) => {
+  await openNewCost(page);
+  await page.getByLabel("Name").fill("Nail files");
+  const answer = await holdScans(page);
+  await choosePhoto(page);
+  await expect(scanStatus(page)).toHaveText(reading);
+  await expect(stopButton(page)).toBeFocused();
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(saveButton(page)).toHaveText("Save cost");
+  for (const label of ["Name", "Amount with VAT", "VAT rate", "Day"]) {
+    await expect(page.getByLabel(label)).toHaveAttribute("readonly", "");
+  }
+  let saves = 0;
+  page.on("request", (request) => {
+    if (request.method() === "PUT") saves++;
+  });
+  await page.getByLabel("Name").press("Enter");
+  answer();
+  await expect(scanStatus(page)).toHaveText(filledIn);
+  await expect(scanButton(page)).toBeFocused();
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(page.getByLabel("Name")).not.toHaveAttribute("readonly");
+  expect(saves).toBe(0);
+});
+
+test("a stopped scan gives the form back as it was", async ({ page }) => {
+  await openNewCost(page);
+  await page.getByLabel("Name").fill("Nail files");
+  const answer = await holdScans(page);
+  const sent = sentScan(page);
+  await choosePhoto(page);
+  await sent;
+  const failed = givenUp(page);
+  await stopButton(page).click();
+  await failed;
+  answer();
+  await expect(scanButton(page)).toBeFocused();
+  await expect(scanStatus(page)).toBeHidden();
+  await expect(page.getByRole("alert")).toBeHidden();
+  await expect(saveButton(page)).toBeEnabled();
+  await expectFields(page, ["Nail files", "", "25,5", "2027-02-10"]);
+});
+
+test("closing the form stops a scan without a question", async ({ page }) => {
+  await openNewCost(page);
+  await holdScans(page);
+  const sent = sentScan(page);
+  await choosePhoto(page);
+  await sent;
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.message());
+    void dialog.accept();
+  });
+  const failed = givenUp(page);
+  await page.getByRole("button", { name: "Close the form" }).click();
+  await failed;
+  await addCost(page);
+  await expectFields(page, ["", "", "25,5", "2027-02-10"]);
+  await expect(scanButton(page)).toBeEnabled();
+  expect(questions).toEqual([]);
+});
+
+test("leaving the screen stops a scan without a question", async ({ page }) => {
+  await openNewCost(page);
+  await holdScans(page);
+  const sent = sentScan(page);
+  await choosePhoto(page);
+  await sent;
+  const failed = givenUp(page);
+  await page.getByRole("link", { name: "More", exact: true }).click();
+  await failed;
+  await expect(page.getByRole("heading", { name: "More" })).toBeVisible();
+});
+
+test("what a scan filled in is not lost without a question", async ({ page }) => {
+  await openNewCost(page);
+  await answerScans(page, { json: gel });
+  await choosePhoto(page);
+  await expect(scanStatus(page)).toHaveText(filledIn);
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.dismiss();
+  });
+  await page.getByRole("button", { name: "Close the form" }).click();
+  await expect.poll(() => question).toContain("Leave without saving it?");
+  await expectFields(page, ["Gel", "25,10", "13,5", "2027-02-03"]);
+});
+
+test("no receipt is scanned while a cost is sent or may be saved", async ({ page }) => {
+  await openNewCost(page);
+  await page.getByLabel("Name").fill("Gel");
+  await page.getByLabel("Amount with VAT").fill("10");
+  let fail = () => {};
+  const held = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/api/costs/*-*-*-*-*", async (route) => {
+    await held;
+    await route.fulfill({ status: 500 });
+  });
+  await save(page);
+  await expect(scanButton(page)).toBeDisabled();
+  fail();
+  await expect(saveButton(page)).toHaveText("Try again");
+  await expect(scanButton(page)).toBeDisabled();
+});
+
+test("a cost that is changed has no scan", async ({ page }) => {
+  const response = await page.request.put("/api/costs/5a3b1e00-0000-4000-8000-000000000001", {
+    data: { day: "2027-02-03", name: "Gel", amountCents: 1000, vatBasisPoints: 2550 },
+  });
+  expect(response.status()).toBe(204);
+  await openCosts(page);
+  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await expect(page.getByLabel("Name")).toHaveValue("Gel");
+  await expect(scanButton(page)).toBeHidden();
+  await expect(photoInput(page)).toHaveCount(0);
+});
+
+for (const width of [320, 390]) {
+  test(`the scan fits ${width} px with large, wide text`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await page.addStyleTag({ content: largeWideText });
+    await openNewCost(page);
+    const fits = async () => {
+      expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
+      // Nothing of the form's text is cut off by its button or reaches past the screen.
+      const cut = await page.evaluate<string[]>(`[...document.querySelectorAll("form button, form p")]
+        .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
+        .map((e) => e.textContent)`);
+      expect(cut).toEqual([]);
+    };
+    const answer = await holdScans(page);
+    await fits();
+    await choosePhoto(page);
+    await expect(stopButton(page)).toBeVisible();
+    await fits();
+    answer();
+    await expect(scanStatus(page)).toHaveText(filledIn);
+    await answerScans(page, { json: { ...nothing, amountCents: 2510 } });
+    await choosePhoto(page);
+    await expect(scanStatus(page)).toContainText("several VAT rates");
+    await fits();
+    await answerScans(page, { status: 502 });
+    await choosePhoto(page);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await fits();
+  });
+}
