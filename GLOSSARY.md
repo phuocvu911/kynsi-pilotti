@@ -15,6 +15,7 @@
 - **Profit**: an estimate of what a month leaves: sales without VAT plus chair rent, minus pay, employer costs and costs.
 - **Closed month**: a month locked after people are paid.
 - **Rent invoice**: the monthly PDF invoice sent to a chair renter.
+- **Receipt scan**: a photo of a receipt read by an AI model to fill in a cost, which the owner checks before saving. The photo is not kept.
 - **Used up**: inventory that runs out, such as gel, paper and fake nails. It has a low-stock warning.
 - **Lasts**: inventory that is only counted, such as scissors.
 - **Low**: used up inventory with no more left than its warning limit, which the owner sets for each item.

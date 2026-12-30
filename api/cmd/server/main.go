@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -58,6 +59,11 @@ func run() error {
 	config := httpapi.Config{
 		JWTSecret:        []byte(jwtSecret),
 		AllowHTTPCookies: os.Getenv("ALLOW_HTTP_COOKIES") == "true",
+		FeatherlessKey:   strings.TrimSpace(os.Getenv("FEATHERLESS_API_KEY")),
+		FeatherlessURL:   strings.TrimSpace(os.Getenv("FEATHERLESS_URL")),
+	}
+	if config.FeatherlessKey == "" {
+		slog.Info("receipt scanning is off: FEATHERLESS_API_KEY is not set")
 	}
 	server := &http.Server{
 		Addr:              net.JoinHostPort("", port),

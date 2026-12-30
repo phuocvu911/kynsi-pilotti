@@ -44,6 +44,7 @@ On 2026-12-28 Hoang decided not to wait for the owner or the accountant: make up
 | Chair rent | Samples use 500 € and 650 € a month without VAT | Made up |
 | Employer costs on top of pay | 20%. The rate on the first day of a month counts for that month's pay | See below |
 | Costs | The owner types any cost, with a name of their own. It is entered as on the receipt, with VAT and its rate. Profit uses the amount without VAT. Closing a month does not lock them, because receipts often arrive late | Made up |
+| Receipt scan | The photo goes to Featherless AI, which reads it. The app keeps no photo | Hoang chose the service and model on 2026-12-30. Featherless says it [does not store what is sent through its API](https://featherless.ai/docs/privacy-and-logging). We found nothing that says whether it processes in the EU, so settle that before real use |
 
 **VAT on chair rent.** The tax office's [VAT guide](https://www.vero.fi/syventavat-vero-ohjeet/ohje-hakusivu/335806/arvonlisäverovelvollisen-opas/) says that renting out property is generally exempt, and we found nothing there about renting a chair. Job ads from some salons quote chair rent plus VAT. The accountant has to decide this before a real invoice is sent.
 
@@ -63,6 +64,7 @@ The sample month shows that the sums are right, not that they match how this own
 2. Ask why the owner doesn't use Timma's salary reports and rent invoices.
 3. Enter the salon's business details, bank account and each renter's real rent before a real invoice is sent.
 4. Have the accountant confirm the VAT on nail services, chair rent and purchases, and the employer costs.
+5. Before a real receipt is scanned, find out whether Featherless AI processes the photo in the EU, because everything is hosted there. A receipt can show personal data.
 
 ## Going online
 

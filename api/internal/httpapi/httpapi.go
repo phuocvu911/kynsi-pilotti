@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/receipts"
 )
 
 // Config changes how the API runs. JWTSecret is required; the other zero values are right for production.
@@ -19,6 +21,10 @@ type Config struct {
 	Now func() time.Time
 	// AllowHTTPCookies lets the login cookies travel over plain HTTP, for local development.
 	AllowHTTPCookies bool
+	// FeatherlessKey reads photos of receipts with Featherless AI. Empty turns scanning off.
+	FeatherlessKey string
+	// FeatherlessURL is where Featherless AI's API is.
+	FeatherlessURL string
 }
 
 // New returns the API handler backed by db.
@@ -26,6 +32,10 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	if config.Now == nil {
 		config.Now = time.Now
 	}
+	if config.FeatherlessURL == "" {
+		config.FeatherlessURL = receipts.FeatherlessURL
+	}
+	scanner := receipts.Scanner{Key: config.FeatherlessKey, URL: config.FeatherlessURL}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz(db))
 	mux.HandleFunc("GET /api/registration", registration(db))
@@ -61,6 +71,7 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	private.HandleFunc("GET /api/costs/{month}", listCosts(db))
 	private.HandleFunc("PUT /api/costs/{id}", saveCost(db))
 	private.HandleFunc("DELETE /api/costs/{id}", deleteCost(db))
+	private.HandleFunc("POST /api/receipt-scans", scanReceipt(scanner, config.Now))
 	private.HandleFunc("GET /api/inventory", listInventory(db))
 	private.HandleFunc("PUT /api/inventory/{id}", saveItem(db))
 	private.HandleFunc("DELETE /api/inventory/{id}", deleteItem(db))

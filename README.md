@@ -45,6 +45,10 @@ createdb kynsi
 export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/kynsi?sslmode=disable'
 ```
 
+### Receipt scans
+
+The API can read a photo of a receipt to fill in a cost, with a model on [Featherless AI](https://featherless.ai). It needs a key from your account there. Copy `.env.example` to `.env`, which git ignores, put the key after `FEATHERLESS_API_KEY=`, and restart `make dev`. Without a key, everything else works.
+
 ### Without make
 
 Start at the top of the repository.
@@ -79,6 +83,12 @@ Start at the top of the repository.
 
    ```sh
    JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
+   ```
+
+   The API doesn't read `.env` itself. To scan receipts, put your Featherless AI key in this terminal before you start the API:
+
+   ```sh
+   export FEATHERLESS_API_KEY=YOUR-KEY
    ```
 
 3. In a second terminal, again from the top of the repository, start the web app:
