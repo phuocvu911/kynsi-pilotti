@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
 import { saveCost, type Cost, type ReceiptValues } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
-import { ReceiptScan, type ScanOutcome } from "@/ReceiptScan";
+import { ReceiptScan, type ScanState } from "@/ReceiptScan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,14 +75,16 @@ export function CostForm({
     day: useRef<HTMLInputElement>(null),
   };
   const formRef = useRef<HTMLFormElement>(null);
-  const [scanOutcome, setScanOutcome] = useState<ScanOutcome>({});
+  const [scan, setScan] = useState<ScanState>({});
   // What scans have put in the fields.
   const scanned = useRef<Partial<typeof initial>>({});
   const [saving, setSaving] = useState(false);
   // What was sent when no answer came back. It may be saved, so it is sent again as it is until an
   // answer does come: the same id makes that safe however often it happens.
   const [unconfirmed, setUnconfirmed] = useState<Cost | null>(null);
-  const locked = sending || unconfirmed !== null;
+  const scanning = scan.scanning === true;
+  // Nothing can be saved, or must change, while a scan is on its way.
+  const locked = sending || scanning || unconfirmed !== null;
   const unsaved =
     saving ||
     unconfirmed !== null ||
@@ -179,8 +181,8 @@ export function CostForm({
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending) return;
-    setScanOutcome({});
+    if (sending || scanning) return;
+    setScan({});
     const sent = unconfirmed ?? typedCost();
     if (!sent) return;
     setError(null);
@@ -234,8 +236,9 @@ export function CostForm({
       {!cost && (
         <ReceiptScan
           formId={formId}
-          outcome={scanOutcome}
-          onOutcomeChange={setScanOutcome}
+          state={scan}
+          disabled={sending || unconfirmed !== null}
+          onStateChange={setScan}
           onRead={fillIn}
           onLoginEnded={onLoginEnded}
         />
@@ -291,7 +294,7 @@ export function CostForm({
       {error && <ErrorMessage id={`${formId}-error`}>{error.text}</ErrorMessage>}
       <Button
         type="submit"
-        disabled={sending}
+        disabled={sending || scanning}
         focusableWhenDisabled
         className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
       >
