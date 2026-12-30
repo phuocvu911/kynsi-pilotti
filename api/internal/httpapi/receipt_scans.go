@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -9,19 +10,35 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/receipts"
 )
 
+// A phone's photo can be made this small and still be read.
+const maxPhotoBytes = 4 << 20
+
 // Reads a photo of a receipt, to fill in a cost. Nothing is stored.
 func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		image, err := io.ReadAll(r.Body)
-		if err != nil {
-			internalError(w, r, err)
+		if scanner.Key == "" {
+			writeError(w, http.StatusServiceUnavailable, "receipt scanning is not set up")
 			return
 		}
-		receipt, err := scanner.Scan(r.Context(), image, http.DetectContentType(image), months.Today(now()))
-		if err != nil {
-			internalError(w, r, err)
+		photo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPhotoBytes))
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			writeError(w, http.StatusRequestEntityTooLarge, "the photo must be at most 4 MB")
 			return
 		}
-		writeJSON(w, http.StatusOK, receipt)
+		// The bytes say what it is, not the request.
+		contentType := http.DetectContentType(photo)
+		if err != nil || (contentType != "image/jpeg" && contentType != "image/png" && contentType != "image/webp") {
+			writeError(w, http.StatusBadRequest, "send a JPEG, PNG or WebP photo")
+			return
+		}
+		receipt, err := scanner.Scan(r.Context(), photo, contentType, months.Today(now()))
+		switch {
+		case err == nil:
+			writeJSON(w, http.StatusOK, receipt)
+		case errors.Is(err, receipts.ErrNothingRead):
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+		default:
+			internalError(w, r, err)
+		}
 	}
 }
