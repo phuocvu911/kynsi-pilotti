@@ -32,7 +32,7 @@ The first time, the app asks you to create the login, with your email and a pass
 | --- | --- |
 | `make` | lists these commands |
 | `make dev` | runs the app |
-| `make owner` | sets a new password, which logs out every device, or makes the login from the terminal |
+| `make owner` | sets a new password, which logs out every device, or makes the login from the terminal. Give the login's own email, because the one you give replaces it |
 | `make demo` | adds invented data to an empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds |
 | `make stop` | stops the Docker database. Its data is kept |
 
@@ -82,10 +82,10 @@ Start at the top of the repository.
 
 4. Open <http://localhost:5173> and create the login: your email and a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more. If that port is taken, `vp dev` prints the one it uses instead.
 
-To set a new password later, or to make the login from the terminal, run this in `api/` with the same `DATABASE_URL`. It asks twice for the password.
+To set a new password later, or to make the login from the terminal, run this in `api/` with the same `DATABASE_URL`, with your email in place of `YOUR-EMAIL`. If there is a login already, give its own email, because the one you give replaces it. It asks twice for the password.
 
 ```sh
-go run ./cmd/set-owner -email owner@example.com
+go run ./cmd/set-owner -email YOUR-EMAIL
 ```
 
 ## Map of the code

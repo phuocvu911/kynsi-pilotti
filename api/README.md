@@ -36,8 +36,10 @@ The web app runs in that second terminal too, see [Run it locally](../README.md#
 The owner creates the login in the web app the first time, see [Login](#login). To make it from the terminal instead:
 
 ```sh
-go run ./cmd/set-owner -email owner@example.com   # asks for a password of 12 to 72 bytes
+go run ./cmd/set-owner -email YOUR-EMAIL   # asks for a password of 12 to 72 bytes
 ```
+
+If there is a login already, give its own email, because the one you give replaces it.
 
 `set-owner` and `server` both bring the database schema up to date first.
 
@@ -46,7 +48,7 @@ To try the app with invented data, run `go run ./cmd/sample-data` on an empty da
 - `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
 - `ALLOW_HTTP_COOKIES=true` lets login work without HTTPS. Use it only for local development.
-- `set-owner` also replaces a forgotten password. It ends every login, as described below.
+- `set-owner` also replaces a forgotten password. Give the login's own email, because the one you give replaces it. It ends every login, as described below.
 
 ## Login
 
@@ -59,7 +61,7 @@ To try the app with invented data, run `go run ./cmd/sample-data` on an empty da
 | `POST /api/logout` | 204 |
 | `GET /api/me` | 200 with `{"email"}`, or 401 |
 
-Registering makes the owner's login and logs them in at once. It works only while there is no owner, so there is only ever one, and whoever registers first is it. The password is 12 to 72 bytes. The spaces around the email are dropped and capital letters don't count. No email is sent, so nothing shows that the address is right or belongs to the person. `set-owner` makes the login too, or replaces it.
+Registering makes the owner's login and logs them in at once. It works only while there is no owner, so there is only ever one, and whoever registers first is it. The password is 12 to 72 bytes. The spaces around the email are dropped and capital letters don't count. No email is sent, so nothing shows that the address is right or belongs to the person. `set-owner` makes the login too, or replaces it, email and password both.
 
 The two cookies are hidden from JavaScript:
 
