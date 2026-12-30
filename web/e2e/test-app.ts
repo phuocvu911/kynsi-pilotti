@@ -14,8 +14,9 @@ if (!new URL(databaseURL).pathname.endsWith("_test")) {
 
 export const owner = { email: "owner@example.com", password: "only-for-browser-tests" };
 
-// Empties every table except for the VAT and employer cost rates that a new database starts with, then creates the owner's login with the same command used for the real one.
-export async function startFresh() {
+// Empties every table except for the VAT and employer cost rates that a new database starts with,
+// so there is no login.
+export async function emptyDatabase() {
   const client = new Client(databaseURL);
   await client.connect();
   try {
@@ -33,11 +34,21 @@ export async function startFresh() {
   } finally {
     await client.end();
   }
+}
+
+// Creates the owner's login with the same command used for the real one.
+export function makeOwner() {
   execFileSync("go", ["run", "./cmd/set-owner", "-email", owner.email], {
     cwd: fileURLToPath(new URL("../../api", import.meta.url)),
     env: { ...process.env, DATABASE_URL: databaseURL },
     input: `${owner.password}\n`,
   });
+}
+
+// An empty database with the owner's login.
+export async function startFresh() {
+  await emptyDatabase();
+  makeOwner();
 }
 
 export async function logIn(page: Page, password = owner.password) {
