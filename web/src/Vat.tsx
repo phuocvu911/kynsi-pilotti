@@ -80,8 +80,8 @@ function Estimate({ estimate }: { estimate: VatEstimate }) {
         ))}
       </dl>
       <p className="text-sm text-muted-foreground">
-        This is an estimate. VAT is counted at 25,5&nbsp;%. VAT on your purchases is not taken off,
-        and your accountant files the real one.
+        This is an estimate. {!noRateOn && <>VAT is counted at 25,5&nbsp;%. </>}VAT on your
+        purchases is not taken off, and your accountant files the real one.
       </p>
     </>
   );
