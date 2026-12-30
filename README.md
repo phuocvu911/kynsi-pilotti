@@ -26,7 +26,7 @@ make dev
 
 It starts the database, installs the web app's dependencies when needed, and runs the API and the web app in one terminal. When it says it is ready, open <http://localhost:5173>. Ctrl+C stops the API and the web app.
 
-The first time, the app asks you to create the login, with your email and a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more. It is the only login, and no email is sent.
+The first time, press **Create your login** on the front page and enter your email and a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more. It is the only login, and no email is sent.
 
 | Command | What it does |
 | --- | --- |
@@ -99,7 +99,7 @@ Start at the top of the repository.
    vp dev
    ```
 
-4. Open <http://localhost:5173> and create the login: your email and a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more. If that port is taken, `vp dev` prints the one it uses instead.
+4. Open <http://localhost:5173>, press **Create your login** and enter your email and a password of 12 to 72 bytes. A plain letter or digit is one byte, and letters such as ä take more. If that port is taken, `vp dev` prints the one it uses instead.
 
 To set a new password later, or to make the login from the terminal, run this in `api/` with the same `DATABASE_URL`, with your email in place of `YOUR-EMAIL`. If there is a login already, give its own email, because the one you give replaces it. It asks twice for the password.
 
