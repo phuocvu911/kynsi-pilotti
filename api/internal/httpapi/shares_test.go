@@ -101,6 +101,26 @@ func TestVATRateChangesFromADate(t *testing.T) {
 	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"correctionCents":0,"salesWithoutVatCents":19960,"shareCents":9980,"missing":null}]}`)
 }
 
+// The rate is fixed by law, so no request reads or changes it.
+func TestVATRateIsNotASetting(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.addWorker("Minna", "employee")
+	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
+	api.saveSales("/api/sales/2027-01-31/1", `{"amountCents":10000}`)
+
+	for _, request := range [][2]string{
+		{http.MethodGet, "/api/vat-rates"},
+		{http.MethodPut, "/api/vat-rates/2027-01-01"},
+		{http.MethodDelete, "/api/vat-rates/2024-09-01"},
+	} {
+		if status, answer := api.do(request[0], request[1], `{"basisPoints":1000}`); status != http.StatusNotFound {
+			t.Errorf("%s %s: got %d %s, want 404", request[0], request[1], status, answer)
+		}
+	}
+	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":10000,"correctionCents":0,"salesWithoutVatCents":7968,"shareCents":3984,"missing":null}]}`)
+}
+
 func TestShareIsNotGuessedWhenANumberIsMissing(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
