@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -58,4 +59,26 @@ func (a *testAPI) wantRegistration(open bool) {
 	if status, body := a.do(http.MethodGet, "/api/registration", ""); status != http.StatusOK || body != want {
 		a.t.Errorf("GET /api/registration: got %d %s, want 200 %s", status, body, want)
 	}
+}
+
+func TestSecondRegistrationChangesNothing(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	api.register(ownerEmail, ownerPassword)
+
+	second := api.newBrowser()
+	status, body := second.register("someone@example.com", "another long password")
+	if status != http.StatusConflict || strings.Contains(body, ownerEmail) {
+		t.Errorf("second registration: got %d %s, want 409 without the owner's email", status, body)
+	}
+	second.wantStatus(http.MethodGet, "/api/me", http.StatusUnauthorized)
+
+	if status, body := second.login("someone@example.com", "another long password"); status != http.StatusUnauthorized {
+		t.Errorf("login with the second details: got %d %s, want 401", status, body)
+	}
+	if status, body := second.login(ownerEmail, ownerPassword); status != http.StatusNoContent {
+		t.Errorf("login with the first details: got %d %s, want 204", status, body)
+	}
+	// The first browser's login goes on.
+	api.wantStatus(http.MethodPost, "/api/refresh", http.StatusNoContent)
 }
