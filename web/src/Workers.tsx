@@ -3,7 +3,7 @@ import { fetchSplits, fetchWorkers, type Split, type Worker } from "@/api";
 import { AddWorkerForm } from "@/AddWorkerForm";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/day";
-import { cardClass } from "@/lib/styles";
+import { cardClass, columnsClass } from "@/lib/styles";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { RemoveDialog } from "@/RemoveDialog";
 import { ScreenHeading } from "@/ScreenHeading";
@@ -95,7 +95,7 @@ export function Workers({
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>Workers</ScreenHeading>
-      <div className="flex flex-col gap-5">
+      <div className={columnsClass}>
         <section aria-label="All workers" className={cardClass}>
           {loaded === "loading" && (
             <p role="status" className="text-muted-foreground">

@@ -31,14 +31,14 @@ import { Workers } from "@/Workers";
 // screen, as in #workers/2026-11.
 const screens = {
   "#sales": { tab: "#sales", Screen: Sales },
-  "#split": { tab: "#split", Screen: Split },
+  "#split": { tab: "#split", Screen: Split, wide: true },
   "#costs": { tab: "#costs", Screen: Costs },
-  "#profit": { tab: "#profit", Screen: Profit },
+  "#profit": { tab: "#profit", Screen: Profit, wide: true },
   "#more": { tab: "#more", Screen: More },
-  "#rent": { tab: "#more", Screen: Rent },
+  "#rent": { tab: "#more", Screen: Rent, wide: true },
   "#vat": { tab: "#more", Screen: Vat },
-  "#workers": { tab: "#more", Screen: Workers },
-  "#inventory": { tab: "#more", Screen: Inventory },
+  "#workers": { tab: "#more", Screen: Workers, wide: true },
+  "#inventory": { tab: "#more", Screen: Inventory, wide: true },
   "#archive": { tab: "#more", Screen: Archive },
 };
 
@@ -121,6 +121,8 @@ export function LoggedIn({
   const { current, moved } = useScreen(confirmLeaving);
   const screen = screenOf(current);
   const { Screen, tab: currentTab } = screens[screen];
+  // Its cards sit side by side where there is room.
+  const wide = "wide" in screens[screen];
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -180,7 +182,7 @@ export function LoggedIn({
           ))}
         </nav>
       </div>
-      <div className="min-w-0 lg:max-w-xl">
+      <div className={cn("min-w-0 lg:max-w-xl", wide && "xl:max-w-none")}>
         {/* Nothing can be typed that logging out would lose. */}
         <div inert={sending}>
           {/* A new one for another address, so that a tab does not keep the month a link named. */}
