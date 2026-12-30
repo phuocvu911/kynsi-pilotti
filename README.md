@@ -63,14 +63,23 @@ Start at the top of the repository.
    export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/kynsi?sslmode=disable'
    ```
 
-2. In the same terminal, start the API. It keeps the terminal busy until you stop it with Ctrl+C.
+2. In the same terminal, go to the API's folder:
 
    ```sh
    cd api
-   JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
    ```
 
-   To try the app with invented data, first run `go run ./cmd/sample-data` in `api/` on the empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds.
+   To try the app with invented data, run this now, on the empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds.
+
+   ```sh
+   go run ./cmd/sample-data
+   ```
+
+   Then start the API. It keeps the terminal busy until you stop it with Ctrl+C.
+
+   ```sh
+   JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
+   ```
 
 3. In a second terminal, again from the top of the repository, start the web app:
 
