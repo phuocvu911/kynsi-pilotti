@@ -41,6 +41,35 @@ const lookingOpen = `(() => {
   return links.filter(({ background }) => count(background) === 1).map(({ name }) => name);
 })()`;
 
+// Enough workers that the Workers screen is longer than the window.
+async function addManyWorkers(page: Page) {
+  for (let number = 10; number < 30; number++) {
+    const data = { name: `Worker ${number}`, kind: "employee" };
+    expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+  }
+}
+
+// The elements in the column beside the sidebar that end right of main's content box, so also
+// those that only reach into its padding. As text, for the same reason as above.
+const pastTheColumn = `(() => {
+  const main = document.querySelector("main");
+  const end = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight);
+  return [...main.querySelector("footer").parentElement.querySelectorAll("*")]
+    .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > end + 1)
+    .map((e) => e.tagName + " " + e.textContent.slice(0, 40));
+})()`;
+
+async function addItems(page: Page) {
+  const items = [
+    { name: "Gel polish", kind: "usedUp", count: 14, warnAt: 5 },
+    { name: "Scissors", kind: "lasts", count: 4 },
+  ];
+  for (const [index, data] of items.entries()) {
+    const id = `0b0e8a5c-5d0f-4c8e-9a51-00000000000${index + 1}`;
+    expect((await page.request.put(`/api/inventory/${id}`, { data })).status()).toBe(204);
+  }
+}
+
 async function box(locator: Locator) {
   await expect(locator).toBeVisible();
   const found = await locator.boundingBox();
@@ -73,10 +102,7 @@ test("only the open screen's link looks open", async ({ page }) => {
 });
 
 test("the sidebar is beside the screen, and stays while the page scrolls", async ({ page }) => {
-  for (let number = 10; number < 30; number++) {
-    const data = { name: `Worker ${number}`, kind: "employee" };
-    expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
-  }
+  await addManyWorkers(page);
   await page.setViewportSize({ width: 1280, height: 600 });
   await sidebarLink(page, "Workers").click();
   await expect(page.getByRole("listitem").filter({ hasText: "Worker 29" })).toBeVisible();
@@ -92,14 +118,32 @@ test("the sidebar is beside the screen, and stays while the page scrolls", async
 });
 
 test("a short window can still reach every link", async ({ page }) => {
+  await addManyWorkers(page);
+  await sidebarLink(page, "Workers").click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Worker 29" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 320 });
+  await expect(sidebarLink(page, "Archive")).not.toBeInViewport();
+
+  await sidebarLink(page, "Sales").hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(sidebarLink(page, "Archive")).toBeInViewport();
+  // Only the sidebar scrolled.
+  await expect(title(page, "Workers")).toBeInViewport();
+
   await sidebarLink(page, "Archive").click();
   await expect(title(page, "Archive")).toBeVisible();
 });
 
 test("no screen scrolls sideways", async ({ page }) => {
-  const data = { name: "Maximiliana-Aleksandra Virtanen-Korhonen", kind: "employee" };
-  expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+  const workers = [
+    // 40 characters with nowhere to break.
+    { name: "Maximilianaaleksandravirtanenkorhonennen", kind: "employee" },
+    { name: "Anh", kind: "chair_renter" },
+  ];
+  for (const data of workers) {
+    expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+  }
+  await addItems(page);
 
   for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 800 });
@@ -109,6 +153,7 @@ test("no screen scrolls sideways", async ({ page }) => {
       await expect(page.getByText("Loading…")).toHaveCount(0);
       const over = "document.documentElement.scrollWidth - document.documentElement.clientWidth";
       expect(await page.evaluate(over), `${name} at ${width} px`).toBe(0);
+      expect(await page.evaluate(pastTheColumn), `${name} at ${width} px`).toEqual([]);
     }
   }
 });
@@ -117,6 +162,10 @@ test("the sidebar takes over from the tabs at 1024 px", async ({ page }) => {
   await page.setViewportSize({ width: 1023, height: 768 });
   await expect(sidebarLink(page, "More")).toBeVisible();
   await expect(sidebarLink(page, "Rent")).toHaveCount(0);
+  const sales = await box(sidebarLink(page, "Sales"));
+  const more = await box(sidebarLink(page, "More"));
+  expect(more.y).toBe(sales.y);
+  expect(sales.y + sales.height).toBeLessThan((await box(title(page, "Sales"))).y);
 
   await page.setViewportSize({ width: 1024, height: 768 });
   await expect(sidebarLink(page, "Rent")).toBeVisible();
@@ -155,14 +204,7 @@ test("Profit shows the estimate beside the employer costs", async ({ page }) => 
 });
 
 test("Inventory shows its two groups side by side", async ({ page }) => {
-  const items = [
-    { name: "Gel polish", kind: "usedUp", count: 14, warnAt: 5 },
-    { name: "Scissors", kind: "lasts", count: 4 },
-  ];
-  for (const [index, data] of items.entries()) {
-    const id = `0b0e8a5c-5d0f-4c8e-9a51-00000000000${index + 1}`;
-    expect((await page.request.put(`/api/inventory/${id}`, { data })).status()).toBe(204);
-  }
+  await addItems(page);
   await sidebarLink(page, "Inventory").click();
   await expectSideBySide(
     page
