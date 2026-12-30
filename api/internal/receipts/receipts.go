@@ -94,15 +94,15 @@ type imageURL struct {
 
 // Scan reads the receipt in a photo. A day after today is not believed.
 func (s Scanner) Scan(ctx context.Context, image []byte, contentType string, today time.Time) (Receipt, error) {
-	content, err := s.ask(ctx, image, contentType)
+	reply, err := s.ask(ctx, image, contentType)
 	if err != nil {
 		return Receipt{}, err
 	}
 	// Each value is read on its own, so that a bad one doesn't lose the others.
 	var fields map[string]json.RawMessage
 	// Without a JSON object there are no fields, and so nothing is read.
-	if json.Unmarshal([]byte(object(content)), &fields) != nil {
-		return Receipt{}, ErrNothingRead
+	if json.Unmarshal([]byte(object(reply.content)), &fields) != nil {
+		fields = nil
 	}
 	receipt := Receipt{
 		Name:           name(fields["name"]),
@@ -111,6 +111,10 @@ func (s Scanner) Scan(ctx context.Context, image []byte, contentType string, tod
 		VATBasisPoints: rate(fields["vatRate"]),
 	}
 	if receipt.Name == nil && receipt.Day == nil && receipt.AmountCents == nil {
+		// Out of tokens, the model never got to say what it read.
+		if reply.cutOff {
+			return Receipt{}, &UpstreamError{Status: http.StatusOK, Cause: errors.New("the reply was cut off")}
+		}
 		return Receipt{}, ErrNothingRead
 	}
 	return receipt, nil
@@ -187,8 +191,14 @@ func object(reply string) string {
 	return reply[start : end+1]
 }
 
+type reply struct {
+	content string
+	// cutOff means that the reply ran out of tokens.
+	cutOff bool
+}
+
 // ask sends the photo to the model and returns its reply.
-func (s Scanner) ask(ctx context.Context, image []byte, contentType string) (string, error) {
+func (s Scanner) ask(ctx context.Context, image []byte, contentType string) (reply, error) {
 	body, err := json.Marshal(map[string]any{
 		"model":                model,
 		"max_tokens":           4096,
@@ -199,40 +209,42 @@ func (s Scanner) ask(ctx context.Context, image []byte, contentType string) (str
 		}}},
 	})
 	if err != nil {
-		return "", err
+		return reply{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.URL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return "", &UpstreamError{Cause: err}
+		return reply{}, &UpstreamError{Cause: err}
 	}
 	req.Header.Set("Authorization", "Bearer "+s.Key)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
-		return "", &UpstreamError{Cause: err}
+		return reply{}, &UpstreamError{Cause: err}
 	}
 	defer func() { _ = res.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxAnswered))
 	if res.StatusCode != http.StatusOK {
-		return "", refused(res.StatusCode, data)
+		return reply{}, refused(res.StatusCode, data)
 	}
 	if err != nil {
-		return "", &UpstreamError{Status: res.StatusCode, Cause: err}
+		return reply{}, &UpstreamError{Status: res.StatusCode, Cause: err}
 	}
 	var answer struct {
 		Choices []struct {
-			Message struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
 				Content string `json:"content"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
 	// The decoder's own error could quote the reply.
 	if json.Unmarshal(data, &answer) != nil || len(answer.Choices) == 0 {
-		return "", &UpstreamError{Status: res.StatusCode, Cause: errors.New("the answer is not a chat completion")}
+		return reply{}, &UpstreamError{Status: res.StatusCode, Cause: errors.New("the answer is not a chat completion")}
 	}
-	return answer.Choices[0].Message.Content, nil
+	choice := answer.Choices[0]
+	return reply{content: choice.Message.Content, cutOff: choice.FinishReason == "length"}, nil
 }
 
 // refused takes from an error answer what is safe to log: not its message, which
