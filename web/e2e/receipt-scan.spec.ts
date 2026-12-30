@@ -360,6 +360,22 @@ test("no receipt is scanned while a cost is sent or may be saved", async ({ page
   await expect(scanButton(page)).toBeDisabled();
 });
 
+test("a scan can be stopped while another cost is removed", async ({ page }) => {
+  const response = await page.request.put("/api/costs/5a3b1e00-0000-4000-8000-000000000001", {
+    data: { day: "2027-02-03", name: "Gel", amountCents: 1000, vatBasisPoints: 2550 },
+  });
+  expect(response.status()).toBe(204);
+  await openNewCost(page);
+  await holdScans(page);
+  await choosePhoto(page);
+  // Never answered, so that the removal stays on its way.
+  await page.route("**/api/costs/*-*-*-*-*", () => {});
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(stopButton(page)).toBeEnabled();
+});
+
 test("a cost that is changed has no scan", async ({ page }) => {
   const response = await page.request.put("/api/costs/5a3b1e00-0000-4000-8000-000000000001", {
     data: { day: "2027-02-03", name: "Gel", amountCents: 1000, vatBasisPoints: 2550 },
