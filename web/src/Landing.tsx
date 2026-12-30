@@ -49,7 +49,7 @@ export function Landing({ action }: { action: "Log in" | "Create your login" }) 
             <h1 className="font-heading text-[length:min(2.75rem,12vw)] leading-[1.08] font-medium tracking-tight text-balance sm:text-[length:min(3.75rem,9vw)] lg:text-[length:min(4.5rem,6.2vw)]">
               Salon sums, done with care.
             </h1>
-            <p className="max-w-md text-lg text-muted-foreground">
+            <p className="max-w-md text-lg text-pretty text-muted-foreground">
               Type in the day’s sales. Kynsi Pilotti works out each employee’s share, the rent
               invoices and the VAT estimate.
             </p>
@@ -85,7 +85,8 @@ export function Landing({ action }: { action: "Log in" | "Create your login" }) 
       </main>
 
       <footer className="mt-auto flex flex-col gap-6 border-t pt-8 sm:flex-row sm:items-end sm:justify-between">
-        <p className="text-muted-foreground">Bookings stay in Timma.</p>
+        {/* Level with the theme's choices beside it. */}
+        <p className="text-muted-foreground sm:pb-3.5">Bookings stay in Timma.</p>
         <div className="sm:w-72">
           <ThemeChooser />
         </div>
