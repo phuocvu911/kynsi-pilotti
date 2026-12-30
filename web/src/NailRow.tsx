@@ -11,7 +11,7 @@ const nails = [
 
 export function NailRow() {
   return (
-    <svg viewBox="0 0 192 98" aria-hidden="true" className="h-24 w-auto">
+    <svg viewBox="0 0 192 98" aria-hidden="true" className="h-auto w-47 max-w-full">
       {nails.map(({ top, color }, index) => (
         <g key={color} transform={`translate(${index * 40} ${top})`}>
           <Nail color={color} />
