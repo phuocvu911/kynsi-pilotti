@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/httpapi"
 )
@@ -347,4 +348,34 @@ func TestModelThatCannotBeReachedIsABadGateway(t *testing.T) {
 		config.FeatherlessURL = gone.URL
 	})
 	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusBadGateway, modelFailed)
+}
+
+// The model takes longer than the server gives other requests.
+func TestSlowModelOutlastsTheServersTimeouts(t *testing.T) {
+	t.Parallel()
+	const serverTimeout = 500 * time.Millisecond
+	answer := replying(readReceipt)
+	config := httpapi.Config{JWTSecret: jwtSecret}
+	at(t, "2026-12-30T12:00:00+02:00")(&config)
+	featherless(t, func(w http.ResponseWriter, r *http.Request) {
+		// Read first, so that the server notices if the request is given up.
+		_, _ = io.Copy(io.Discard, r.Body)
+		select {
+		case <-time.After(3 * serverTimeout):
+			answer(w, r)
+		case <-r.Context().Done():
+		}
+	})(&config)
+	// Logging in is slow on purpose, so it is done on a server without the timeouts.
+	api := newLoggedInAPI(t, at(t, "2026-12-30T12:00:00+02:00"))
+	server := httptest.NewUnstartedServer(httpapi.New(api.pool, config))
+	server.Config.ReadTimeout = serverTimeout
+	server.Config.WriteTimeout = serverTimeout
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	// The browser sends its cookies to any port of the same host.
+	api.url = server.URL
+
+	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK,
+		`{"name":"Sokos: gel","day":"2026-12-29","amountCents":2510,"vatBasisPoints":2550}`)
 }
