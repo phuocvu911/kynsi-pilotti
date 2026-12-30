@@ -136,7 +136,6 @@ export function CostForm({
       if (next[key] === "") unread.push(key);
     }
     setTyped(next);
-    setError(null);
     const sentences = ["Filled in from the receipt. Check it before you save."];
     if (unread.length > 0) {
       sentences.push(`Could not read ${list.format(unread.map((key) => fieldNames[key]))}.`);
@@ -239,7 +238,11 @@ export function CostForm({
           state={scan}
           // Stopping one stays possible while another cost is removed.
           disabled={!scanning && (sending || unconfirmed !== null)}
-          onStateChange={setScan}
+          onStateChange={(next) => {
+            // What was said about saving is old news, and two alerts at once are too many.
+            if (next.scanning) setError(null);
+            setScan(next);
+          }}
           onRead={fillIn}
           onLoginEnded={onLoginEnded}
         />
