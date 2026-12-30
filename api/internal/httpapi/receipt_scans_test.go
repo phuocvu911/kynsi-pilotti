@@ -401,3 +401,22 @@ func TestSlowScanOutlastsTheServersTimeouts(t *testing.T) {
 		t.Errorf("got %d %s %v, want 200 %s", res.StatusCode, got, err, want)
 	}
 }
+
+// A reply that ran out of tokens says nothing about the photo.
+func TestReplyThatWasCutOff(t *testing.T) {
+	t.Parallel()
+	cutOff := func(content string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{
+				"finish_reason": "length", "message": map[string]any{"content": content},
+			}}})
+		}
+	}
+	for _, content := range []string{"", "<think>The receipt says", `{"name":"Gel","total":`} {
+		api := newLoggedInAPI(t, featherless(t, cutOff(content)))
+		api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusBadGateway, modelFailed)
+	}
+	api := newLoggedInAPI(t, at(t, "2026-12-30T12:00:00+02:00"), featherless(t, cutOff(readReceipt)))
+	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK,
+		`{"name":"Sokos: gel","day":"2026-12-29","amountCents":2510,"vatBasisPoints":2550}`)
+}
