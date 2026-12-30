@@ -73,31 +73,23 @@ test("sales and invoiced rent are added up", async ({ page }) => {
   await expect(estimate(page)).toContainText("178,50 €");
 });
 
-test("the owner changes the VAT rate from a day", async ({ page }) => {
-  await sell(page, "2027-02-01", 11000);
+test("the VAT rate is stated, and there is nothing to change it with", async ({ page }) => {
   await openVat(page);
-  await expect(page.getByText("25,5 % since 1 Sept 2024")).toBeVisible();
-  await change(page);
-  await page.getByLabel("Percentage").fill("10");
-  await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-02-01");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText(["Saved"]);
-  await expect(page.getByText("10 % since 1 Feb 2027")).toBeVisible();
-  await expect(estimate(page)).toContainText("10,00 €");
+  await expect(estimate(page)).toContainText("VAT is counted at 25,5 %.");
+  await expect(rateCard(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change VAT rate" })).toHaveCount(0);
+});
 
-  let question = "";
-  page.once("dialog", (dialog) => {
-    question = dialog.message();
-    void dialog.accept();
-  });
-  await page.getByRole("button", { name: "Remove 10 % from 1 Feb 2027" }).click();
-  await expect
-    .poll(() => question)
-    .toContain(
-      "Sales since then will use the rate before it, if there is one. New rent invoices with VAT need a rate.",
-    );
-  await expect(page.getByText("25,5 % since 1 Sept 2024")).toBeVisible();
-  await expect(estimate(page)).toContainText("22,35 €");
+// Before 1 September 2024 the salon has no rate.
+test("a day without a VAT rate is named, with nothing to set", async ({ page }) => {
+  await sell(page, "2024-08-30", 10000);
+  await put(page, "/api/splits/2024-08-01/1", { basisPoints: 5000 });
+  for (const screen of ["Split", "Profit"]) {
+    await page.goto(`/#${screen.toLowerCase()}/2024-08`);
+    await expect(page.getByRole("heading", { name: screen, exact: true })).toBeVisible();
+    await expect(page.getByText("No VAT rate on 30 Aug 2024")).toBeVisible();
+    await expect(page.getByRole("link", { name: /VAT/ })).toHaveCount(0);
+  }
 });
 
 test("the rate of a closed month can't be changed", async ({ page }) => {

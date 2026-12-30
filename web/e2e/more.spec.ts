@@ -19,12 +19,12 @@ test("More lists the other screens, and leads back to the list", async ({ page }
   await expect(tab(page, "More")).toHaveAttribute("aria-current", "page");
   for (const [name, line] of [
     ["Rent", "Invoices for your chair renters"],
-    ["VAT", "The estimate for a month, and the VAT rate"],
+    ["VAT", "The estimate for a month"],
     ["Workers", "Employees, chair renters and percentages"],
     ["Inventory", "What you have, and what is running low"],
     ["Archive", "Workers who have left, by year"],
   ] as const) {
-    await expect(screenLink(page, name)).toContainText(line);
+    await expect(screenLink(page, name)).toHaveAccessibleDescription(line);
     const box = await screenLink(page, name).boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
