@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/httpapi"
@@ -218,4 +219,76 @@ func TestReceiptDayCanBeTodayInFinland(t *testing.T) {
 		api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK,
 			`{"name":"Gel","day":`+c.want+`,"amountCents":null,"vatBasisPoints":null}`)
 	}
+}
+
+func TestPhotoWithNothingToReadIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, reply := range []string{
+		"", "This is not a receipt.", "<think>{\"total\":\"1.00\"}</think> I can't read it.", "} {",
+		`{"total": 25.`, `["Gel"]`, "{}", "null",
+		`{"name":null,"day":null,"total":null,"vatRate":null}`,
+		// A rate alone is not a receipt that was read.
+		`{"name":" ","day":"2027-01-01","total":"0","vatRate":"25.5"}`,
+	} {
+		api := newScanningAPI(t, reply)
+		api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusUnprocessableEntity,
+			`{"error":"nothing could be read from the photo"}`)
+	}
+}
+
+func TestOnlyAPhotoIsSentToTheModel(t *testing.T) {
+	t.Parallel()
+	var sent atomic.Int32
+	answer := replying(readReceipt)
+	api := newLoggedInAPI(t, featherless(t, func(w http.ResponseWriter, r *http.Request) {
+		sent.Add(1)
+		answer(w, r)
+	}))
+
+	const notPhoto = `{"error":"send a JPEG, PNG or WebP photo"}`
+	for _, body := range []string{"", "%PDF-1.7 a receipt", "GIF89a a receipt", "<!DOCTYPE html>", "a receipt"} {
+		api.wantAnswer(http.MethodPost, scans, body, http.StatusBadRequest, notPhoto)
+	}
+	// What the request says it is doesn't count.
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, api.url+scans, strings.NewReader("%PDF-1.7"))
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+	req.Header.Set("Content-Type", "image/jpeg")
+	res, err := api.client.Do(req)
+	if err != nil {
+		t.Fatalf("send a PDF: %v", err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Errorf("a PDF sent as image/jpeg: got %d, want 400", res.StatusCode)
+	}
+
+	const limit = 4 << 20
+	largest := jpegPhoto + strings.Repeat("a", limit-len(jpegPhoto))
+	api.wantAnswer(http.MethodPost, scans, largest+"a", http.StatusRequestEntityTooLarge,
+		`{"error":"the photo must be at most 4 MB"}`)
+	if n := sent.Load(); n != 0 {
+		t.Errorf("%d refused bodies were sent to the model", n)
+	}
+	if status, body := api.do(http.MethodPost, scans, largest); status != http.StatusOK {
+		t.Errorf("a photo of 4 MB: got %d %s, want 200", status, body)
+	}
+}
+
+func TestScanningIsOffWithoutAKey(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	const off = `{"error":"receipt scanning is not set up"}`
+	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusServiceUnavailable, off)
+	// Said before the body is looked at.
+	api.wantAnswer(http.MethodPost, scans, "", http.StatusServiceUnavailable, off)
+}
+
+func TestScanningNeedsALogin(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t, featherless(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("the model was asked without a login")
+	}))
+	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusUnauthorized, `{"error":"log in first"}`)
 }
