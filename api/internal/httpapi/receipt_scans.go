@@ -50,6 +50,8 @@ func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFun
 			writeJSON(w, http.StatusOK, receipt)
 		case errors.Is(err, receipts.ErrNothingRead):
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
+		case failed && r.Context().Err() != nil:
+			// The client left, which stopped the call. Nothing failed, and no one waits.
 		case failed:
 			slog.ErrorContext(r.Context(), "receipt scan failed", "status", upstream.Status,
 				"code", upstream.Code, "type", upstream.Type, "error", upstream)
