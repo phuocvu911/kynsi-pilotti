@@ -9,7 +9,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
+	"unicode"
+
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/costs"
 )
 
 // FeatherlessURL is where Featherless AI's API is.
@@ -52,30 +58,81 @@ type imageURL struct {
 	URL string `json:"url"`
 }
 
-// Scan reads the receipt in a photo.
-func (s Scanner) Scan(ctx context.Context, image []byte, contentType string) (Receipt, error) {
+// Scan reads the receipt in a photo. A day after today is not believed.
+func (s Scanner) Scan(ctx context.Context, image []byte, contentType string, today time.Time) (Receipt, error) {
 	content, err := s.ask(ctx, image, contentType)
 	if err != nil {
 		return Receipt{}, err
 	}
-	var read struct {
-		Name    string  `json:"name"`
-		Day     string  `json:"day"`
-		Total   literal `json:"total"`
-		VATRate literal `json:"vatRate"`
-	}
-	if err := json.Unmarshal([]byte(object(content)), &read); err != nil {
+	// Each value is read on its own, so that a bad one doesn't lose the others.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(object(content)), &fields); err != nil {
 		return Receipt{}, err
 	}
-	receipt := Receipt{Name: &read.Name, Day: &read.Day}
-	if amount, ok := hundredths(string(read.Total)); ok {
-		receipt.AmountCents = &amount
+	return Receipt{
+		Name:           name(fields["name"]),
+		Day:            day(fields["day"], today),
+		AmountCents:    amount(fields["total"]),
+		VATBasisPoints: rate(fields["vatRate"]),
+	}, nil
+}
+
+// text returns a JSON string's content, and "" for anything else.
+func text(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
 	}
-	if rate, ok := hundredths(string(read.VATRate)); ok {
-		basisPoints := int(rate)
-		receipt.VATBasisPoints = &basisPoints
+	return s
+}
+
+func name(raw json.RawMessage) *string {
+	plain := strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case !unicode.IsPrint(r):
+			return -1
+		}
+		return r
+	}, text(raw))
+	short := []rune(strings.Join(strings.Fields(plain), " "))
+	if len(short) > costs.MaxNameLength {
+		short = short[:costs.MaxNameLength]
 	}
-	return receipt, nil
+	cut := strings.TrimSpace(string(short))
+	if cut == "" {
+		return nil
+	}
+	return &cut
+}
+
+var earliestDay = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+func day(raw json.RawMessage, today time.Time) *string {
+	written := text(raw)
+	parsed, err := time.Parse(time.DateOnly, written)
+	if err != nil || parsed.Before(earliestDay) || parsed.After(today) {
+		return nil
+	}
+	return &written
+}
+
+func amount(raw json.RawMessage) *int64 {
+	cents, ok := hundredths(raw)
+	if !ok || cents < 1 || cents > costs.MaxAmountCents {
+		return nil
+	}
+	return &cents
+}
+
+func rate(raw json.RawMessage) *int {
+	parsed, ok := hundredths(raw)
+	if !ok || parsed > costs.MaxBasisPoints {
+		return nil
+	}
+	basisPoints := int(parsed)
+	return &basisPoints
 }
 
 // object finds the JSON object in the reply, which may come after the model's
@@ -89,19 +146,6 @@ func object(reply string) string {
 		return ""
 	}
 	return reply[start : end+1]
-}
-
-// literal is a JSON string's content, or any other value as it is written, so
-// that a number never goes through a float.
-type literal string
-
-func (l *literal) UnmarshalJSON(data []byte) error {
-	var text string
-	if err := json.Unmarshal(data, &text); err != nil {
-		text = string(data)
-	}
-	*l = literal(text)
-	return nil
 }
 
 // ask sends the photo to the model and returns its reply.
@@ -146,15 +190,21 @@ func (s Scanner) ask(ctx context.Context, image []byte, contentType string) (str
 	return answer.Choices[0].Message.Content, nil
 }
 
-// hundredths reads a decimal number, such as "25.10", as hundredths.
-func hundredths(text string) (int64, bool) {
-	whole, fraction, _ := strings.Cut(strings.Replace(text, ",", ".", 1), ".")
-	var sum int64
-	for _, digit := range whole + (fraction + "00")[:2] {
-		if digit < '0' || digit > '9' {
-			return 0, false
-		}
-		sum = sum*10 + int64(digit-'0')
+// Digits, and at most two decimals after a point or a comma. No sign, exponent
+// or thousands separator, which could be read in more than one way.
+var decimal = regexp.MustCompile(`^([0-9]{1,9})(?:[.,]([0-9]{1,2}))?$`)
+
+// hundredths reads a decimal number, written as a JSON string or number, as
+// hundredths. It reads the digits themselves: a float would not be exact.
+func hundredths(raw json.RawMessage) (int64, bool) {
+	written := string(raw)
+	if strings.HasPrefix(written, `"`) {
+		written = text(raw)
 	}
-	return sum, true
+	parts := decimal.FindStringSubmatch(written)
+	if parts == nil {
+		return 0, false
+	}
+	sum, err := strconv.ParseInt(parts[1]+(parts[2] + "00")[:2], 10, 64)
+	return sum, err == nil
 }

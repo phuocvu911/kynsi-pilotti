@@ -28,10 +28,11 @@ type Cost struct {
 	VATBasisPoints int   `json:"vatBasisPoints"`
 }
 
+// The bounds of a cost.
 const (
-	maxNameLength  = 100
-	maxAmountCents = 10_000_000
-	maxBasisPoints = 10_000
+	MaxNameLength  = 100
+	MaxAmountCents = 10_000_000
+	MaxBasisPoints = 10_000
 )
 
 // Reasons a change to the costs is refused.
@@ -46,12 +47,12 @@ var (
 func Save(ctx context.Context, pool *pgxpool.Pool, c Cost, day time.Time) error {
 	c.Name = strings.TrimSpace(c.Name)
 	switch {
-	case c.Name == "" || utf8.RuneCountInString(c.Name) > maxNameLength ||
+	case c.Name == "" || utf8.RuneCountInString(c.Name) > MaxNameLength ||
 		strings.ContainsFunc(c.Name, func(r rune) bool { return !unicode.IsPrint(r) }):
 		return ErrInvalidName
-	case c.AmountCents < 1 || c.AmountCents > maxAmountCents:
+	case c.AmountCents < 1 || c.AmountCents > MaxAmountCents:
 		return ErrInvalidAmount
-	case c.VATBasisPoints < 0 || c.VATBasisPoints > maxBasisPoints:
+	case c.VATBasisPoints < 0 || c.VATBasisPoints > MaxBasisPoints:
 		return ErrInvalidVAT
 	}
 	_, err := pool.Exec(ctx, `INSERT INTO costs (id, day, name, amount_cents, vat_basis_points)
