@@ -58,6 +58,17 @@ count_owners() {
 	fi
 }
 
+# Prints FEATHERLESS_API_KEY from the environment, or else from .env. Only that
+# line of .env is read, and nothing in the file is run.
+featherless_key() {
+	if [ -n "${FEATHERLESS_API_KEY:-}" ]; then
+		printf '%s' "$FEATHERLESS_API_KEY"
+	elif [ -f .env ]; then
+		sed -n 's/^[[:space:]]*FEATHERLESS_API_KEY[[:space:]]*=//p' .env | tail -n 1 | tr -d '\r' |
+			sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/"
+	fi
+}
+
 port_free() { # port, variable that changes it
 	command -v lsof >/dev/null 2>&1 || return 0
 	if lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; then
@@ -99,6 +110,9 @@ dev() {
 	port_free "$port" PORT
 	port_free "$web_port" WEB_PORT
 	database
+	# Only the API gets the key: it is taken out of what the other programs see.
+	scan_key=$(featherless_key)
+	unset FEATHERLESS_API_KEY
 
 	stamp=web/node_modules/.modules.yaml
 	if [ ! -f "$stamp" ] || [ web/pnpm-lock.yaml -nt "$stamp" ]; then
@@ -123,7 +137,7 @@ dev() {
 	JWT_SECRET=${JWT_SECRET:-$(head -c 32 /dev/urandom | base64)}
 
 	set -m
-	PORT=$port JWT_SECRET=$JWT_SECRET ALLOW_HTTP_COOKIES=true "$build/server" </dev/null &
+	PORT=$port JWT_SECRET=$JWT_SECRET ALLOW_HTTP_COOKIES=true FEATHERLESS_API_KEY=$scan_key "$build/server" </dev/null &
 	api=$!
 	(cd web && API_URL="http://localhost:$port" exec vp dev --port "$web_port" --strictPort --clearScreen false) </dev/null &
 	web=$!
@@ -139,6 +153,7 @@ dev() {
 			ready=yes
 			echo
 			echo "Ready: open http://localhost:$web_port   (Ctrl+C stops it)"
+			[ -n "$scan_key" ] || echo 'Receipt scanning is off until FEATHERLESS_API_KEY is in .env.'
 			case $(count_owners) in
 			0) echo 'There is no login yet. The app asks you to create it.' ;;
 			1) ;;
