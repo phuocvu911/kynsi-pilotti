@@ -22,20 +22,14 @@ const errorMessages = {
   removing: "Could not confirm that this is removed. Check your connection, then try again.",
 };
 
-// What the percentages are of: an employee's share, VAT, or the employer costs.
-export type PercentageOf = { employee: string } | "vat" | "employerCosts";
+// What the percentages are of: an employee's share, or the employer costs.
+export type PercentageOf = { employee: string } | "employerCosts";
 
 const words = {
   employee: {
     one: "percentage",
     list: "Percentages",
     removing: "Sales since then will use the percentage before it, if there is one.",
-  },
-  vat: {
-    one: "VAT rate",
-    list: "VAT rates",
-    removing:
-      "Sales since then will use the rate before it, if there is one. New rent invoices with VAT need a rate.",
   },
   employerCosts: {
     one: "employer cost rate",
@@ -158,7 +152,7 @@ function PercentageForm({
   const unsaved = sending || percentage.trim() !== "";
   // What the owner has typed as the day it starts, or null while it is as it was.
   const [typedFrom, setTypedFrom] = useState<string | null>(null);
-  // A first percentage or VAT rate has to cover the month the owner came to set it for.
+  // A first percentage or rate has to cover the month the owner came to set it for.
   const firstMonth = list.length === 0 ? monthInAddress() : null;
 
   const startsOn = defaultFrom ?? `${firstMonth ?? today().slice(0, 7)}-01`;

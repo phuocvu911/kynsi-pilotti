@@ -49,20 +49,6 @@ test("the open tab looks different from the others", async ({ page }) => {
   await expect.poll(() => page.evaluate(markedTabs)).toEqual(["More"]);
 });
 
-test("pressing More asks before typed text is lost", async ({ page }) => {
-  await openScreen(page, "VAT");
-  await page.getByRole("button", { name: "Change VAT rate" }).click();
-  await page.getByLabel("Percentage").fill("14");
-  let question = "";
-  page.once("dialog", (dialog) => {
-    question = dialog.message();
-    void dialog.dismiss();
-  });
-  await tab(page, "More").click();
-  await expect.poll(() => question).toContain("Leave without saving it?");
-  await expect(page.getByLabel("Percentage")).toHaveValue("14");
-});
-
 // The words of the list that are broken over two lines. As text, because these files are
 // type-checked without the DOM.
 const brokenWords = `(() => {
