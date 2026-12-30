@@ -79,7 +79,7 @@ The database and money tasks go to Hoang for review, about one or two a day.
 ## Receipt scans
 
 - [x] `feat(costs)`: the API reads a photo of a receipt with a vision model
-- [ ] `feat(costs)`: the owner scans a receipt on the add cost form, added to the browser run
+- [x] `feat(costs)`: the owner scans a receipt on the add cost form, added to the browser run
 
 ## Putting it online, waiting for Hoang
 

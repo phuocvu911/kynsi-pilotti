@@ -237,7 +237,8 @@ export function CostForm({
         <ReceiptScan
           formId={formId}
           state={scan}
-          disabled={sending || unconfirmed !== null}
+          // Stopping one stays possible while another cost is removed.
+          disabled={!scanning && (sending || unconfirmed !== null)}
           onStateChange={setScan}
           onRead={fillIn}
           onLoginEnded={onLoginEnded}
