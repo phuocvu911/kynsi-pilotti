@@ -37,6 +37,23 @@ func login(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	}
 }
 
+// register makes the owner's login and logs them in.
+func register(db *pgxpool.Pool, config Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Email, Password string }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "send an email and password as JSON")
+			return
+		}
+		token, err := owner.Register(r.Context(), db, config.Now(), body.Email, body.Password)
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		sendTokens(w, r, config, token)
+	}
+}
+
 func logout(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := owner.Logout(r.Context(), db, cookieValue(r, refreshCookie)); err != nil {

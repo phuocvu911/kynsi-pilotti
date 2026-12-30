@@ -33,6 +33,26 @@ func Set(ctx context.Context, pool *pgxpool.Pool, email, password string) error 
 	})
 }
 
+// Register makes the owner's login and returns a refresh token, which logs the owner in.
+func Register(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
+	if err != nil {
+		return "", fmt.Errorf("hash password: %w", err)
+	}
+	token := newRefreshToken()
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO owner (email, password_hash) VALUES ($1, $2)",
+			normalize(email), string(hash)); err != nil {
+			return err
+		}
+		return startLogin(ctx, tx, now, token)
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
 // ErrWrongLogin means the email or the password is wrong. It does not say which.
 var ErrWrongLogin = errors.New("wrong email or password")
 
