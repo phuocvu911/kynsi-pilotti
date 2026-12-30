@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net/mail"
 	"os"
 	"strings"
 
@@ -17,9 +16,6 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/db"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/owner"
 )
-
-// Bcrypt reads at most 72 bytes.
-const minPassword, maxPassword = 12, 72
 
 func main() {
 	email := flag.String("email", "", "the owner's email")
@@ -32,7 +28,7 @@ func main() {
 }
 
 func run(ctx context.Context, email string) error {
-	if address, err := mail.ParseAddress(email); err != nil || address.Address != email {
+	if owner.CheckEmail(email) != nil {
 		return errors.New("give the owner's email with -email")
 	}
 	databaseURL := os.Getenv("DATABASE_URL")
@@ -43,8 +39,8 @@ func run(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
-	if len(password) < minPassword || len(password) > maxPassword {
-		return fmt.Errorf("the password must be %d to %d bytes long", minPassword, maxPassword)
+	if err := owner.CheckPassword(password); err != nil {
+		return err
 	}
 
 	pool, err := pgxpool.New(ctx, databaseURL)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -15,6 +16,32 @@ import (
 
 // The lowest cost OWASP recommends. Higher ones make logging in slow on a small server.
 const bcryptCost = 10
+
+// Bcrypt reads at most 72 bytes.
+const minPassword, maxPassword = 12, 72
+
+var (
+	// ErrInvalidEmail means the email is not a bare email address.
+	ErrInvalidEmail = errors.New("give a valid email address")
+	// ErrInvalidPassword means the password is too short or too long.
+	ErrInvalidPassword = fmt.Errorf("the password must be %d to %d bytes long", minPassword, maxPassword)
+)
+
+// CheckEmail returns ErrInvalidEmail unless email is an address and nothing else, such as a name.
+func CheckEmail(email string) error {
+	if address, err := mail.ParseAddress(email); err != nil || address.Address != email {
+		return ErrInvalidEmail
+	}
+	return nil
+}
+
+// CheckPassword returns ErrInvalidPassword unless the password has an allowed length.
+func CheckPassword(password string) error {
+	if len(password) < minPassword || len(password) > maxPassword {
+		return ErrInvalidPassword
+	}
+	return nil
+}
 
 // Set creates the owner's login, or replaces it and ends every login.
 func Set(ctx context.Context, pool *pgxpool.Pool, email, password string) error {
