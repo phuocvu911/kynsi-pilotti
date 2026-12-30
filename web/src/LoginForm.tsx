@@ -1,7 +1,7 @@
-import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { logIn } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
+import { PasswordInput } from "@/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -78,36 +78,16 @@ export function LoginForm({
         <Label htmlFor="password" className="text-base">
           Password
         </Label>
-        <div className="relative">
-          <Input
-            ref={passwordRef}
-            id="password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="go"
-            required
-            aria-invalid={error === "wrongCredentials"}
-            aria-describedby={error ? "login-error" : undefined}
-            className={`${inputClass} pr-13`}
-          />
-          <button
-            type="button"
-            aria-label="Show password"
-            aria-pressed={showPassword}
-            onClick={() => setShowPassword((shown) => !shown)}
-            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-xl text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/80"
-          >
-            {showPassword ? (
-              <EyeOff aria-hidden="true" className="size-5" />
-            ) : (
-              <Eye aria-hidden="true" className="size-5" />
-            )}
-          </button>
-        </div>
+        <PasswordInput
+          ref={passwordRef}
+          id="password"
+          name="password"
+          autoComplete="current-password"
+          shown={showPassword}
+          onShownChange={setShowPassword}
+          aria-invalid={error === "wrongCredentials"}
+          aria-describedby={error ? "login-error" : undefined}
+        />
       </div>
       {error && <ErrorMessage id="login-error">{errorMessages[error]}</ErrorMessage>}
       <Button
