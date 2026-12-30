@@ -12,7 +12,7 @@ The API and web tasks share no files, so they can be written at the same time.
 
 ## Login and daily sales entry
 
-- [x] `feat(auth)`: the API logs the owner in and out, and refuses everyone else. The owner account is created from the command line; there is no sign-up page
+- [x] `feat(auth)`: the API logs the owner in and out, and refuses everyone else. The owner account is created from the command line; there is no sign-up page. This changed later, see [Registration](#registration)
 - [x] `feat(auth)`: phone-sized login screen
 - [x] `test(auth)`: a browser run that logs in, reloads and logs out
 - [x] `feat(auth)`: the API replaces the session with a 15-minute JWT and a one-time refresh token
