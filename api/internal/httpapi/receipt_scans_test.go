@@ -117,3 +117,23 @@ func TestReceiptIsRead(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiptIsReadFromTheShapesTheModelReplies(t *testing.T) {
+	t.Parallel()
+	const want = `{"name":"Sokos: gel","day":"2026-12-29","amountCents":2510,"vatBasisPoints":2550}`
+	for _, shape := range []struct{ name, reply, want string }{
+		{"in a code fence", "Here it is:\n```json\n" + readReceipt + "\n```\n", want},
+		{"after thinking", "<think>Maybe {\"total\":\"1.00\"}?</think>\n" + readReceipt, want},
+		{"after the thinking's end only", "The total is {unclear}.</think>" + readReceipt, want},
+		{"with decimal commas", `{"name":"Sokos: gel","day":"2026-12-29","total":"25,10","vatRate":"25,5"}`, want},
+		{"with numbers", `{"name":"Sokos: gel","day":"2026-12-29","total":25.10,"vatRate":25.5}`, want},
+		{"with whole numbers", `{"name":"Gel","day":"2026-12-29","total":25,"vatRate":0}`,
+			`{"name":"Gel","day":"2026-12-29","amountCents":2500,"vatBasisPoints":0}`},
+	} {
+		t.Run(shape.name, func(t *testing.T) {
+			t.Parallel()
+			api := newScanningAPI(t, shape.reply)
+			api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK, shape.want)
+		})
+	}
+}
