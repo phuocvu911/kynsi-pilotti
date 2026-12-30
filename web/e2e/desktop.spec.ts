@@ -150,6 +150,8 @@ test("the sidebar is beside the screen, and stays while the page scrolls", async
   const heading = await box(title(page, "Workers"));
   expect(link.x + link.width).toBeLessThan(heading.x);
 
+  // Over the screen, as the sidebar takes the wheel when the pointer is on it in a window this short.
+  await title(page, "Workers").hover();
   await page.mouse.wheel(0, 5000);
   await expect(title(page, "Workers")).not.toBeInViewport();
   await expect(sidebarLink(page, "Sales")).toBeInViewport();

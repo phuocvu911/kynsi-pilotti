@@ -22,6 +22,7 @@ import { Profit } from "@/Profit";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
+import { ThemeChooser } from "@/ThemeChooser";
 import { clearCounts, holdCounts, releaseCounts, track } from "@/useCounts";
 import { Vat } from "@/Vat";
 import { Workers } from "@/Workers";
@@ -181,6 +182,12 @@ export function LoggedIn({
             </Fragment>
           ))}
         </nav>
+        {/* More has its own, and two on one page share the radios' name, even when one is hidden. */}
+        {screen !== "#more" && (
+          <div className="mt-8 hidden lg:block">
+            <ThemeChooser />
+          </div>
+        )}
       </div>
       <div className={cn("min-w-0 lg:max-w-xl", wide && "xl:max-w-none")}>
         {/* Nothing can be typed that logging out would lose. */}
