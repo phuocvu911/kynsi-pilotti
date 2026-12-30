@@ -12,6 +12,10 @@ const features = (page: Page) => page.getByRole("heading", { name: "What it does
 const logInLink = (page: Page) => page.getByRole("link", { name: "Log in", exact: true }).last();
 const sales = (page: Page) => page.getByRole("heading", { name: "Sales", exact: true });
 
+// Buttons animate to a new size, and have to be measured at the end of it.
+const addStyle = (page: Page, css: string) =>
+  page.addStyleTag({ content: `${css} * { transition: none !important }` });
+
 async function fillIn(page: Page) {
   await page.getByLabel("Email").fill(owner.email);
   await password(page).fill(owner.password);
@@ -105,7 +109,7 @@ test.describe("with the owner's login", () => {
       await page.setViewportSize({ width, height: 700 });
       await page.goto("/");
       await expect(slogan(page)).toBeVisible();
-      await page.addStyleTag({ content: css });
+      await addStyle(page, css);
       for (const theme of ["Pinky", "Aesthetic"]) {
         await page.getByRole("radio", { name: theme }).check();
         expect(await page.evaluate("document.documentElement.scrollWidth"), theme).toBe(width);
@@ -124,3 +128,29 @@ test("a salon without a login offers to create one", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Create your login" })).toBeVisible();
   await expect(formHeading(page)).toBeFocused();
 });
+
+// "Create your login" is the longer of the two labels.
+for (const { text, css } of [
+  { text: "usual", css: "html {}" },
+  { text: "large, wide", css: largeWideText },
+]) {
+  test(`the front page without a login fits 320 pixels with ${text} text`, async ({ page }) => {
+    await emptyDatabase();
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto("/");
+    await expect(slogan(page)).toBeVisible();
+    await addStyle(page, css);
+    const pills = page.getByRole("link", { name: "Create your login" });
+    await expect(pills).toHaveCount(2);
+    for (const theme of ["Pinky", "Aesthetic"]) {
+      await page.getByRole("radio", { name: theme }).check();
+      for (const pill of await pills.all()) {
+        await expect(pill).toBeVisible();
+        const box = (await pill.boundingBox())!;
+        expect.soft(box.x, theme).toBeGreaterThanOrEqual(0);
+        expect.soft(box.x + box.width, theme).toBeLessThanOrEqual(320);
+      }
+      expect(await page.evaluate("document.documentElement.scrollWidth"), theme).toBe(320);
+    }
+  });
+}
