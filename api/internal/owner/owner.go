@@ -66,6 +66,13 @@ var ErrOwnerExists = errors.New("the salon already has a login")
 // Register makes the owner's login, if there is none, and returns a refresh token, which logs the
 // owner in.
 func Register(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, password string) (string, error) {
+	email = normalize(email)
+	if err := CheckEmail(email); err != nil {
+		return "", err
+	}
+	if err := CheckPassword(password); err != nil {
+		return "", err
+	}
 	// So that a closed registration can't be used to keep the server busy hashing. The insert below
 	// is what guards the owner.
 	exists, err := Exists(ctx, pool)
@@ -82,7 +89,7 @@ func Register(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, pas
 	token := newRefreshToken()
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO owner (email, password_hash) VALUES ($1, $2)
-			ON CONFLICT (only_row) DO NOTHING`, normalize(email), string(hash))
+			ON CONFLICT (only_row) DO NOTHING`, email, string(hash))
 		if err != nil {
 			return err
 		}
