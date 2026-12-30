@@ -91,14 +91,6 @@ func TestVATRateChangesFromADate(t *testing.T) {
 	api.saveSales("/api/sales/2027-01-15/1", `{"amountCents":12550}`)
 	api.saveSales("/api/sales/2027-01-16/1", `{"amountCents":12500}`)
 	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"correctionCents":0,"salesWithoutVatCents":20000,"shareCents":10000,"missing":null}]}`)
-
-	const rates = `{"vatRates":[{"from":"2024-09-01","basisPoints":2550},{"from":"2027-01-16","basisPoints":2500}]}`
-	if status, body := api.do(http.MethodGet, "/api/vat-rates", ""); status != http.StatusOK || body != rates {
-		t.Errorf("rates: got %d %s, want 200 %s", status, body, rates)
-	}
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-01-16", http.StatusNoContent)
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-01-16", http.StatusNotFound)
-	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":25050,"correctionCents":0,"salesWithoutVatCents":19960,"shareCents":9980,"missing":null}]}`)
 }
 
 // The rate is fixed by law, so no request reads or changes it.
@@ -138,21 +130,10 @@ func TestShareIsNotGuessedWhenANumberIsMissing(t *testing.T) {
 		`"missing":{"what":"vatRate","day":"2024-08-30"}}]}`)
 }
 
-func TestInvalidMonthsAndVATRatesAreRefused(t *testing.T) {
+func TestInvalidMonthsAreRefused(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
 	for _, month := range []string{"2027-13", "2027-1", "January"} {
 		api.wantStatus(http.MethodGet, "/api/shares/"+month, http.StatusBadRequest)
 	}
-	for path, body := range map[string]string{
-		"2027-02-30": `{"basisPoints":2550}`,
-		"2027-01-01": `{}`,
-		"2027-01-02": `{"basisPoints":-1}`,
-		"2027-01-03": `{"basisPoints":10001}`,
-	} {
-		if status, answer := api.do(http.MethodPut, "/api/vat-rates/"+path, body); status != http.StatusBadRequest {
-			t.Errorf("save %s from %s: got %d %s, want 400", body, path, status, answer)
-		}
-	}
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-02-30", http.StatusBadRequest)
 }
