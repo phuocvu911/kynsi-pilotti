@@ -36,6 +36,10 @@ The first time, the app asks you to create the login, with your email and a pass
 | `make demo` | adds invented data to an empty database. Among other things it closes a month, which can't be opened again, and adds a correction to it. **Never use it on a database that will hold the salon's real data.** [The API's README](api/README.md#run) says what else it adds |
 | `make stop` | stops the Docker database. Its data is kept |
 
+### Receipt scans
+
+The API can read a photo of a receipt to fill in a cost, with a model on [Featherless AI](https://featherless.ai). It needs a key from your account there. Copy `.env.example` to `.env`, which git ignores, put the key after `FEATHERLESS_API_KEY=`, and restart `make dev`. Without a key, everything else works.
+
 If port 8080 or 5173 is taken, run for example `make dev PORT=8081 WEB_PORT=5174`.
 
 To use your own PostgreSQL instead of Docker, make an empty database and set `DATABASE_URL`, with your server's user, password and port, in every terminal you run `make` in:
@@ -79,6 +83,12 @@ Start at the top of the repository.
 
    ```sh
    JWT_SECRET=for-local-development-only-not-for-servers ALLOW_HTTP_COOKIES=true go run ./cmd/server
+   ```
+
+   The API doesn't read `.env` itself. To scan receipts, put your Featherless AI key in this terminal before you start the API:
+
+   ```sh
+   export FEATHERLESS_API_KEY=YOUR-KEY
    ```
 
 3. In a second terminal, again from the top of the repository, start the web app:

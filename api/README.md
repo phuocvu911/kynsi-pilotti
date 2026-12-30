@@ -48,6 +48,8 @@ To try the app with invented data, run `go run ./cmd/sample-data` on an empty da
 - `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
 - `ALLOW_HTTP_COOKIES=true` lets login work without HTTPS. Use it only for local development.
+- `FEATHERLESS_API_KEY` is the key of a [Featherless AI](https://featherless.ai) account, for [receipt scans](#receipt-scans). Without it the server starts, and scans answer 503.
+- `FEATHERLESS_URL` changes where Featherless AI's API is from `https://api.featherless.ai/v1`. The key and the photos are sent there.
 - `set-owner` also replaces a forgotten password. Give the login's own email, because the one you give replaces it. It ends every login, as described below.
 
 ## Login
@@ -210,6 +212,18 @@ A cost is something the salon paid for, such as gel, premises rent or a phone bi
 The id is a UUID that the app makes. Saving again with the same id replaces the cost, so the owner can correct it, and a repeat after a lost answer adds nothing twice.
 
 Closing a month does not lock its costs: closing is about the pay, and receipts often arrive late. Costs don't change the VAT estimate, which doesn't take off the VAT on purchases.
+
+## Receipt scans
+
+| Request | Answer |
+| --- | --- |
+| `POST /api/receipt-scans` with the photo as the body | 200 with `{"name", "day", "amountCents", "vatBasisPoints"}`, 400 if the body is not a JPEG, PNG or WebP, 413 if it is over 4 MB, 422 if nothing could be read, 502 if Featherless AI could not be asked, or 503 if no key is configured |
+
+The photo is sent to the model `meta-models/Muse-Glimmer-1.5-30B` on Featherless AI, and what it reads comes back, to fill in a cost. **Nothing is stored**: the owner checks the values and saves the cost with `PUT /api/costs/{id}`. The model can misread.
+
+All four keys are always there. A value that was not read, or that a cost could not have, is `null`: so is a day after today in Finland or before 2000, and the VAT rate of a receipt with several rates. Without a name, a day and an amount, the answer is 422.
+
+A scan can take up to a minute. The server's usual time limits are longer for this request only, and Featherless AI is given 45 seconds. The log says why a call to it failed, but nothing about the receipt.
 
 ## Inventory
 
