@@ -59,23 +59,49 @@ func (s Scanner) Scan(ctx context.Context, image []byte, contentType string) (Re
 		return Receipt{}, err
 	}
 	var read struct {
-		Name    string `json:"name"`
-		Day     string `json:"day"`
-		Total   string `json:"total"`
-		VATRate string `json:"vatRate"`
+		Name    string  `json:"name"`
+		Day     string  `json:"day"`
+		Total   literal `json:"total"`
+		VATRate literal `json:"vatRate"`
 	}
-	if err := json.Unmarshal([]byte(content), &read); err != nil {
+	if err := json.Unmarshal([]byte(object(content)), &read); err != nil {
 		return Receipt{}, err
 	}
 	receipt := Receipt{Name: &read.Name, Day: &read.Day}
-	if amount, ok := hundredths(read.Total); ok {
+	if amount, ok := hundredths(string(read.Total)); ok {
 		receipt.AmountCents = &amount
 	}
-	if rate, ok := hundredths(read.VATRate); ok {
+	if rate, ok := hundredths(string(read.VATRate)); ok {
 		basisPoints := int(rate)
 		receipt.VATBasisPoints = &basisPoints
 	}
 	return receipt, nil
+}
+
+// object finds the JSON object in the reply, which may come after the model's
+// thinking and in a code fence.
+func object(reply string) string {
+	if end := strings.LastIndex(reply, "</think>"); end >= 0 {
+		reply = reply[end+len("</think>"):]
+	}
+	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
+	if start < 0 || end < start {
+		return ""
+	}
+	return reply[start : end+1]
+}
+
+// literal is a JSON string's content, or any other value as it is written, so
+// that a number never goes through a float.
+type literal string
+
+func (l *literal) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		text = string(data)
+	}
+	*l = literal(text)
+	return nil
 }
 
 // ask sends the photo to the model and returns its reply.
@@ -117,12 +143,12 @@ func (s Scanner) ask(ctx context.Context, image []byte, contentType string) (str
 	if err := json.Unmarshal(data, &answer); err != nil || len(answer.Choices) == 0 {
 		return "", errors.New("no answer")
 	}
-	return strings.TrimSpace(answer.Choices[0].Message.Content), nil
+	return answer.Choices[0].Message.Content, nil
 }
 
 // hundredths reads a decimal number, such as "25.10", as hundredths.
 func hundredths(text string) (int64, bool) {
-	whole, fraction, _ := strings.Cut(text, ".")
+	whole, fraction, _ := strings.Cut(strings.Replace(text, ",", ".", 1), ".")
 	var sum int64
 	for _, digit := range whole + (fraction + "00")[:2] {
 		if digit < '0' || digit > '9' {
