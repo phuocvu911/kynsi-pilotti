@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/httpapi"
@@ -135,5 +136,86 @@ func TestReceiptIsReadFromTheShapesTheModelReplies(t *testing.T) {
 			api := newScanningAPI(t, shape.reply)
 			api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK, shape.want)
 		})
+	}
+}
+
+// A value that can't be trusted is left for the owner to type, and the others are kept.
+func TestReceiptValueThatIsNotValidIsNull(t *testing.T) {
+	t.Parallel()
+	const name, day, total, rate = `"Gel"`, `"2026-12-29"`, `"25.10"`, `"25.5"`
+	reply := func(name, day, total, rate string) string {
+		return `{"name":` + name + `,"day":` + day + `,"total":` + total + `,"vatRate":` + rate + `}`
+	}
+	answer := func(name, day, amount, rate string) string {
+		return `{"name":` + name + `,"day":` + day + `,"amountCents":` + amount + `,"vatBasisPoints":` + rate + `}`
+	}
+	noName := answer("null", day, "2510", "2550")
+	noDay := answer(name, "null", "2510", "2550")
+	noAmount := answer(name, day, "null", "2550")
+	noRate := answer(name, day, "2510", "null")
+	type bad struct{ reply, want string }
+	cases := []bad{
+		{reply(`""`, day, total, rate), noName},
+		{reply(`" \n\t "`, day, total, rate), noName},
+		{reply("null", day, total, rate), noName},
+		{reply("12", day, total, rate), noName},
+		{reply(`{"shop":"Gel"}`, day, total, rate), noName},
+		{reply(name, `"2026-12-31"`, total, rate), noDay},
+		{reply(name, `"2026-02-29"`, total, rate), noDay},
+		{reply(name, `"1999-12-31"`, total, rate), noDay},
+		{reply(name, `"29.12.2026"`, total, rate), noDay},
+		{reply(name, "null", total, rate), noDay},
+		{reply(name, "20261229", total, rate), noDay},
+		{`{"name":"Gel","total":"25.10","vatRate":"25.5"}`, noDay},
+		{reply(name, day, total, "null"), noRate},
+		{reply(name, day, total, `"101"`), noRate},
+		{reply(name, day, total, `"100.01"`), noRate},
+		{reply(name, day, total, `"-1"`), noRate},
+		{reply(name, day, total, `"25.555"`), noRate},
+		{reply(name, day, total, `"25.5 %"`), noRate},
+		{reply(name, day, total, "[25.5]"), noRate},
+		{reply(name, day, total, "true"), noRate},
+	}
+	for _, amount := range []string{
+		"null", `""`, `"."`, `".50"`, `"25."`, `"12.345"`, "12.345", `"0"`, `"0.00"`, `"-5.00"`, "-5", `"100000.01"`,
+		`"18446744073709551617"`, `"1 234.50"`, `"1,234.50"`, `"1.234,50"`, `"25.10 €"`, "2.5e1", "false", `{"euros":25}`,
+	} {
+		cases = append(cases, bad{reply(name, day, amount, rate), noAmount})
+	}
+	// The limits themselves are fine.
+	cases = append(cases,
+		bad{reply(name, `"2000-01-01"`, `"100000.00"`, `"100"`), answer(name, `"2000-01-01"`, "10000000", "10000")},
+		bad{reply(name, day, `"0.01"`, `"0"`), answer(name, day, "1", "0")})
+
+	for _, c := range cases {
+		api := newScanningAPI(t, c.reply)
+		api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK, c.want)
+	}
+}
+
+func TestReceiptNameIsOneShortLine(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, want string }{
+		{`"  Sokos:\n\tgel \u00a0 and\u0000 pa\u200bper "`, "Sokos: gel and paper"},
+		// Ö is one character but two bytes.
+		{`"` + strings.Repeat("Ö", 101) + `"`, strings.Repeat("Ö", 100)},
+		{`"` + strings.Repeat("a", 99) + ` bc"`, strings.Repeat("a", 99)},
+	} {
+		api := newScanningAPI(t, `{"name":`+c.name+`}`)
+		api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK,
+			`{"name":"`+c.want+`","day":null,"amountCents":null,"vatBasisPoints":null}`)
+	}
+}
+
+func TestReceiptDayCanBeTodayInFinland(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ now, want string }{
+		// Half past midnight in Finland.
+		{"2026-12-30T22:30:00Z", `"2026-12-31"`},
+		{"2026-12-30T21:30:00Z", "null"},
+	} {
+		api := newLoggedInAPI(t, at(t, c.now), featherless(t, replying(`{"name":"Gel","day":"2026-12-31"}`)))
+		api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK,
+			`{"name":"Gel","day":`+c.want+`,"amountCents":null,"vatBasisPoints":null}`)
 	}
 }
