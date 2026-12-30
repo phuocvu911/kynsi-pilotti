@@ -129,7 +129,7 @@ A percentage applies to sales without VAT, from its day until the employee's nex
 | --- | --- |
 | `GET /api/shares/2027-01` | 200 with `{"shares": [{"workerId", "salesCents", "correctionCents", "salesWithoutVatCents", "shareCents", "missing"}]}`, or 400 if the month is invalid |
 
-The VAT rate on the salon's sales and on chair rent is always 25.5%, from 1 September 2024. It is not a setting, and no request reads or changes it. If the law changes it, a new migration adds a row to `vat_rates` with the day it starts, so earlier days keep their rate.
+The VAT rate on the salon's sales and on chair rent is always 25.5%, from 1 September 2024. It is not a setting, and no request reads or changes it. If the law changes it, a new migration adds a row to `vat_rates` with the day it starts, so earlier days keep their rate. The rate written on the VAT screen (`web/src/Vat.tsx`) must change with that migration.
 
 Each day's sales use the VAT rate and percentage of that day. The fractions are added up exactly, and each result is rounded once, half a cent up. Only employees with sales or corrections in the month are listed. `salesWithoutVatCents` and `shareCents` include the corrections.
 
