@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -32,11 +33,17 @@ func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFun
 			return
 		}
 		receipt, err := scanner.Scan(r.Context(), photo, contentType, months.Today(now()))
+		upstream, failed := errors.AsType[*receipts.UpstreamError](err)
 		switch {
 		case err == nil:
 			writeJSON(w, http.StatusOK, receipt)
 		case errors.Is(err, receipts.ErrNothingRead):
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
+		case failed:
+			slog.ErrorContext(r.Context(), "receipt scan failed", "status", upstream.Status,
+				"code", upstream.Code, "type", upstream.Type, "error", upstream)
+			// Not the status of Featherless: its 401 would end the owner's login in the app.
+			writeError(w, http.StatusBadGateway, "the photo could not be read now; try again")
 		default:
 			internalError(w, r, err)
 		}
