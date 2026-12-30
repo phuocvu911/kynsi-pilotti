@@ -24,8 +24,9 @@ func scanReceipt(scanner receipts.Scanner, now func() time.Time) http.HandlerFun
 			writeError(w, http.StatusServiceUnavailable, "receipt scanning is not set up")
 			return
 		}
-		// Both, and before the body is read: a read deadline that passes later also
-		// gives up the request. The network's clock is the real one, not now.
+		// Both, and before the body is read: the photo may be slow to arrive, and a
+		// read deadline that passes then also gives up the request. The network's
+		// clock is the real one, not now.
 		connection, deadline := http.NewResponseController(w), time.Now().Add(scanTime)
 		if err := errors.Join(connection.SetReadDeadline(deadline), connection.SetWriteDeadline(deadline)); err != nil {
 			internalError(w, r, err)

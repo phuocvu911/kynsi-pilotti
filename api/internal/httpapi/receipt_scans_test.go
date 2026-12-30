@@ -350,8 +350,8 @@ func TestModelThatCannotBeReachedIsABadGateway(t *testing.T) {
 	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusBadGateway, modelFailed)
 }
 
-// The model takes longer than the server gives other requests.
-func TestSlowModelOutlastsTheServersTimeouts(t *testing.T) {
+// The upload and the model take longer than the server gives other requests.
+func TestSlowScanOutlastsTheServersTimeouts(t *testing.T) {
 	t.Parallel()
 	const serverTimeout = 500 * time.Millisecond
 	answer := replying(readReceipt)
@@ -376,6 +376,26 @@ func TestSlowModelOutlastsTheServersTimeouts(t *testing.T) {
 	// The browser sends its cookies to any port of the same host.
 	api.url = server.URL
 
-	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusOK,
-		`{"name":"Sokos: gel","day":"2026-12-29","amountCents":2510,"vatBasisPoints":2550}`)
+	// The rest of the photo arrives after the server's read timeout.
+	body, upload := io.Pipe()
+	go func() {
+		_, _ = io.WriteString(upload, jpegPhoto[:4])
+		time.Sleep(3 * serverTimeout)
+		_, _ = io.WriteString(upload, jpegPhoto[4:])
+		_ = upload.Close()
+	}()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, api.url+scans, body)
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+	res, err := api.client.Do(req)
+	if err != nil {
+		t.Fatalf("send a photo slowly: %v", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	got, err := io.ReadAll(res.Body)
+	const want = `{"name":"Sokos: gel","day":"2026-12-29","amountCents":2510,"vatBasisPoints":2550}`
+	if err != nil || res.StatusCode != http.StatusOK || strings.TrimSpace(string(got)) != want {
+		t.Errorf("got %d %s %v, want 200 %s", res.StatusCode, got, err, want)
+	}
 }
