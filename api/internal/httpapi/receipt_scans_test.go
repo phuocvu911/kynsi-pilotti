@@ -131,8 +131,10 @@ func TestReceiptIsReadFromTheShapesTheModelReplies(t *testing.T) {
 		{"after the thinking's end only", "The total is {unclear}.</think>" + readReceipt, want},
 		{"with decimal commas", `{"name":"Sokos: gel","day":"2026-12-29","total":"25,10","vatRate":"25,5"}`, want},
 		{"with numbers", `{"name":"Sokos: gel","day":"2026-12-29","total":25.10,"vatRate":25.5}`, want},
-		{"with whole numbers", `{"name":"Gel","day":"2026-12-29","total":25,"vatRate":0}`,
-			`{"name":"Gel","day":"2026-12-29","amountCents":2500,"vatBasisPoints":0}`},
+		{
+			"with whole numbers", `{"name":"Gel","day":"2026-12-29","total":25,"vatRate":0}`,
+			`{"name":"Gel","day":"2026-12-29","amountCents":2500,"vatBasisPoints":0}`,
+		},
 	} {
 		t.Run(shape.name, func(t *testing.T) {
 			t.Parallel()
