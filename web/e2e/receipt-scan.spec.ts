@@ -230,7 +230,7 @@ test("an ended login leads from a scan to the login screen", async ({ page, cont
 
 const saveButton = (page: Page) => page.locator('form button[type="submit"]');
 const stopButton = (page: Page) => page.getByRole("button", { name: "Stop" });
-const reading = "Reading the receipt… This can take up to a minute.";
+const reading = "Reading the receipt… This can take about a minute.";
 
 // Holds the scans back until let go, then answers them with gel.
 async function holdScans(page: Page) {
