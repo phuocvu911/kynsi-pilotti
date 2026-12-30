@@ -118,3 +118,52 @@ func TestOnlyOneOfSimultaneousRegistrationsWins(t *testing.T) {
 		t.Errorf("login as the winner: got %d %s, want 204", status, body)
 	}
 }
+
+func TestInvalidRegistrationIsRefused(t *testing.T) {
+	t.Parallel()
+
+	for name, details := range map[string][2]string{
+		"empty email":        {"", ownerPassword},
+		"no @":               {"owner.example.com", ownerPassword},
+		"display name":       {"Anna <anna@example.com>", ownerPassword},
+		"in angle brackets":  {"<anna@example.com>", ownerPassword},
+		"empty password":     {ownerEmail, ""},
+		"11 bytes":           {ownerEmail, strings.Repeat("a", 11)},
+		"73 bytes":           {ownerEmail, strings.Repeat("a", 73)},
+		"73 bytes, 72 runes": {ownerEmail, strings.Repeat("a", 71) + "ä"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := newAPI(t)
+
+			if status, body := api.register(details[0], details[1]); status != http.StatusBadRequest {
+				t.Errorf("register: got %d %s, want 400", status, body)
+			}
+
+			api.wantRegistration(true)
+		})
+	}
+}
+
+func TestShortestAndLongestPasswordsAreAccepted(t *testing.T) {
+	t.Parallel()
+
+	for name, password := range map[string]string{
+		"12 bytes":           strings.Repeat("a", 12),
+		"12 bytes, 11 runes": strings.Repeat("a", 10) + "ä",
+		"72 bytes":           strings.Repeat("a", 72),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := newAPI(t)
+
+			if status, body := api.register(ownerEmail, password); status != http.StatusNoContent {
+				t.Fatalf("register: got %d %s, want 204", status, body)
+			}
+
+			if status, body := api.newBrowser().login(ownerEmail, password); status != http.StatusNoContent {
+				t.Errorf("login: got %d %s, want 204", status, body)
+			}
+		})
+	}
+}
