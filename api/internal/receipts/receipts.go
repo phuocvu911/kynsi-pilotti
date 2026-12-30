@@ -21,10 +21,12 @@ import (
 // FeatherlessURL is where Featherless AI's API is.
 const FeatherlessURL = "https://api.featherless.ai/v1"
 
+// Timeout is how long Featherless AI is given to answer. The model thinks before
+// it replies, which takes long.
+const Timeout = 45 * time.Second
+
 const (
-	model = "meta-models/Muse-Glimmer-1.5-30B"
-	// The model thinks before it replies, which takes long.
-	timeout     = 45 * time.Second
+	model       = "meta-models/Muse-Glimmer-1.5-30B"
 	maxAnswered = 1 << 20
 )
 
@@ -215,7 +217,7 @@ func (s Scanner) ask(ctx context.Context, image []byte, contentType string) (rep
 	if err != nil {
 		return reply{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.URL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
