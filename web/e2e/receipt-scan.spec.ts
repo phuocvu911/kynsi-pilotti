@@ -177,3 +177,53 @@ test("a second scan keeps nothing of the first one's values", async ({ page }) =
   await choosePhoto(page);
   await expectFields(page, ["Gel and paper", "7,00", "", ""]);
 });
+
+const unusable = "This file can’t be used. Choose a photo of a receipt.";
+
+for (const [status, message] of [
+  [400, unusable],
+  [413, unusable],
+  [422, "Could not read the receipt. Try a sharper photo, or fill in the cost yourself."],
+  [503, "Receipts can’t be scanned yet. Fill in the cost yourself."],
+  [502, "Could not scan the receipt right now. Try again, or fill in the cost yourself."],
+  [0, "Could not scan the receipt right now. Try again, or fill in the cost yourself."],
+] as const) {
+  const answer = status || "no answer";
+  test(`a scan answered with ${answer} says why, and can be tried again`, async ({ page }) => {
+    await openNewCost(page);
+    await page.getByLabel("Name").fill("Nail files");
+    await page.route("**/api/receipt-scans", (route) =>
+      status ? route.fulfill({ status }) : route.abort(),
+    );
+    await choosePhoto(page);
+    await expect(page.getByRole("alert")).toHaveText(message);
+    await expectFields(page, ["Nail files", "", "25,5", "2027-02-10"]);
+    await expect(scanButton(page)).toBeFocused();
+    await answerScans(page, { json: gel });
+    await choosePhoto(page);
+    await expect(scanStatus(page)).toHaveText(filledIn);
+    await expect(page.getByRole("alert")).toBeHidden();
+  });
+}
+
+test("a file that is not a picture is not sent", async ({ page }) => {
+  await openNewCost(page);
+  let sent = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/receipt-scans")) sent++;
+  });
+  await photoInput(page).setInputFiles({
+    name: "receipt.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from("not a picture"),
+  });
+  await expect(page.getByRole("alert")).toHaveText(unusable);
+  expect(sent).toBe(0);
+});
+
+test("an ended login leads from a scan to the login screen", async ({ page, context }) => {
+  await openNewCost(page);
+  await context.clearCookies();
+  await choosePhoto(page);
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});
