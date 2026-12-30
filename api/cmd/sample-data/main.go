@@ -18,7 +18,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "sample-data:", err)
 		os.Exit(1)
 	}
-	fmt.Println("Demo data added. Next, create the login with: go run ./cmd/set-owner -email owner@example.com")
+	fmt.Println("Demo data added. If there is no login yet, the app asks you to create it.")
 }
 
 func run(ctx context.Context) error {
