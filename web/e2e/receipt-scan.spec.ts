@@ -271,7 +271,8 @@ test("during a scan the form waits, and nothing can be saved", async ({ page }) 
   await page.getByLabel("Name").press("Enter");
   answer();
   await expect(scanStatus(page)).toHaveText(filledIn);
-  await expect(scanButton(page)).toBeFocused();
+  // The answer does not take the focus from where the owner has moved it.
+  await expect(page.getByLabel("Name")).toBeFocused();
   await expect(saveButton(page)).toBeEnabled();
   await expect(page.getByLabel("Name")).not.toHaveAttribute("readonly");
   expect(saves).toBe(0);
