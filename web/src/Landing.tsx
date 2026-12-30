@@ -17,7 +17,8 @@ const textLink =
   "inline-flex min-h-11 items-center rounded-full font-medium underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/80";
 
 // A link that looks like a button. With large text its words can wrap.
-const pill = "h-auto min-h-11 rounded-full py-2 text-center text-base whitespace-normal";
+const pill =
+  "h-auto min-h-11 max-w-full min-w-0 shrink rounded-full py-2 text-center text-base whitespace-normal";
 
 // The app's front page, before logging in.
 export function Landing({ action }: { action: "Log in" | "Create your login" }) {
@@ -30,7 +31,7 @@ export function Landing({ action }: { action: "Log in" | "Create your login" }) 
     <div className="mx-auto flex min-h-svh w-full max-w-[1100px] flex-col pt-[max(1rem,env(safe-area-inset-top))] pr-[max(20px,env(safe-area-inset-right))] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(20px,env(safe-area-inset-left))] wrap-anywhere">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="font-heading text-xl font-semibold">Kynsi Pilotti</p>
-        <div className="flex items-center gap-6">
+        <div className="flex min-w-0 items-center gap-6">
           <a href="#features" className={cn(textLink, "max-sm:hidden")}>
             What it does
           </a>
