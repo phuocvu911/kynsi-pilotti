@@ -65,6 +65,10 @@ The database and money tasks go to Hoang for review, about one or two a day.
 
 - [x] `feat(api)`: a command that fills an empty database with demo data
 
+## Desktop layout
+
+- [x] `feat(web)`: from 1024 px wide, a sidebar lists every screen and cards sit side by side
+
 ## Workers who leave
 
 - [x] `feat(workers)`: the API renames a worker, removes one from the app while keeping everything about them, and gives their record
