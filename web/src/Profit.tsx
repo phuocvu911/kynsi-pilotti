@@ -220,7 +220,7 @@ function Estimate({
         <div>
           <p className="font-medium">No employer cost rate on {formatDate(missing.day)}</p>
           <button type="button" className={linkClass} onClick={onSetEmployerCosts}>
-            Set the employer costs below
+            Set the employer costs
           </button>
         </div>
       )}

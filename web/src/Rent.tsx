@@ -207,7 +207,7 @@ export function Rent({
                 <>
                   {!loaded.business && (
                     <p className="text-muted-foreground">
-                      Enter your business details below before the first invoice.
+                      Enter your business details before the first invoice.
                     </p>
                   )}
                   <ul role="list" aria-label="Chair renters" className="-my-5 divide-y">
