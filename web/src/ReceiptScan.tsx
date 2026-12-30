@@ -88,7 +88,7 @@ export function ReceiptScan({
       </p>
       {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
       <p role="status" className="font-medium empty:-mt-2">
-        {scanning ? "Reading the receipt… This can take up to a minute." : message}
+        {scanning ? "Reading the receipt… This can take about a minute." : message}
       </p>
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {/* The button opens it. Hidden also from screen readers, which would offer it as a second
