@@ -123,14 +123,13 @@ Amounts include VAT, up to €100,000. Saving again replaces the total. A chair 
 
 A percentage applies to sales without VAT, from its day until the employee's next one. It is written in basis points, hundredths of a percent: 5000 is 50%. Saving again for the same day replaces it.
 
-## VAT rates and shares
+## Shares
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/vat-rates` | 200 with `{"vatRates": [{"from", "basisPoints"}]}` |
-| `PUT /api/vat-rates/2027-01-01` with `{"basisPoints"}` | 204, or 400 if the day or rate is invalid |
-| `DELETE /api/vat-rates/2027-01-01` | 204, 400 if the day is invalid, or 404 if no rate starts then |
 | `GET /api/shares/2027-01` | 200 with `{"shares": [{"workerId", "salesCents", "correctionCents", "salesWithoutVatCents", "shareCents", "missing"}]}`, or 400 if the month is invalid |
+
+The VAT rate on the salon's sales and on chair rent is always 25.5%, from 1 September 2024. It is not a setting, and no request reads or changes it. If the law changes it, a new migration adds a row to `vat_rates` with the day it starts, so earlier days keep their rate. The rate written on the VAT screen (`web/src/Vat.tsx`) must change with that migration.
 
 Each day's sales use the VAT rate and percentage of that day. The fractions are added up exactly, and each result is rounded once, half a cent up. Only employees with sales or corrections in the month are listed. `salesWithoutVatCents` and `shareCents` include the corrections.
 
@@ -157,7 +156,7 @@ This is the VAT the salon owes for the month, before it deducts the VAT on what 
 
 Closing a month also closes every month before it. `shares` are the ones that the owner saw. If anyone's share is different by now, the month stays open and the answer is 409. A month can't be closed before it is over in Finland, while one of its shares misses a number, or while an earlier month with sales is open. In the last case `closeFirst` names that month. A month can't be opened again.
 
-Sales, percentages and VAT rates that start or fall in a closed month can't be saved or deleted, and answer 409. The database refuses them itself, with triggers.
+Sales and percentages that start or fall in a closed month can't be saved or deleted, and answer 409. The database refuses them itself, with triggers, and also a VAT rate that a migration would start in a closed month.
 
 ## Corrections
 

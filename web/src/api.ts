@@ -330,7 +330,7 @@ export async function removeSplit({
   }
 }
 
-// A percentage of the whole salon, such as the VAT rate. Each kind has an address of its own.
+// A percentage of the whole salon, such as the employer costs. Each kind has an address of its own.
 async function fetchRates<Key extends string>(
   path: string,
   key: Key,
@@ -378,11 +378,6 @@ async function removeRate(
     return "failed";
   }
 }
-
-export const fetchVatRates = (signal: AbortSignal) =>
-  fetchRates("/api/vat-rates", "vatRates", signal);
-export const saveVatRate = (rate: Percentage) => saveRate("/api/vat-rates", rate);
-export const removeVatRate = (rate: Percentage) => removeRate("/api/vat-rates", rate);
 
 // What the salon pays on top of pay, as a percentage of it.
 export const fetchEmployerCostRates = (signal: AbortSignal) =>

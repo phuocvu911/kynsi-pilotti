@@ -48,19 +48,15 @@ func TestClosedMonthIsReadOnly(t *testing.T) {
 	for _, path := range []string{"sales/2027-01-31/1", "sales/2027-01-02/1", "sales/2026-12-31/1"} {
 		api.wantAnswer(http.MethodPut, "/api/"+path, `{"amountCents":1}`, http.StatusConflict, isClosed)
 	}
-	for _, path := range []string{"splits/2027-01-01/1", "splits/2027-01-31/1", "splits/2026-12-01/1", "vat-rates/2024-09-01", "vat-rates/2027-01-31"} {
+	for _, path := range []string{"splits/2027-01-01/1", "splits/2027-01-31/1", "splits/2026-12-01/1"} {
 		api.wantAnswer(http.MethodPut, "/api/"+path, `{"basisPoints":1}`, http.StatusConflict, isClosed)
 	}
-	for _, path := range []string{"splits/2027-01-01/1", "vat-rates/2024-09-01"} {
-		api.wantAnswer(http.MethodDelete, "/api/"+path, "", http.StatusConflict, isClosed)
-	}
+	api.wantAnswer(http.MethodDelete, "/api/splits/2027-01-01/1", "", http.StatusConflict, isClosed)
 	api.wantShares("2027-01", `{"shares":[{"workerId":1,"salesCents":10000,"correctionCents":0,"salesWithoutVatCents":7968,"shareCents":3984,"missing":null}]}`)
 
 	api.saveSales("/api/sales/2027-02-01/1", `{"amountCents":10000}`)
 	api.saveSplit("/api/splits/2027-02-01/1", `{"basisPoints":6000}`)
-	api.saveVATRate("2027-02-01", `{"basisPoints":0}`)
 	api.wantStatus(http.MethodDelete, "/api/splits/2027-02-01/1", http.StatusNoContent)
-	api.wantStatus(http.MethodDelete, "/api/vat-rates/2027-02-01", http.StatusNoContent)
 }
 
 func TestMonthClosesOnlyAfterItIsOverInFinland(t *testing.T) {
@@ -201,7 +197,7 @@ func TestDatabaseRefusesEveryChangeToAClosedDay(t *testing.T) {
 	api.addWorker("Minna", "employee")
 	api.saveSplit("/api/splits/2027-01-01/1", `{"basisPoints":5000}`)
 	api.saveSplit("/api/splits/2027-02-01/1", `{"basisPoints":6000}`)
-	api.saveVATRate("2027-02-01", `{"basisPoints":1000}`)
+	api.saveVATRate("2027-02-01", 1000)
 	api.saveSales("/api/sales/2027-01-04/1", `{"amountCents":10000}`)
 	api.saveSales("/api/sales/2027-02-04/1", `{"amountCents":10000}`)
 	if _, err := api.pool.Exec(t.Context(), "INSERT INTO closed_months VALUES ('2027-01-01')"); err != nil {
@@ -217,6 +213,8 @@ func TestDatabaseRefusesEveryChangeToAClosedDay(t *testing.T) {
 		"UPDATE splits SET start_date = '2027-01-02' WHERE start_date = '2027-02-01'",
 		"UPDATE vat_rates SET start_date = '2027-02-02' WHERE start_date = '2024-09-01'",
 		"UPDATE vat_rates SET start_date = '2027-01-02' WHERE start_date = '2027-02-01'",
+		"INSERT INTO vat_rates VALUES ('2027-01-31', 1000)",
+		"DELETE FROM vat_rates WHERE start_date = '2024-09-01'",
 	} {
 		_, err := api.pool.Exec(t.Context(), query)
 		if !months.IsClosedDay(err) {

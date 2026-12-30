@@ -11,7 +11,7 @@ const links = [
     line: "Invoices for your chair renters",
     Icon: ReceiptText,
   },
-  { href: "#vat", label: "VAT", line: "The estimate for a month, and the VAT rate", Icon: Percent },
+  { href: "#vat", label: "VAT", line: "The estimate for a month", Icon: Percent },
   {
     href: "#workers",
     label: "Workers",
