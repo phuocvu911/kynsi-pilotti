@@ -58,6 +58,10 @@ func register(db *pgxpool.Pool, config Config) http.HandlerFunc {
 			return
 		}
 		token, err := owner.Register(r.Context(), db, config.Now(), body.Email, body.Password)
+		if errors.Is(err, owner.ErrOwnerExists) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err != nil {
 			internalError(w, r, err)
 			return
