@@ -104,6 +104,13 @@ func startLogin(ctx context.Context, tx pgx.Tx, now time.Time, token string) err
 	return saveRefreshToken(ctx, tx, now, loginID, token)
 }
 
+// Exists says whether the owner's login has been made.
+func Exists(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var exists bool
+	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM owner)").Scan(&exists)
+	return exists, err
+}
+
 // Email returns the owner's email.
 func Email(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 	var email string

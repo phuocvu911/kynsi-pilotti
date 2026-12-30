@@ -28,6 +28,7 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz(db))
+	mux.HandleFunc("GET /api/registration", registration(db))
 	mux.HandleFunc("POST /api/register", register(db, config))
 	mux.HandleFunc("POST /api/login", login(db, config))
 	mux.HandleFunc("POST /api/logout", logout(db, config))

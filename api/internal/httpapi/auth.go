@@ -37,6 +37,18 @@ func login(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	}
 }
 
+// registration says whether the owner's login can still be made.
+func registration(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		exists, err := owner.Exists(r.Context(), db)
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"open": !exists})
+	}
+}
+
 // register makes the owner's login and logs them in.
 func register(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
