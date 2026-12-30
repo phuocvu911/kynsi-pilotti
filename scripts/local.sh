@@ -140,9 +140,9 @@ dev() {
 			echo
 			echo "Ready: open http://localhost:$web_port   (Ctrl+C stops it)"
 			case $(count_owners) in
-			0) echo "There is no login yet. Make one: run 'make owner' in another terminal${own_database:+, with the same DATABASE_URL}." ;;
+			0) echo 'There is no login yet. The app asks you to create it.' ;;
 			1) ;;
-			*) echo "If you have no login yet, run 'make owner' in another terminal." ;;
+			*) echo 'If there is no login yet, the app asks you to create it.' ;;
 			esac
 			echo
 		fi

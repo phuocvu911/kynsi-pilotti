@@ -12,7 +12,7 @@ The API and web tasks share no files, so they can be written at the same time.
 
 ## Login and daily sales entry
 
-- [x] `feat(auth)`: the API logs the owner in and out, and refuses everyone else. The owner account is created from the command line; there is no sign-up page
+- [x] `feat(auth)`: the API logs the owner in and out, and refuses everyone else. The owner account is created from the command line; there is no sign-up page. This changed later, see [Registration](#registration)
 - [x] `feat(auth)`: phone-sized login screen
 - [x] `test(auth)`: a browser run that logs in, reloads and logs out
 - [x] `feat(auth)`: the API replaces the session with a 15-minute JWT and a one-time refresh token
@@ -74,8 +74,8 @@ The database and money tasks go to Hoang for review, about one or two a day.
 ## Registration
 
 - [x] `feat(auth)`: the API registers the owner with their own email, only while there is no owner
-- [ ] `feat(auth)`: phone-sized screen for creating the login, added to the browser run
+- [x] `feat(auth)`: phone-sized screen for creating the login, added to the browser run
 
 ## Putting it online, waiting for Hoang
 
-On 29 December Hoang decided to test locally first and deploy later. Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers. Before the app is reachable by others, the owner's login must be made, or registration must be protected, because whoever registers first becomes the owner. Emails are not verified until there is a mail server.
+On 29 December Hoang decided to test locally first and deploy later. Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers. Before the app is reachable by others, the owner's login must be made, or registration must be protected, because whoever registers first becomes the owner. The same applies to running it on your own computer: the API also answers other computers on the network, so until the login is made, anyone there could register first. Emails are not verified until there is a mail server.

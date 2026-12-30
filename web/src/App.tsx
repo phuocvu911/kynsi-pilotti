@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { LoggedIn } from "@/LoggedIn";
 import { LoginForm } from "@/LoginForm";
 import { NailRow } from "@/NailRow";
+import { RegisterForm } from "@/RegisterForm";
 import { cardClass } from "@/lib/styles";
 
 // Why the login form is showing.
@@ -11,6 +12,7 @@ const loginNotices = {
   logIn: "The login did not stay active. Try again.",
   logOut: "You are logged out.",
   loginEnded: "Your login has ended. Log in again.",
+  ownerExists: "This salon already has a login. Log in.",
 };
 
 function App() {
@@ -31,7 +33,13 @@ function App() {
     setAttempt((previous) => previous + 1);
   }
 
-  function showLogin(reason: "logOut" | "loginEnded") {
+  // After logging in or registering, which both set the login cookies.
+  function openApp() {
+    setLoginReason("logIn");
+    checkSession();
+  }
+
+  function showLogin(reason: "logOut" | "loginEnded" | "ownerExists") {
     setLoginReason(reason);
     setSession({ status: "loggedOut" });
   }
@@ -51,13 +59,10 @@ function App() {
         </p>
       )}
       {session.status === "loggedOut" && (
-        <LoginForm
-          notice={loginReason && loginNotices[loginReason]}
-          onLoggedIn={() => {
-            setLoginReason("logIn");
-            checkSession();
-          }}
-        />
+        <LoginForm notice={loginReason && loginNotices[loginReason]} onLoggedIn={openApp} />
+      )}
+      {session.status === "noOwner" && (
+        <RegisterForm onRegistered={openApp} onOwnerExists={() => showLogin("ownerExists")} />
       )}
       {session.status === "loggedIn" && (
         <LoggedIn
