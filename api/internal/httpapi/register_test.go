@@ -2,9 +2,12 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -81,4 +84,37 @@ func TestSecondRegistrationChangesNothing(t *testing.T) {
 	}
 	// The first browser's login goes on.
 	api.wantStatus(http.MethodPost, "/api/refresh", http.StatusNoContent)
+}
+
+func TestOnlyOneOfSimultaneousRegistrationsWins(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+
+	const browsers = 8
+	statuses := make([]int, browsers)
+	var start, done sync.WaitGroup
+	start.Add(1)
+	for i := range browsers {
+		browser := api.newBrowser()
+		done.Go(func() {
+			start.Wait()
+			statuses[i], _ = browser.register(fmt.Sprintf("owner%d@example.com", i), ownerPassword)
+		})
+	}
+	start.Done()
+	done.Wait()
+
+	winner := slices.Index(statuses, http.StatusNoContent)
+	if winner < 0 {
+		t.Fatalf("got %v, want one 204", statuses)
+	}
+	for i, status := range statuses {
+		if i != winner && status != http.StatusConflict {
+			t.Errorf("registration %d: got %d, want 409 (all: %v)", i, status, statuses)
+		}
+	}
+	email := fmt.Sprintf("owner%d@example.com", winner)
+	if status, body := api.login(email, ownerPassword); status != http.StatusNoContent {
+		t.Errorf("login as the winner: got %d %s, want 204", status, body)
+	}
 }
