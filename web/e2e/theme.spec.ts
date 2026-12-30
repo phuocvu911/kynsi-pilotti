@@ -84,7 +84,7 @@ for (const { text, css } of [
       await page.goto(`/#${hash}`);
       await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
       // What the screen loads can be wider than its heading.
-      await page.waitForLoadState("networkidle");
+      await expect(page.getByText("Loading…")).toHaveCount(0);
       expect(await page.evaluate("document.documentElement.scrollWidth"), name).toBe(320);
     }
   });
