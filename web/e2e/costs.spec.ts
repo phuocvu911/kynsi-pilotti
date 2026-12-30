@@ -288,7 +288,7 @@ const loseAnswer = async (route: Route) => {
 };
 
 const amountField = (page: Page) => page.getByLabel("Amount with VAT");
-const submit = (page: Page) => page.locator("form").getByRole("button");
+const submit = (page: Page) => page.locator('form button[type="submit"]');
 const unconfirmed = (page: Page) =>
   page.getByRole("alert").filter({ hasText: "Try again before you change anything." });
 

@@ -27,6 +27,10 @@ export default defineConfig({
         DATABASE_URL: databaseURL,
         JWT_SECRET: "only-for-browser-tests-not-for-servers",
         PORT: apiPort,
+        // receipt-scan.spec.ts stands in for Featherless AI, so no test reaches the real one, also
+        // when the shell has a key.
+        FEATHERLESS_API_KEY: "only-for-browser-tests",
+        FEATHERLESS_URL: "http://127.0.0.1:8099/v1",
       },
       url: `http://localhost:${apiPort}/healthz`,
       timeout: 180_000,

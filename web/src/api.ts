@@ -724,6 +724,60 @@ export async function removeCost(id: string): Promise<"ok" | "loggedOut" | "fail
   }
 }
 
+// What was read from a photo of a receipt. A value that was not read is null.
+export interface ReceiptValues {
+  name: string | null;
+  day: string | null;
+  // With VAT.
+  amountCents: number | null;
+  vatBasisPoints: number | null;
+}
+
+// Sending and reading a photo is slow. The server gives up first.
+const scanTimeout = 90_000;
+
+// Reads a photo of a receipt. Nothing is stored. Without keepalive, which takes only 64 kB.
+export async function scanReceipt(
+  photo: Blob,
+  signal: AbortSignal,
+): Promise<ReceiptValues | "unusable" | "unreadable" | "notSetUp" | "loggedOut" | "failed"> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener("abort", abort);
+  if (signal.aborted) abort();
+  const timer = setTimeout(abort, scanTimeout);
+  // Renewing the login may hang too, and the signal does not reach it.
+  const gaveUp = new Promise<never>((_, reject) =>
+    controller.signal.addEventListener("abort", () => reject(new Error("no answer"))),
+  );
+  try {
+    // With a run-out access token the server answers without reading the photo and hangs up, which
+    // a proxy in between turns into an error of its own, and the login would never be renewed. So
+    // it is renewed with a small request first.
+    const me = fetchPrivate("/api/me", { signal: controller.signal });
+    const session = await Promise.race([me, gaveUp]);
+    if (session.status === 401) return "loggedOut";
+    if (session.status !== 200) return "failed";
+    const answer = fetchPrivate("/api/receipt-scans", {
+      method: "POST",
+      headers: { "Content-Type": photo.type },
+      body: photo,
+      signal: controller.signal,
+    });
+    const response = await Promise.race([answer, gaveUp]);
+    if (response.status === 200) return (await response.json()) as ReceiptValues;
+    if (response.status === 400 || response.status === 413) return "unusable";
+    if (response.status === 401) return "loggedOut";
+    if (response.status === 422) return "unreadable";
+    return response.status === 503 ? "notSetUp" : "failed";
+  } catch {
+    return "failed";
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }
+}
+
 // What a month leaves the salon, as an estimate. An amount is null when a number it needs is missing.
 export interface ProfitEstimate {
   // Sales and rent are without VAT.
