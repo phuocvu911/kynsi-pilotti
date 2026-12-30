@@ -26,6 +26,11 @@ const sidebar = (page: Page) => page.getByRole("navigation", { name: "Screens" }
 const sidebarLink = (page: Page, name: string) =>
   sidebar(page).getByRole("link", { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+const theme = (page: Page, name: "Pinky" | "Aesthetic") =>
+  page.getByRole("radio", { name, exact: true });
+// As text, because these files are type-checked without the DOM.
+const background = (page: Page) => page.evaluate("getComputedStyle(document.body).backgroundColor");
+const aesthetic = "rgb(252, 244, 240)";
 
 // Only the links that are shown, so not More.
 const currentLinks = (page: Page) =>
@@ -95,10 +100,44 @@ test("the sidebar lists every screen and opens each one", async ({ page }) => {
   }
 });
 
-test("only the open screen's link looks open", async ({ page }) => {
-  await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Sales"]);
+for (const name of ["Pinky", "Aesthetic"] as const) {
+  test(`only the open screen's link looks open in ${name}`, async ({ page }) => {
+    await theme(page, name).check();
+    await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Sales"]);
+    await sidebarLink(page, "Workers").click();
+    await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Workers"]);
+  });
+}
+
+test("the owner changes the theme from the sidebar", async ({ page }) => {
+  const radio = await box(theme(page, "Aesthetic"));
+  const last = await box(sidebarLink(page, "Archive"));
+  expect(radio.y).toBeGreaterThan(last.y + last.height);
+  expect(radio.x + radio.width).toBeLessThan((await box(title(page, "Sales"))).x);
+
+  await theme(page, "Aesthetic").check();
+  await expect.poll(() => background(page)).toBe(aesthetic);
+  await page.reload();
+  await expect(theme(page, "Aesthetic")).toBeChecked();
+  expect(await background(page)).toBe(aesthetic);
   await sidebarLink(page, "Workers").click();
-  await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Workers"]);
+  await expect(title(page, "Workers")).toBeVisible();
+  await expect(theme(page, "Aesthetic")).toBeChecked();
+  expect(await background(page)).toBe(aesthetic);
+
+  // More has a chooser of its own, and two on one page would undo each other's choice.
+  await page.goto("/#more");
+  await expect(title(page, "More")).toBeVisible();
+  await expect(theme(page, "Aesthetic")).toHaveCount(1);
+  await expect(theme(page, "Aesthetic")).toBeChecked();
+  await theme(page, "Pinky").check();
+  await sidebarLink(page, "Sales").click();
+  await expect(title(page, "Sales")).toBeVisible();
+  await expect(theme(page, "Pinky")).toBeChecked();
+
+  // A phone keeps the chooser on More only.
+  await page.setViewportSize({ width: 1023, height: 768 });
+  await expect(theme(page, "Pinky")).toHaveCount(0);
 });
 
 test("the sidebar is beside the screen, and stays while the page scrolls", async ({ page }) => {
