@@ -216,13 +216,13 @@ Closing a month does not lock its costs: closing is about the pay, and receipts 
 
 | Request | Answer |
 | --- | --- |
-| `POST /api/receipt-scans` with the photo as the body | 200 with `{"name", "day", "amountCents", "vatBasisPoints"}`, 400 if the body is not a JPEG, PNG or WebP, 413 if it is over 4 MB, 422 if nothing could be read, 502 if Featherless AI could not be asked, or 503 if no key is configured |
+| `POST /api/receipt-scans` with the photo as the body | 200 with `{"name", "day", "amountCents", "vatBasisPoints"}`, 400 if the body did not arrive or is not a JPEG, PNG or WebP, 413 if it is over 4 MB, 422 if nothing could be read, 502 if Featherless AI could not be asked or its reply was cut off or unusable, or 503 if no key is configured |
 
 The photo is sent to the model `meta-models/Muse-Glimmer-1.5-30B` on Featherless AI, and what it reads comes back, to fill in a cost. **Nothing is stored**: the owner checks the values and saves the cost with `PUT /api/costs/{id}`. The model can misread.
 
 All four keys are always there. A value that was not read, or that a cost could not have, is `null`: so is a day after today in Finland or before 2000, and the VAT rate of a receipt with several rates. Without a name, a day and an amount, the answer is 422.
 
-A scan can take up to a minute. The server's usual time limits are longer for this request only, and Featherless AI is given 45 seconds. The log says why a call to it failed, but nothing about the receipt.
+The photo has 30 seconds to arrive, and then Featherless AI is given 45 seconds, so a slow scan takes over a minute. For this request only, these replace the server's usual time limits. The log says why a call to it failed, but nothing about the receipt.
 
 ## Inventory
 
