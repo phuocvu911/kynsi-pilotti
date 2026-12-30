@@ -24,6 +24,7 @@ Tests go only at seams Hoang has confirmed. For a new seam, propose it with what
 
 - **The Go HTTP API against real PostgreSQL**: login rules, amounts, database behaviour.
 - **One full run in a phone-sized browser**: log in, enter a day's sales, reload, see them saved. It lives in `web/e2e/`; each new screen extends it.
+- **A desktop-sized browser**: the sidebar and the layout from 1024 px wide, in `web/e2e/desktop.spec.ts`. It misses how it looks, and the forms, which are tested at phone size.
 
 React components have no tests of their own while they hold little logic.
 
@@ -74,5 +75,5 @@ After a successful merge, the PR's branch is deleted. GitHub does that by itself
 - One owner login and one salon.
 - Store no customer data. Employee pay is personal data: keep it out of logs, fixtures and commits, and use invented names in tests.
 - Host everything in the EU.
-- Design for a phone first, in English. Entering a day's sales should take under a minute.
+- Design for a phone first, in English. From 1024 px wide a sidebar replaces the tabs, and a new screen goes in the sidebar as well. Entering a day's sales should take under a minute.
 - When a task depends on an assumption in `docs/plan.md`, build with it and make its number something the owner can change in the app. Ask Hoang if there is none.

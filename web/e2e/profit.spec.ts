@@ -140,7 +140,7 @@ test("missing employer costs are set on the same screen", async ({ page }) => {
   await expect(result(page)).toContainText("not known yet");
   await expect(card(page)).toContainText("No employer cost rate on 1 Jan 2027");
   await expect(employerCard(page)).toContainText("No employer cost rate yet");
-  await card(page).getByRole("button", { name: "Set the employer costs below" }).click();
+  await card(page).getByRole("button", { name: "Set the employer costs", exact: true }).click();
   await expect(employerCard(page).getByRole("heading")).toBeFocused();
   await page.getByRole("button", { name: "Set employer cost rate" }).click();
   await page.getByLabel("Percentage").fill("20");

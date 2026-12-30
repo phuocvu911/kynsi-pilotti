@@ -18,7 +18,7 @@ import { describeState, openInvoice } from "@/lib/invoice";
 import { formatIban } from "@/lib/iban";
 import { formatEuros } from "@/lib/money";
 import { nameOf } from "@/lib/name";
-import { amountClass, cardClass } from "@/lib/styles";
+import { amountClass, cardClass, columnsClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
@@ -153,7 +153,7 @@ export function Rent({
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>Rent</ScreenHeading>
-      <div className="flex flex-col gap-5">
+      <div className={columnsClass}>
         <section aria-labelledby="rent-month" className={cardClass}>
           <MonthPicker
             id="rent-month"
@@ -207,7 +207,7 @@ export function Rent({
                 <>
                   {!loaded.business && (
                     <p className="text-muted-foreground">
-                      Enter your business details below before the first invoice.
+                      Enter your business details before the first invoice.
                     </p>
                   )}
                   <ul role="list" aria-label="Chair renters" className="-my-5 divide-y">

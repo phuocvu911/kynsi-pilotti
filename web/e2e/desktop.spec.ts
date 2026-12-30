@@ -1,0 +1,260 @@
+import { devices, expect, test, type Locator, type Page } from "@playwright/test";
+import { logIn, startFresh } from "./test-app.ts";
+
+test.use({ ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } });
+
+test.beforeEach(async ({ page }) => {
+  await startFresh();
+  await logIn(page);
+  await expect(page.getByRole("heading", { name: "Sales" })).toBeVisible();
+});
+
+// In the sidebar's order.
+const screens = [
+  "Sales",
+  "Split",
+  "Costs",
+  "Profit",
+  "Rent",
+  "VAT",
+  "Workers",
+  "Inventory",
+  "Archive",
+];
+
+const sidebar = (page: Page) => page.getByRole("navigation", { name: "Screens" });
+const sidebarLink = (page: Page, name: string) =>
+  sidebar(page).getByRole("link", { name, exact: true });
+const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+const theme = (page: Page, name: "Pinky" | "Aesthetic") =>
+  page.getByRole("radio", { name, exact: true });
+// As text, because these files are type-checked without the DOM.
+const background = (page: Page) => page.evaluate("getComputedStyle(document.body).backgroundColor");
+const aesthetic = "rgb(252, 244, 240)";
+
+// Only the links that are shown, so not More.
+const currentLinks = (page: Page) =>
+  sidebar(page).getByRole("link").and(page.locator("[aria-current]"));
+
+// The links whose background differs from that of the others. As text, because these files are
+// type-checked without the DOM.
+const lookingOpen = `(() => {
+  const links = [...document.querySelectorAll("nav a")]
+    .filter((a) => a.checkVisibility())
+    .map((a) => ({ name: a.textContent, background: getComputedStyle(a).backgroundColor }));
+  const count = (color) => links.filter(({ background }) => background === color).length;
+  return links.filter(({ background }) => count(background) === 1).map(({ name }) => name);
+})()`;
+
+// Enough workers that the Workers screen is longer than the window.
+async function addManyWorkers(page: Page) {
+  for (let number = 10; number < 30; number++) {
+    const data = { name: `Worker ${number}`, kind: "employee" };
+    expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+  }
+}
+
+// The elements in the column beside the sidebar that end right of main's content box, so also
+// those that only reach into its padding. As text, for the same reason as above.
+const pastTheColumn = `(() => {
+  const main = document.querySelector("main");
+  const end = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight);
+  return [...main.querySelector("footer").parentElement.querySelectorAll("*")]
+    .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > end + 1)
+    .map((e) => e.tagName + " " + e.textContent.slice(0, 40));
+})()`;
+
+async function addItems(page: Page) {
+  const items = [
+    { name: "Gel polish", kind: "usedUp", count: 14, warnAt: 5 },
+    { name: "Scissors", kind: "lasts", count: 4 },
+  ];
+  for (const [index, data] of items.entries()) {
+    const id = `0b0e8a5c-5d0f-4c8e-9a51-00000000000${index + 1}`;
+    expect((await page.request.put(`/api/inventory/${id}`, { data })).status()).toBe(204);
+  }
+}
+
+async function box(locator: Locator) {
+  await expect(locator).toBeVisible();
+  const found = await locator.boundingBox();
+  if (!found) throw new Error("not on the page");
+  return found;
+}
+
+test("the sidebar lists every screen and opens each one", async ({ page }) => {
+  await expect(sidebar(page).getByRole("link")).toHaveText(screens);
+
+  // Sales is open already, so it comes last.
+  for (const name of [...screens.slice(1), "Sales"]) {
+    await sidebarLink(page, name).click();
+    await expect(page).toHaveURL(new RegExp(`#${name.toLowerCase()}$`));
+    await expect(title(page, name)).toBeFocused();
+    await expect(currentLinks(page)).toHaveText([name]);
+    await expect(sidebarLink(page, name)).toHaveAttribute("aria-current", "page");
+
+    await page.reload();
+    await expect(title(page, name)).toBeVisible();
+    await expect(currentLinks(page)).toHaveText([name]);
+    await expect(sidebarLink(page, name)).toHaveAttribute("aria-current", "page");
+  }
+});
+
+for (const name of ["Pinky", "Aesthetic"] as const) {
+  test(`only the open screen's link looks open in ${name}`, async ({ page }) => {
+    await theme(page, name).check();
+    await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Sales"]);
+    await sidebarLink(page, "Workers").click();
+    await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Workers"]);
+  });
+}
+
+test("the owner changes the theme from the sidebar", async ({ page }) => {
+  const radio = await box(theme(page, "Aesthetic"));
+  const last = await box(sidebarLink(page, "Archive"));
+  expect(radio.y).toBeGreaterThan(last.y + last.height);
+  expect(radio.x + radio.width).toBeLessThan((await box(title(page, "Sales"))).x);
+
+  await theme(page, "Aesthetic").check();
+  await expect.poll(() => background(page)).toBe(aesthetic);
+  await page.reload();
+  await expect(theme(page, "Aesthetic")).toBeChecked();
+  expect(await background(page)).toBe(aesthetic);
+  await sidebarLink(page, "Workers").click();
+  await expect(title(page, "Workers")).toBeVisible();
+  await expect(theme(page, "Aesthetic")).toBeChecked();
+  expect(await background(page)).toBe(aesthetic);
+
+  // More has a chooser of its own, and two on one page would undo each other's choice.
+  await page.goto("/#more");
+  await expect(title(page, "More")).toBeVisible();
+  await expect(theme(page, "Aesthetic")).toHaveCount(1);
+  await expect(theme(page, "Aesthetic")).toBeChecked();
+  await theme(page, "Pinky").check();
+  await sidebarLink(page, "Sales").click();
+  await expect(title(page, "Sales")).toBeVisible();
+  await expect(theme(page, "Pinky")).toBeChecked();
+
+  // A phone keeps the chooser on More only.
+  await page.setViewportSize({ width: 1023, height: 768 });
+  await expect(theme(page, "Pinky")).toHaveCount(0);
+});
+
+test("the sidebar is beside the screen, and stays while the page scrolls", async ({ page }) => {
+  await addManyWorkers(page);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await sidebarLink(page, "Workers").click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Worker 29" })).toBeVisible();
+
+  const link = await box(sidebarLink(page, "Workers"));
+  const heading = await box(title(page, "Workers"));
+  expect(link.x + link.width).toBeLessThan(heading.x);
+
+  // Over the screen, as the sidebar takes the wheel when the pointer is on it in a window this short.
+  await title(page, "Workers").hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(title(page, "Workers")).not.toBeInViewport();
+  await expect(sidebarLink(page, "Sales")).toBeInViewport();
+  await expect(sidebarLink(page, "Archive")).toBeInViewport();
+});
+
+test("a short window can still reach every link", async ({ page }) => {
+  await addManyWorkers(page);
+  await sidebarLink(page, "Workers").click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Worker 29" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await expect(sidebarLink(page, "Archive")).not.toBeInViewport();
+
+  await sidebarLink(page, "Sales").hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(sidebarLink(page, "Archive")).toBeInViewport();
+  // Only the sidebar scrolled.
+  await expect(title(page, "Workers")).toBeInViewport();
+
+  await sidebarLink(page, "Archive").click();
+  await expect(title(page, "Archive")).toBeVisible();
+});
+
+test("no screen scrolls sideways", async ({ page }) => {
+  const workers = [
+    // 40 characters with nowhere to break.
+    { name: "Maximilianaaleksandravirtanenkorhonennen", kind: "employee" },
+    { name: "Anh", kind: "chair_renter" },
+  ];
+  for (const data of workers) {
+    expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+  }
+  await addItems(page);
+
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of screens) {
+      await sidebarLink(page, name).click();
+      await expect(title(page, name)).toBeVisible();
+      await expect(page.getByText("Loading…")).toHaveCount(0);
+      const over = "document.documentElement.scrollWidth - document.documentElement.clientWidth";
+      expect(await page.evaluate(over), `${name} at ${width} px`).toBe(0);
+      expect(await page.evaluate(pastTheColumn), `${name} at ${width} px`).toEqual([]);
+    }
+  }
+});
+
+test("the sidebar takes over from the tabs at 1024 px", async ({ page }) => {
+  await page.setViewportSize({ width: 1023, height: 768 });
+  await expect(sidebarLink(page, "More")).toBeVisible();
+  await expect(sidebarLink(page, "Rent")).toHaveCount(0);
+  const sales = await box(sidebarLink(page, "Sales"));
+  const more = await box(sidebarLink(page, "More"));
+  expect(more.y).toBe(sales.y);
+  expect(sales.y + sales.height).toBeLessThan((await box(title(page, "Sales"))).y);
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(sidebarLink(page, "Rent")).toBeVisible();
+  await expect(sidebarLink(page, "More")).toHaveCount(0);
+  const link = await box(sidebarLink(page, "Sales"));
+  const heading = await box(title(page, "Sales"));
+  expect(link.x + link.width).toBeLessThan(heading.x);
+});
+
+test("the owner logs out from the desktop layout", async ({ page }) => {
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});
+
+async function expectSideBySide(left: Locator, right: Locator) {
+  const first = await box(left);
+  const second = await box(right);
+  expect(Math.abs(first.y - second.y)).toBeLessThan(1);
+  expect(first.x + first.width).toBeLessThan(second.x);
+}
+
+test("Workers shows the list beside the form", async ({ page }) => {
+  await sidebarLink(page, "Workers").click();
+  await expectSideBySide(
+    page.getByRole("region", { name: "All workers" }),
+    page.locator("form").filter({ has: page.getByRole("heading", { name: "Add a worker" }) }),
+  );
+});
+
+test("Profit shows the estimate beside the employer costs", async ({ page }) => {
+  await sidebarLink(page, "Profit").click();
+  await expectSideBySide(
+    page.getByRole("region", { name: /^\w+ 20\d\d$/ }),
+    page.getByRole("region", { name: "Employer costs" }),
+  );
+});
+
+test("Inventory shows its two groups side by side", async ({ page }) => {
+  await addItems(page);
+  await sidebarLink(page, "Inventory").click();
+  await expectSideBySide(
+    page
+      .locator("div")
+      .filter({ has: page.getByRole("list", { name: "Used up" }) })
+      .last(),
+    page
+      .locator("div")
+      .filter({ has: page.getByRole("list", { name: "Lasts" }) })
+      .last(),
+  );
+});

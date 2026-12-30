@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/ErrorMessage";
 import { ItemForm, type FormState } from "@/ItemForm";
 import { cardClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
 import { changesAnswered, maxCount, track, useCounts, type CountState } from "@/useCounts";
 
@@ -193,12 +194,12 @@ export function Inventory({
         className="flex flex-col gap-5 outline-none"
       >
         {items === "loading" && (
-          <p role="status" className={cardClass}>
+          <p role="status" className={cn(cardClass, "lg:max-w-xl")}>
             Loading…
           </p>
         )}
         {items === "failed" && (
-          <div className={cardClass}>
+          <div className={cn(cardClass, "lg:max-w-xl")}>
             <p role="alert">
               The inventory can’t be shown right now. Check your connection, or try again in a
               moment.
@@ -217,56 +218,76 @@ export function Inventory({
               </p>
             )}
             {shown.length === 0 && (
-              <p className={cardClass}>Add your first item to keep count of it here.</p>
+              <p className={cn(cardClass, "lg:max-w-xl")}>
+                Add your first item to keep count of it here.
+              </p>
             )}
-            {groups.map(({ kind, title }) => {
-              const list = shown.filter((item) => item.kind === kind);
-              return (
-                list.length > 0 && (
-                  <div key={kind} className={cardClass}>
-                    <h2 id={`group-${kind}`} className="font-heading text-2xl font-semibold">
-                      {title}
-                    </h2>
-                    <ul role="list" aria-labelledby={`group-${kind}`} className="-my-3 divide-y">
-                      {list.map((item) => (
-                        <ItemRow
-                          key={item.id}
-                          item={item}
-                          state={counts.get(item.id)}
-                          onStep={(step) => handleStep(item, step)}
-                          onRetry={() => {
-                            retried.current.add(item.id);
-                            // Or a second failure says the same words, which are not read again.
-                            setAnnouncement("");
-                            sendNow(item.id);
-                          }}
-                          open={openForm === item.id}
-                          sending={sending}
-                          removing={removing === item.id}
-                          notRemoved={notRemoved.has(item.id)}
-                          onToggle={() => toggle(item.id)}
-                          onRemove={() => void handleRemove(item)}
-                          form={<ItemForm formId={`item-${item.id}`} item={item} {...formProps} />}
-                        />
-                      ))}
-                    </ul>
-                  </div>
-                )
-              );
-            })}
+            {shown.length > 0 && (
+              <div
+                className={cn(
+                  "flex flex-col gap-5",
+                  // Two groups sit side by side where there is room.
+                  new Set(shown.map((item) => item.kind)).size > 1
+                    ? "xl:grid xl:grid-cols-2 xl:items-start"
+                    : "lg:max-w-xl",
+                )}
+              >
+                {groups.map(({ kind, title }) => {
+                  const list = shown.filter((item) => item.kind === kind);
+                  return (
+                    list.length > 0 && (
+                      <div key={kind} className={cardClass}>
+                        <h2 id={`group-${kind}`} className="font-heading text-2xl font-semibold">
+                          {title}
+                        </h2>
+                        <ul
+                          role="list"
+                          aria-labelledby={`group-${kind}`}
+                          className="-my-3 divide-y"
+                        >
+                          {list.map((item) => (
+                            <ItemRow
+                              key={item.id}
+                              item={item}
+                              state={counts.get(item.id)}
+                              onStep={(step) => handleStep(item, step)}
+                              onRetry={() => {
+                                retried.current.add(item.id);
+                                // Or a second failure says the same words, which are not read again.
+                                setAnnouncement("");
+                                sendNow(item.id);
+                              }}
+                              open={openForm === item.id}
+                              sending={sending}
+                              removing={removing === item.id}
+                              notRemoved={notRemoved.has(item.id)}
+                              onToggle={() => toggle(item.id)}
+                              onRemove={() => void handleRemove(item)}
+                              form={
+                                <ItemForm formId={`item-${item.id}`} item={item} {...formProps} />
+                              }
+                            />
+                          ))}
+                        </ul>
+                      </div>
+                    )
+                  );
+                })}
+              </div>
+            )}
             <Button
               id="add-item"
               variant="outline"
               aria-expanded={openForm === "new"}
               disabled={sending}
               focusableWhenDisabled
-              className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50"
+              className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50 lg:w-auto lg:self-start lg:px-6"
               onClick={() => toggle("new")}
             >
               {openForm === "new" ? "Close the form" : "Add an item"}
             </Button>
             {openForm === "new" && (
-              <div className={cardClass}>
+              <div className={cn(cardClass, "lg:max-w-xl")}>
                 <ItemForm formId="new-item" {...formProps} />
               </div>
             )}
@@ -277,7 +298,7 @@ export function Inventory({
           ref={statusRef}
           role="status"
           tabIndex={-1}
-          className="text-center font-medium wrap-anywhere outline-none empty:-mt-5"
+          className="text-center font-medium wrap-anywhere outline-none empty:-mt-5 lg:max-w-xl"
         >
           {done}
         </p>

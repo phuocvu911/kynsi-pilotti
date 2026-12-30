@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { addMonths, formatDate, formatMonth, isClosed, today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { nameOf } from "@/lib/name";
-import { amountClass, cardClass, totalClass } from "@/lib/styles";
+import { amountClass, cardClass, columnsClass, totalClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { PercentageSetting } from "@/PercentageSetting";
@@ -120,111 +120,113 @@ export function Split({
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>Split</ScreenHeading>
-      <section aria-labelledby="split-month" className={cardClass}>
-        <MonthPicker
-          id="split-month"
-          month={month}
-          lastMonth={thisMonth}
-          // Coming back before it arrives, the owner could enter it a second time.
-          disabled={sendingCorrection}
-          headingRef={headingRef}
-          onChange={handleMonth}
-        >
-          {closed && (
-            <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-              <Lock aria-hidden="true" className="size-4" />
-              Closed
+      <div className={columnsClass}>
+        <section aria-labelledby="split-month" className={cardClass}>
+          <MonthPicker
+            id="split-month"
+            month={month}
+            lastMonth={thisMonth}
+            // Coming back before it arrives, the owner could enter it a second time.
+            disabled={sendingCorrection}
+            headingRef={headingRef}
+            onChange={handleMonth}
+          >
+            {closed && (
+              <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+                <Lock aria-hidden="true" className="size-4" />
+                Closed
+              </p>
+            )}
+            {month === thisMonth && (
+              <p className="text-sm text-muted-foreground">So far this month</p>
+            )}
+          </MonthPicker>
+          {loaded === "loading" && (
+            <p role="status" className="text-muted-foreground">
+              Loading…
             </p>
           )}
-          {month === thisMonth && (
-            <p className="text-sm text-muted-foreground">So far this month</p>
-          )}
-        </MonthPicker>
-        {loaded === "loading" && (
-          <p role="status" className="text-muted-foreground">
-            Loading…
-          </p>
-        )}
-        {loaded === "failed" && (
-          <>
-            <p role="alert">
-              The split can’t be shown right now. Check your connection, or try again in a moment.
-            </p>
-            <Button
-              className="h-12 w-full rounded-xl text-base"
-              onClick={() => {
-                setLoaded("loading");
-                load();
-              }}
-            >
-              Try again
-            </Button>
-          </>
-        )}
-        {typeof loaded === "object" && outdated && <OutdatedWarning onRetry={load} />}
-        {typeof loaded === "object" &&
-          (loaded.shares.length === 0 ? (
-            <p className="font-medium">No sales in this month</p>
-          ) : (
+          {loaded === "failed" && (
             <>
-              <ShareList
-                month={month}
-                closedThrough={closedThrough}
-                shares={loaded.shares}
-                workers={loaded.workers}
-                splits={loaded.splits}
-                confirmLeaving={confirmLeaving}
-                onUnsavedChange={report}
-                onSent={load}
-                onLoginEnded={onLoginEnded}
-              />
-              {!closed && !correcting && month < thisMonth && (
-                <CloseMonth
-                  key={month}
+              <p role="alert">
+                The split can’t be shown right now. Check your connection, or try again in a moment.
+              </p>
+              <Button
+                className="h-12 w-full rounded-xl text-base"
+                onClick={() => {
+                  setLoaded("loading");
+                  load();
+                }}
+              >
+                Try again
+              </Button>
+            </>
+          )}
+          {typeof loaded === "object" && outdated && <OutdatedWarning onRetry={load} />}
+          {typeof loaded === "object" &&
+            (loaded.shares.length === 0 ? (
+              <p className="font-medium">No sales in this month</p>
+            ) : (
+              <>
+                <ShareList
                   month={month}
+                  closedThrough={closedThrough}
                   shares={loaded.shares}
                   workers={loaded.workers}
+                  splits={loaded.splits}
                   confirmLeaving={confirmLeaving}
-                  onClosed={() => headingRef.current?.focus()}
+                  onUnsavedChange={report}
                   onSent={load}
                   onLoginEnded={onLoginEnded}
                 />
-              )}
-            </>
-          ))}
-        {correctionMonth && month !== correctionMonth && (
-          <Button
-            variant="outline"
-            className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal"
-            onClick={() => handleMonth(correctionMonth)}
-          >
-            Corrections go in {formatMonth(correctionMonth)}
-          </Button>
-        )}
-      </section>
-      {typeof loaded === "object" &&
-        closedThrough &&
-        (month === correctionMonth || loaded.corrections.length > 0) && (
-          <div className="mt-5">
-            <Corrections
-              key={month}
-              corrections={loaded.corrections}
-              workers={loaded.workers}
-              closedThrough={closedThrough}
-              canChange={month === correctionMonth}
-              open={correcting && month === correctionMonth}
-              onToggle={() => {
-                if (!confirmLeaving()) return false;
-                setCorrecting((previous) => !previous);
-                return true;
-              }}
-              onSendingChange={setSendingCorrection}
-              onUnsavedChange={(isUnsaved) => report("correction", isUnsaved)}
-              onSent={load}
-              onLoginEnded={onLoginEnded}
-            />
-          </div>
-        )}
+                {!closed && !correcting && month < thisMonth && (
+                  <CloseMonth
+                    key={month}
+                    month={month}
+                    shares={loaded.shares}
+                    workers={loaded.workers}
+                    confirmLeaving={confirmLeaving}
+                    onClosed={() => headingRef.current?.focus()}
+                    onSent={load}
+                    onLoginEnded={onLoginEnded}
+                  />
+                )}
+              </>
+            ))}
+          {correctionMonth && month !== correctionMonth && (
+            <Button
+              variant="outline"
+              className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal"
+              onClick={() => handleMonth(correctionMonth)}
+            >
+              Corrections go in {formatMonth(correctionMonth)}
+            </Button>
+          )}
+        </section>
+        {typeof loaded === "object" &&
+          closedThrough &&
+          (month === correctionMonth || loaded.corrections.length > 0) && (
+            <div>
+              <Corrections
+                key={month}
+                corrections={loaded.corrections}
+                workers={loaded.workers}
+                closedThrough={closedThrough}
+                canChange={month === correctionMonth}
+                open={correcting && month === correctionMonth}
+                onToggle={() => {
+                  if (!confirmLeaving()) return false;
+                  setCorrecting((previous) => !previous);
+                  return true;
+                }}
+                onSendingChange={setSendingCorrection}
+                onUnsavedChange={(isUnsaved) => report("correction", isUnsaved)}
+                onSent={load}
+                onLoginEnded={onLoginEnded}
+              />
+            </div>
+          )}
+      </div>
     </>
   );
 }

@@ -1,15 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Archive as ArchiveIcon,
+  Boxes,
+  ChartPie,
+  Euro,
+  Percent,
+  ReceiptText,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { logOut } from "@/api";
 import { Costs } from "@/Costs";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Inventory } from "@/Inventory";
 import { Archive } from "@/Archive";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { More } from "@/More";
 import { Profit } from "@/Profit";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
+import { ThemeChooser } from "@/ThemeChooser";
 import { clearCounts, holdCounts, releaseCounts, track } from "@/useCounts";
 import { Vat } from "@/Vat";
 import { Workers } from "@/Workers";
@@ -19,23 +32,30 @@ import { Workers } from "@/Workers";
 // screen, as in #workers/2026-11.
 const screens = {
   "#sales": { tab: "#sales", Screen: Sales },
-  "#split": { tab: "#split", Screen: Split },
+  "#split": { tab: "#split", Screen: Split, wide: true },
   "#costs": { tab: "#costs", Screen: Costs },
-  "#profit": { tab: "#profit", Screen: Profit },
+  "#profit": { tab: "#profit", Screen: Profit, wide: true },
   "#more": { tab: "#more", Screen: More },
-  "#rent": { tab: "#more", Screen: Rent },
+  "#rent": { tab: "#more", Screen: Rent, wide: true },
   "#vat": { tab: "#more", Screen: Vat },
-  "#workers": { tab: "#more", Screen: Workers },
-  "#inventory": { tab: "#more", Screen: Inventory },
+  "#workers": { tab: "#more", Screen: Workers, wide: true },
+  "#inventory": { tab: "#more", Screen: Inventory, wide: true },
   "#archive": { tab: "#more", Screen: Archive },
 };
 
-const tabs = [
-  { hash: "#sales", label: "Sales" },
-  { hash: "#split", label: "Split" },
-  { hash: "#costs", label: "Costs" },
-  { hash: "#profit", label: "Profit" },
-  { hash: "#more", label: "More" },
+// The phone's tabs and the wide screen's sidebar. A phone has More in place of the screens that
+// only the sidebar lists.
+const links = [
+  { hash: "#sales", label: "Sales", Icon: Euro },
+  { hash: "#split", label: "Split", Icon: ChartPie },
+  { hash: "#costs", label: "Costs", Icon: Wallet },
+  { hash: "#profit", label: "Profit", Icon: TrendingUp },
+  { hash: "#more", label: "More", only: "phone" },
+  { hash: "#rent", label: "Rent", Icon: ReceiptText, only: "wide" },
+  { hash: "#vat", label: "VAT", Icon: Percent, only: "wide" },
+  { hash: "#workers", label: "Workers", Icon: Users, only: "wide" },
+  { hash: "#inventory", label: "Inventory", Icon: Boxes, only: "wide" },
+  { hash: "#archive", label: "Archive", Icon: ArchiveIcon, only: "wide" },
 ];
 
 type ScreenHash = keyof typeof screens;
@@ -102,6 +122,8 @@ export function LoggedIn({
   const { current, moved } = useScreen(confirmLeaving);
   const screen = screenOf(current);
   const { Screen, tab: currentTab } = screens[screen];
+  // Its cards sit side by side where there is room.
+  const wide = "wide" in screens[screen];
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -123,46 +145,82 @@ export function LoggedIn({
   }
 
   return (
-    <>
-      {/* With large text the tabs wrap to a second row. */}
-      <nav aria-label="Screens" className="mb-8 flex flex-wrap gap-1 rounded-2xl bg-secondary p-1">
-        {tabs.map(({ hash, label }) => (
-          <a
-            key={hash}
-            href={hash}
-            aria-current={hash !== currentTab ? undefined : hash === screen ? "page" : "true"}
-            className="flex min-h-11 min-w-11 flex-auto items-center px-1 justify-center rounded-xl font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 aria-[current]:bg-card aria-[current]:shadow-sm"
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
-      {/* Nothing can be typed that logging out would lose. */}
-      <div inert={sending}>
-        {/* A new one for another address, so that a tab does not keep the month a link named. */}
-        <Screen
-          key={current}
-          focusOnOpen={focusOnOpen || moved}
-          confirmLeaving={confirmLeaving}
-          onUnsavedChange={onUnsavedChange}
-          onLoginEnded={onLoginEnded}
-        />
-      </div>
-      <footer className="mt-10 flex flex-col gap-4 text-center">
-        <p className="text-sm text-muted-foreground wrap-anywhere">Logged in as {email}</p>
-        {failed && (
-          <ErrorMessage>Could not confirm that you are logged out. Try again.</ErrorMessage>
-        )}
-        <Button
-          variant="outline"
-          disabled={sending}
-          focusableWhenDisabled
-          className="h-12 w-full border-input bg-card rounded-xl text-base aria-disabled:opacity-50"
-          onClick={() => void handleLogOut()}
+    <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12">
+      {/* Scrolls by itself in a short window. The padding keeps focus rings from being cut. */}
+      <div className="lg:sticky lg:top-0 lg:-mx-1.5 lg:-my-4 lg:max-h-svh lg:overflow-y-auto lg:px-1.5 lg:py-4">
+        <p className="mb-5 hidden px-3 font-heading text-2xl font-semibold lg:block">
+          Kynsi Pilotti
+        </p>
+        {/* With large text the tabs wrap to a second row. */}
+        <nav
+          aria-label="Screens"
+          className="mb-8 flex flex-wrap gap-1 rounded-2xl bg-secondary p-1 lg:mb-0 lg:flex-col lg:flex-nowrap lg:rounded-none lg:bg-transparent lg:p-0"
         >
-          {sending ? "Logging out…" : "Log out"}
-        </Button>
-      </footer>
-    </>
+          {links.map(({ hash, label, Icon, only }) => (
+            <Fragment key={hash}>
+              {hash === "#rent" && <hr aria-hidden="true" className="my-2 hidden lg:block" />}
+              <a
+                href={hash}
+                aria-current={hash === screen ? "page" : hash === currentTab ? "true" : undefined}
+                className={cn(
+                  "group flex min-h-11 min-w-11 flex-auto items-center justify-center rounded-xl px-1 font-medium text-secondary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/80 lg:flex-none lg:justify-start lg:gap-3 lg:px-3 lg:not-aria-[current]:hover:bg-secondary",
+                  // A phone does not show these, so there they must not look open.
+                  only === "wide"
+                    ? "hidden lg:flex lg:aria-[current]:bg-card lg:aria-[current]:shadow-sm"
+                    : "aria-[current]:bg-card aria-[current]:shadow-sm",
+                  only === "phone" && "lg:hidden",
+                )}
+              >
+                {Icon && (
+                  <Icon
+                    aria-hidden="true"
+                    className="hidden size-5 shrink-0 group-aria-[current]:text-primary lg:block"
+                  />
+                )}
+                {label}
+              </a>
+            </Fragment>
+          ))}
+        </nav>
+        {/* More has its own, and two on one page share the radios' name, even when one is hidden. */}
+        {screen !== "#more" && (
+          <div className="mt-8 hidden lg:block">
+            <ThemeChooser />
+          </div>
+        )}
+      </div>
+      <div className={cn("min-w-0 lg:max-w-xl", wide && "xl:max-w-none")}>
+        {/* Nothing can be typed that logging out would lose. */}
+        <div inert={sending}>
+          {/* A new one for another address, so that a tab does not keep the month a link named. */}
+          <Screen
+            key={current}
+            focusOnOpen={focusOnOpen || moved}
+            confirmLeaving={confirmLeaving}
+            onUnsavedChange={onUnsavedChange}
+            onLoginEnded={onLoginEnded}
+          />
+        </div>
+        <footer className="mt-10 flex flex-col gap-4 text-center lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:border-t lg:pt-6 lg:text-left">
+          <p className="text-sm text-muted-foreground wrap-anywhere lg:min-w-0 lg:flex-1">
+            Logged in as {email}
+          </p>
+          {failed && (
+            <div className="lg:order-last lg:w-full">
+              <ErrorMessage>Could not confirm that you are logged out. Try again.</ErrorMessage>
+            </div>
+          )}
+          <Button
+            variant="outline"
+            disabled={sending}
+            focusableWhenDisabled
+            className="h-12 w-full border-input bg-card rounded-xl text-base aria-disabled:opacity-50 lg:w-auto lg:px-6"
+            onClick={() => void handleLogOut()}
+          >
+            {sending ? "Logging out…" : "Log out"}
+          </Button>
+        </footer>
+      </div>
+    </div>
   );
 }

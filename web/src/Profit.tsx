@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
-import { amountClass, cardClass, totalClass } from "@/lib/styles";
+import { amountClass, cardClass, columnsClass, totalClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { MonthPicker } from "@/MonthPicker";
 import { OutdatedWarning } from "@/OutdatedWarning";
@@ -72,7 +72,7 @@ export function Profit({
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>Profit</ScreenHeading>
-      <div className="flex flex-col gap-5">
+      <div className={columnsClass}>
         <section aria-labelledby="profit-month" className={cardClass}>
           <MonthPicker id="profit-month" month={month} lastMonth={thisMonth} onChange={changeMonth}>
             {month === thisMonth && (
@@ -220,7 +220,7 @@ function Estimate({
         <div>
           <p className="font-medium">No employer cost rate on {formatDate(missing.day)}</p>
           <button type="button" className={linkClass} onClick={onSetEmployerCosts}>
-            Set the employer costs below
+            Set the employer costs
           </button>
         </div>
       )}

@@ -1,6 +1,10 @@
 export const cardClass =
   "flex flex-col gap-5 rounded-3xl bg-card p-[24px] text-card-foreground shadow-raised";
 
+// Cards below each other, and from 1280 px beside each other.
+export const columnsClass =
+  "flex flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,36rem)_minmax(0,22rem)] xl:items-start";
+
 // md:text-base undoes shadcn's smaller desktop text: under 16px iOS zooms on focus.
 export const inputClass =
   "h-12 rounded-xl bg-card px-3.5 aria-invalid:not-focus-visible:ring-0 aria-invalid:focus-visible:ring-destructive/45 md:text-base";
