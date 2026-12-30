@@ -167,3 +167,61 @@ func TestShortestAndLongestPasswordsAreAccepted(t *testing.T) {
 		})
 	}
 }
+
+func TestMalformedRegistrationIsRejected(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+
+	for name, body := range map[string]string{
+		"not JSON": `{"email":`,
+		"too big": `{"email":"owner@example.com","password":"correct horse battery","more":"` +
+			strings.Repeat("a", 100_000) + `"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if status, text := api.do(http.MethodPost, "/api/register", body); status != http.StatusBadRequest {
+				t.Errorf("register: got %d %s, want 400", status, text)
+			}
+			api.wantRegistration(true)
+		})
+	}
+}
+
+func TestRegisteredEmailIgnoresCaseAndSpaces(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+
+	if status, body := api.register(" Owner@Example.com ", ownerPassword); status != http.StatusNoContent {
+		t.Fatalf("register: got %d %s, want 204", status, body)
+	}
+
+	status, body := api.do(http.MethodGet, "/api/me", "")
+	if status != http.StatusOK || body != `{"email":"owner@example.com"}` {
+		t.Errorf("GET /api/me: got %d %s, want the email in small letters", status, body)
+	}
+	if status, body := api.login("owner@EXAMPLE.com", ownerPassword); status != http.StatusNoContent {
+		t.Errorf("login: got %d %s, want 204", status, body)
+	}
+}
+
+func TestOtherWebsitesCannotRegister(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, api.url+"/api/register",
+		strings.NewReader(`{"email":"owner@example.com","password":"correct horse battery"}`))
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+	req.Header.Set("Origin", "https://evil.example")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	res, err := api.client.Do(req)
+	if err != nil {
+		t.Fatalf("POST /api/register: %v", err)
+	}
+	_ = res.Body.Close()
+
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("register from another website: got %d, want 403", res.StatusCode)
+	}
+	api.wantRegistration(true)
+}
