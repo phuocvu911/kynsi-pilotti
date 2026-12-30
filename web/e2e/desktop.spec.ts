@@ -1,0 +1,132 @@
+import { devices, expect, test, type Page } from "@playwright/test";
+import { logIn, startFresh } from "./test-app.ts";
+
+test.use({ ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } });
+
+test.beforeEach(async ({ page }) => {
+  await startFresh();
+  await logIn(page);
+  await expect(page.getByRole("heading", { name: "Sales" })).toBeVisible();
+});
+
+// In the sidebar's order.
+const screens = [
+  "Sales",
+  "Split",
+  "Costs",
+  "Profit",
+  "Rent",
+  "VAT",
+  "Workers",
+  "Inventory",
+  "Archive",
+];
+
+const sidebar = (page: Page) => page.getByRole("navigation", { name: "Screens" });
+const sidebarLink = (page: Page, name: string) =>
+  sidebar(page).getByRole("link", { name, exact: true });
+const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+
+// Only the links that are shown, so not More.
+const currentLinks = (page: Page) =>
+  sidebar(page).getByRole("link").and(page.locator("[aria-current]"));
+
+// The links whose background differs from that of the others. As text, because these files are
+// type-checked without the DOM.
+const lookingOpen = `(() => {
+  const links = [...document.querySelectorAll("nav a")]
+    .filter((a) => a.checkVisibility())
+    .map((a) => ({ name: a.textContent, background: getComputedStyle(a).backgroundColor }));
+  const count = (color) => links.filter(({ background }) => background === color).length;
+  return links.filter(({ background }) => count(background) === 1).map(({ name }) => name);
+})()`;
+
+async function box(locator: ReturnType<Page["locator"]>) {
+  await expect(locator).toBeVisible();
+  const found = await locator.boundingBox();
+  if (!found) throw new Error("not on the page");
+  return found;
+}
+
+test("the sidebar lists every screen and opens each one", async ({ page }) => {
+  await expect(sidebar(page).getByRole("link")).toHaveText(screens);
+
+  // Sales is open already, so it comes last.
+  for (const name of [...screens.slice(1), "Sales"]) {
+    await sidebarLink(page, name).click();
+    await expect(page).toHaveURL(new RegExp(`#${name.toLowerCase()}$`));
+    await expect(title(page, name)).toBeFocused();
+    await expect(currentLinks(page)).toHaveText([name]);
+    await expect(sidebarLink(page, name)).toHaveAttribute("aria-current", "page");
+
+    await page.reload();
+    await expect(title(page, name)).toBeVisible();
+    await expect(currentLinks(page)).toHaveText([name]);
+    await expect(sidebarLink(page, name)).toHaveAttribute("aria-current", "page");
+  }
+});
+
+test("only the open screen's link looks open", async ({ page }) => {
+  await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Sales"]);
+  await sidebarLink(page, "Workers").click();
+  await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Workers"]);
+});
+
+test("the sidebar is beside the screen, and stays while the page scrolls", async ({ page }) => {
+  for (let number = 10; number < 30; number++) {
+    const data = { name: `Worker ${number}`, kind: "employee" };
+    expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+  }
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await sidebarLink(page, "Workers").click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Worker 29" })).toBeVisible();
+
+  const link = await box(sidebarLink(page, "Workers"));
+  const heading = await box(title(page, "Workers"));
+  expect(link.x + link.width).toBeLessThan(heading.x);
+
+  await page.mouse.wheel(0, 5000);
+  await expect(title(page, "Workers")).not.toBeInViewport();
+  await expect(sidebarLink(page, "Sales")).toBeInViewport();
+  await expect(sidebarLink(page, "Archive")).toBeInViewport();
+});
+
+test("a short window can still reach every link", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await sidebarLink(page, "Archive").click();
+  await expect(title(page, "Archive")).toBeVisible();
+});
+
+test("no screen scrolls sideways", async ({ page }) => {
+  const data = { name: "Maximiliana-Aleksandra Virtanen-Korhonen", kind: "employee" };
+  expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of screens) {
+      await sidebarLink(page, name).click();
+      await expect(title(page, name)).toBeVisible();
+      await expect(page.getByText("Loading…")).toHaveCount(0);
+      const over = "document.documentElement.scrollWidth - document.documentElement.clientWidth";
+      expect(await page.evaluate(over), `${name} at ${width} px`).toBe(0);
+    }
+  }
+});
+
+test("the sidebar takes over from the tabs at 1024 px", async ({ page }) => {
+  await page.setViewportSize({ width: 1023, height: 768 });
+  await expect(sidebarLink(page, "More")).toBeVisible();
+  await expect(sidebarLink(page, "Rent")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(sidebarLink(page, "Rent")).toBeVisible();
+  await expect(sidebarLink(page, "More")).toHaveCount(0);
+  const link = await box(sidebarLink(page, "Sales"));
+  const heading = await box(title(page, "Sales"));
+  expect(link.x + link.width).toBeLessThan(heading.x);
+});
+
+test("the owner logs out from the desktop layout", async ({ page }) => {
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});
