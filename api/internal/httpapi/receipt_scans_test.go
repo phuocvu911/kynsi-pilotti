@@ -568,7 +568,16 @@ func captureLog(t *testing.T) func() string {
 		mu.Lock()
 		defer mu.Unlock()
 		return logged.Write(p)
-	}), &slog.HandlerOptions{Level: slog.LevelDebug})))
+	}), &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+		// The time's digits could look like an amount.
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		},
+	})))
 	t.Cleanup(func() { slog.SetDefault(before) })
 	return func() string {
 		mu.Lock()
@@ -621,5 +630,58 @@ func TestAbandonedScanStopsTheModelAndIsNotAnError(t *testing.T) {
 	<-handled
 	if logged := log(); strings.Contains(logged, "level=ERROR") {
 		t.Errorf("an abandoned scan was logged as an error:\n%s", logged)
+	}
+}
+
+// The photo, the key and what is on the receipt stay out of the log, whatever
+// Featherless repeats back.
+//
+//nolint:paralleltest // It reads the program's log.
+func TestLogHoldsNoKeyPhotoOrReceipt(t *testing.T) {
+	log := captureLog(t)
+	photo := base64.StdEncoding.EncodeToString([]byte(jpegPhoto))
+	const shop = "SentinelShop"
+	// What Featherless could repeat back.
+	echo := "SentinelText " + shop + " " + featherlessKey + " " + photo
+	completion := func(finishReason, content string) string {
+		data, err := json.Marshal(map[string]any{"choices": []any{map[string]any{
+			"finish_reason": finishReason, "message": map[string]any{"content": content},
+		}}})
+		if err != nil {
+			t.Fatalf("encode: %v", err)
+		}
+		return string(data)
+	}
+	named := `{"name":"` + shop + `","total":"25.10","note":"` + echo + `"}`
+	for _, c := range []struct {
+		status int
+		body   string
+		want   int
+	}{
+		{500, `{"error":{"message":"` + echo + `","code":"` + echo + `","type":"` + echo + `"}}`, 502},
+		{400, echo, 502},
+		{200, echo, 502},
+		{200, `{"choices":[{"message":{"content":["` + echo + `"]}}]}`, 502},
+		{200, completion("length", named), 502},
+		{200, completion("stop", echo), 422},
+		{200, completion("stop", named), 200},
+	} {
+		api := newLoggedInAPI(t, featherless(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(c.status)
+			_, _ = io.WriteString(w, c.body)
+		}))
+		if status, body := api.do(http.MethodPost, scans, jpegPhoto); status != c.want {
+			t.Errorf("Featherless answered %d %s: got %d %s, want %d", c.status, c.body, status, body, c.want)
+		}
+	}
+	logged := log()
+	// The failures are there, so the log was captured.
+	if !strings.Contains(logged, "status=500") {
+		t.Fatalf("the failure is not in the log:\n%s", logged)
+	}
+	for _, secret := range []string{"SentinelText", shop, featherlessKey, photo, jpegPhoto[4:], "25.10", "2510"} {
+		if strings.Contains(logged, secret) {
+			t.Errorf("the log holds %q:\n%s", secret, logged)
+		}
 	}
 }
