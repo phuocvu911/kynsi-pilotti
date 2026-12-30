@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -291,4 +292,59 @@ func TestScanningNeedsALogin(t *testing.T) {
 		t.Error("the model was asked without a login")
 	}))
 	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusUnauthorized, `{"error":"log in first"}`)
+}
+
+const modelFailed = `{"error":"the photo could not be read now; try again"}`
+
+// Never 401: the app would take it as the end of the owner's login.
+func TestFailureOfTheModelIsABadGateway(t *testing.T) {
+	t.Parallel()
+	failing := func(status int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+		}
+	}
+	for name, handler := range map[string]http.HandlerFunc{
+		"401":         failing(http.StatusUnauthorized, `{"error":{"code":"invalid_api_key","message":"no"}}`),
+		"403":         failing(http.StatusForbidden, ""),
+		"429":         failing(http.StatusTooManyRequests, `{"error":{"type":"rate_limit","code":429}}`),
+		"500":         failing(http.StatusInternalServerError, "<html>broken</html>"),
+		"201":         failing(http.StatusCreated, `{"choices":[{"message":{"content":"{\"name\":\"Gel\"}"}}]}`),
+		"broken JSON": failing(http.StatusOK, `{"choices":[`),
+		"no choices":  failing(http.StatusOK, `{"choices":[]}`),
+		"over 1 MB":   failing(http.StatusOK, strings.Repeat(" ", 1<<20)+`{"choices":[{"message":{"content":"{\"name\":\"Gel\"}"}}]}`),
+		"cut off":     func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+		"moved":       failing(http.StatusTemporaryRedirect, ""),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := newLoggedInAPI(t, featherless(t, handler))
+			api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusBadGateway, modelFailed)
+		})
+	}
+}
+
+// The key must not be sent on to wherever an answer points.
+func TestRedirectOfTheModelIsNotFollowed(t *testing.T) {
+	t.Parallel()
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("the redirect was followed")
+	}))
+	t.Cleanup(elsewhere.Close)
+	api := newLoggedInAPI(t, featherless(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL, http.StatusTemporaryRedirect)
+	}))
+	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusBadGateway, modelFailed)
+}
+
+func TestModelThatCannotBeReachedIsABadGateway(t *testing.T) {
+	t.Parallel()
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	api := newLoggedInAPI(t, func(config *httpapi.Config) {
+		config.FeatherlessKey = featherlessKey
+		config.FeatherlessURL = gone.URL
+	})
+	api.wantAnswer(http.MethodPost, scans, jpegPhoto, http.StatusBadGateway, modelFailed)
 }
