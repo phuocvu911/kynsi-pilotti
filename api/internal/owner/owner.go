@@ -67,16 +67,21 @@ func Login(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, passwo
 			(SELECT FROM refresh_tokens WHERE login_id = logins.id AND expires_at > $1)`, now); err != nil {
 			return err
 		}
-		var loginID int64
-		if err := tx.QueryRow(ctx, "INSERT INTO logins DEFAULT VALUES RETURNING id").Scan(&loginID); err != nil {
-			return err
-		}
-		return saveRefreshToken(ctx, tx, now, loginID, token)
+		return startLogin(ctx, tx, now, token)
 	})
 	if err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+// startLogin saves a new login that token keeps going.
+func startLogin(ctx context.Context, tx pgx.Tx, now time.Time, token string) error {
+	var loginID int64
+	if err := tx.QueryRow(ctx, "INSERT INTO logins DEFAULT VALUES RETURNING id").Scan(&loginID); err != nil {
+		return err
+	}
+	return saveRefreshToken(ctx, tx, now, loginID, token)
 }
 
 // Email returns the owner's email.
