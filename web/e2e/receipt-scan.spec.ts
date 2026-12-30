@@ -420,3 +420,35 @@ for (const width of [320, 390]) {
     await fits();
   });
 }
+
+// Random dots, which hardly get smaller as a JPEG.
+async function noisyPicture(page: Page) {
+  const data = await page.evaluate<string>(`(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2000;
+    canvas.height = 1000;
+    const context = canvas.getContext("2d");
+    const image = context.createImageData(2000, 1000);
+    for (let at = 0; at < image.data.length; at++) {
+      image.data[at] = at % 4 === 3 ? 255 : Math.random() * 256;
+    }
+    context.putImageData(image, 0, 0);
+    return canvas.toDataURL("image/jpeg", 1).split(",")[1];
+  })()`);
+  return { name: "receipt.jpg", mimeType: "image/jpeg", buffer: Buffer.from(data, "base64") };
+}
+
+test("a large photo is scanned also after the access token has run out", async ({
+  page,
+  context,
+}) => {
+  await openNewCost(page);
+  await context.clearCookies({ name: "access_token" });
+  await photoInput(page).setInputFiles(await noisyPicture(page));
+  await expectFields(page, ["Kynsitukku, gel", "25,10", "25,5", "2026-12-05"]);
+  const { messages } = JSON.parse(asked.at(-1) ?? "") as {
+    messages: { content: { image_url?: { url: string } }[] }[];
+  };
+  const data = messages[0].content[1].image_url?.url.split(",")[1] ?? "";
+  expect(Buffer.from(data, "base64").length).toBeGreaterThan(600_000);
+});
