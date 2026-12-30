@@ -457,3 +457,15 @@ test("a large photo is scanned also after the access token has run out", async (
   const data = messages[0].content[1].image_url?.url.split(",")[1] ?? "";
   expect(Buffer.from(data, "base64").length).toBeGreaterThan(600_000);
 });
+
+test("a scan takes away what the form said about saving", async ({ page }) => {
+  await openNewCost(page);
+  await save(page);
+  await expect(page.getByRole("alert")).toContainText("Not saved");
+  await answerScans(page, { status: 502 });
+  await choosePhoto(page);
+  await expect(page.getByRole("alert")).toHaveText(
+    "Could not scan the receipt right now. Try again, or fill in the cost yourself.",
+  );
+  await expect(page.getByLabel("Name")).toHaveAttribute("aria-invalid", "false");
+});
