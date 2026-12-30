@@ -37,6 +37,43 @@ func login(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	}
 }
 
+// registration says whether the owner's login can still be made.
+func registration(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		exists, err := owner.Exists(r.Context(), db)
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"open": !exists})
+	}
+}
+
+// register makes the owner's login and logs them in.
+func register(db *pgxpool.Pool, config Config) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Email, Password string }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "send an email and password as JSON")
+			return
+		}
+		token, err := owner.Register(r.Context(), db, config.Now(), body.Email, body.Password)
+		if errors.Is(err, owner.ErrInvalidEmail) || errors.Is(err, owner.ErrInvalidPassword) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if errors.Is(err, owner.ErrOwnerExists) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		sendTokens(w, r, config, token)
+	}
+}
+
 func logout(db *pgxpool.Pool, config Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := owner.Logout(r.Context(), db, cookieValue(r, refreshCookie)); err != nil {

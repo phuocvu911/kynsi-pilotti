@@ -71,6 +71,11 @@ The database and money tasks go to Hoang for review, about one or two a day.
 - [x] `feat(workers)`: the owner renames and removes workers on the workers screen
 - [x] `feat(workers)`: the archive screen, by the year of each last day
 
+## Registration
+
+- [x] `feat(auth)`: the API registers the owner with their own email, only while there is no owner
+- [ ] `feat(auth)`: phone-sized screen for creating the login, added to the browser run
+
 ## Putting it online, waiting for Hoang
 
-On 29 December Hoang decided to test locally first and deploy later. Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers.
+On 29 December Hoang decided to test locally first and deploy later. Divide this job once Hoang has chosen the EU host. It must include a limit on login attempts, which depends on how that host passes on the visitor's address. The proxy in front of the API must keep the original `Host`, or logging in fails in older browsers. Before the app is reachable by others, the owner's login must be made, or registration must be protected, because whoever registers first becomes the owner. Emails are not verified until there is a mail server.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -15,6 +16,32 @@ import (
 
 // The lowest cost OWASP recommends. Higher ones make logging in slow on a small server.
 const bcryptCost = 10
+
+// Bcrypt reads at most 72 bytes.
+const minPassword, maxPassword = 12, 72
+
+var (
+	// ErrInvalidEmail means the email is not a bare email address.
+	ErrInvalidEmail = errors.New("give a valid email address")
+	// ErrInvalidPassword means the password is too short or too long.
+	ErrInvalidPassword = fmt.Errorf("the password must be %d to %d bytes long", minPassword, maxPassword)
+)
+
+// CheckEmail returns ErrInvalidEmail unless email is an address and nothing else, such as a name.
+func CheckEmail(email string) error {
+	if address, err := mail.ParseAddress(email); err != nil || address.Address != email {
+		return ErrInvalidEmail
+	}
+	return nil
+}
+
+// CheckPassword returns ErrInvalidPassword unless the password has an allowed length.
+func CheckPassword(password string) error {
+	if len(password) < minPassword || len(password) > maxPassword {
+		return ErrInvalidPassword
+	}
+	return nil
+}
 
 // Set creates the owner's login, or replaces it and ends every login.
 func Set(ctx context.Context, pool *pgxpool.Pool, email, password string) error {
@@ -31,6 +58,50 @@ func Set(ctx context.Context, pool *pgxpool.Pool, email, password string) error 
 		_, err := tx.Exec(ctx, "DELETE FROM logins")
 		return err
 	})
+}
+
+// ErrOwnerExists means the owner's login has been made, so nobody can register.
+var ErrOwnerExists = errors.New("the salon already has a login")
+
+// Register makes the owner's login, if there is none, and returns a refresh token, which logs the
+// owner in.
+func Register(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, password string) (string, error) {
+	email = normalize(email)
+	if err := CheckEmail(email); err != nil {
+		return "", err
+	}
+	if err := CheckPassword(password); err != nil {
+		return "", err
+	}
+	// So that a closed registration can't be used to keep the server busy hashing. The insert below
+	// is what guards the owner.
+	exists, err := Exists(ctx, pool)
+	if err != nil {
+		return "", err
+	}
+	if exists {
+		return "", ErrOwnerExists
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
+	if err != nil {
+		return "", fmt.Errorf("hash password: %w", err)
+	}
+	token := newRefreshToken()
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO owner (email, password_hash) VALUES ($1, $2)
+			ON CONFLICT (only_row) DO NOTHING`, email, string(hash))
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrOwnerExists
+		}
+		return startLogin(ctx, tx, now, token)
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
 }
 
 // ErrWrongLogin means the email or the password is wrong. It does not say which.
@@ -67,16 +138,28 @@ func Login(ctx context.Context, pool *pgxpool.Pool, now time.Time, email, passwo
 			(SELECT FROM refresh_tokens WHERE login_id = logins.id AND expires_at > $1)`, now); err != nil {
 			return err
 		}
-		var loginID int64
-		if err := tx.QueryRow(ctx, "INSERT INTO logins DEFAULT VALUES RETURNING id").Scan(&loginID); err != nil {
-			return err
-		}
-		return saveRefreshToken(ctx, tx, now, loginID, token)
+		return startLogin(ctx, tx, now, token)
 	})
 	if err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+// startLogin saves a new login that token keeps going.
+func startLogin(ctx context.Context, tx pgx.Tx, now time.Time, token string) error {
+	var loginID int64
+	if err := tx.QueryRow(ctx, "INSERT INTO logins DEFAULT VALUES RETURNING id").Scan(&loginID); err != nil {
+		return err
+	}
+	return saveRefreshToken(ctx, tx, now, loginID, token)
+}
+
+// Exists says whether the owner's login has been made.
+func Exists(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var exists bool
+	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM owner)").Scan(&exists)
+	return exists, err
 }
 
 // Email returns the owner's email.

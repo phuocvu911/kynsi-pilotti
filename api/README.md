@@ -47,10 +47,14 @@ To try the app with invented data, run `go run ./cmd/sample-data` on an empty da
 
 | Request | Answer |
 | --- | --- |
+| `GET /api/registration` | 200 with `{"open"}`, `true` while there is no owner |
+| `POST /api/register` with `{"email", "password"}` | 204 and two cookies, 400 if the email or password is invalid, or 409 if there is an owner already |
 | `POST /api/login` with `{"email", "password"}` | 204 and two cookies, or 401 |
 | `POST /api/refresh` | 204 and two new cookies, or 401 when the owner has to log in again |
 | `POST /api/logout` | 204 |
 | `GET /api/me` | 200 with `{"email"}`, or 401 |
+
+Registering makes the owner's login and logs them in at once. It works only while there is no owner, so there is only ever one, and whoever registers first is it. The password is 12 to 72 bytes. The spaces around the email are dropped and capital letters don't count. No email is sent, so nothing shows that the address is right or belongs to the person. `set-owner` makes the login too, or replaces it.
 
 The two cookies are hidden from JavaScript:
 

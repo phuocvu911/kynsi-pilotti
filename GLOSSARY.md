@@ -1,6 +1,7 @@
 # Glossary
 
 - **Owner**: runs the salon and is the only person who logs in.
+- **Register**: making the owner's login in the app, possible only while there is none.
 - **Worker**: anyone doing nails at the salon, either an employee or a chair renter.
 - **Employee**: a worker employed by the salon. Their sales are salon revenue.
 - **Chair renter**: a worker with their own business who pays the salon rent.
