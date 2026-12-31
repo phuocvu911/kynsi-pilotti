@@ -336,3 +336,18 @@ test("Change on a cost opens a pop-up window in the middle of the page", async (
   expect(Math.abs(window.y + window.height / 2 - size.height / 2)).toBeLessThan(2);
   expect(window.width).toBeLessThan(400);
 });
+
+test("a chair renter's details open in a pop-up window in the middle of the page", async ({
+  page,
+}) => {
+  const added = await page.request.post("/api/workers", {
+    data: { name: "Anh", kind: "chair_renter" },
+  });
+  expect(added.status()).toBe(201);
+  await sidebarLink(page, "Rent").click();
+  await page.getByRole("button", { name: "Enter details for Anh" }).click();
+  const window = await box(page.getByRole("dialog", { name: "Details for Anh" }));
+  const size = page.viewportSize()!;
+  expect(Math.abs(window.x + window.width / 2 - size.width / 2)).toBeLessThan(2);
+  expect(Math.abs(window.y + window.height / 2 - size.height / 2)).toBeLessThan(2);
+});
