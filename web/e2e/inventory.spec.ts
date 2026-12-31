@@ -841,6 +841,8 @@ for (const { where, size } of [
 
 test("the list opened again waits for a removal that still waits for a count", async ({ page }) => {
   await openInventory(page, gel);
+  // Or the first load is noted below, as if the list had not waited.
+  await expect(count(page, "Gel polish")).toHaveText("14");
   const sent = sentChanges(page);
   const { releaseCount, releaseRemoval, asked } = await holdCountAndRemoval(page);
   page.on("dialog", (dialog) => void dialog.accept());
