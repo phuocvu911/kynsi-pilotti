@@ -86,8 +86,8 @@ export function Landing({ action }: { action: "Log in" | "Create your login" }) 
       </main>
 
       <footer className="mt-auto flex flex-col gap-6 border-t pt-8 sm:flex-row sm:items-end sm:justify-between">
-        {/* Level with the theme's choices beside it. */}
-        <p className="text-muted-foreground sm:pb-3.5">Bookings stay in Timma.</p>
+        {/* Level with the theme's button beside it. */}
+        <p className="text-muted-foreground sm:pb-2.5">Bookings stay in Timma.</p>
         <div className="sm:w-72">
           <ThemeChooser />
         </div>

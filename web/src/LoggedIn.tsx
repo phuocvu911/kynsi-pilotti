@@ -193,7 +193,7 @@ export function LoggedIn({
             </Fragment>
           ))}
         </nav>
-        {/* More has its own, and two on one page share the radios' name, even when one is hidden. */}
+        {/* More has its own, and of two on one page only one would show a new choice. */}
         {screen !== "#more" && (
           <div className="mt-4 hidden lg:flex lg:flex-col lg:gap-3">
             <ThemeChooser />

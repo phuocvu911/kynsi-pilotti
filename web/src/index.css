@@ -69,8 +69,7 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* The theme is chosen by data-theme on <html>. The attribute also works on any element, as the
-   theme chooser's swatches use it. */
+/* The theme is chosen by data-theme on <html>. */
 :root,
 [data-theme="pinky"] {
   --background: #fdf2f8;

@@ -95,6 +95,7 @@ On 30 December Hoang decided that the VAT rate is not a setting, because the sal
 
 - [x] `feat(theme)`: the owner chooses between the Pinky and Aesthetic themes
 - [x] `feat(landing)`: the front page of the app before logging in
+- [x] `feat(theme)`: the theme is chosen from a menu of the names
 
 ## Putting it online, waiting for Hoang
 
