@@ -23,20 +23,38 @@ export async function changesAnswered() {
 
 // Confirmed by the owner, but sent only after what is on its way has been answered.
 const waiting = new Set<Promise<unknown>>();
+// A log out, which waits for those too.
+const loggingOut = new Set<Promise<unknown>>();
 
-// Known to everythingAnswered at once, so what waits for that can't get ahead of the change.
-export function sendAfterChanges<T>(send: () => Promise<T>): Promise<T> {
-  const change = changesAnswered().then(() => track(send()));
-  waiting.add(change);
-  void change.finally(() => waiting.delete(change));
+// Known as waiting at once, so what waits for it can't get ahead of the change.
+function sendLater<T>(
+  among: Set<Promise<unknown>>,
+  answered: () => Promise<void>,
+  send: () => Promise<T>,
+): Promise<T> {
+  const change = answered().then(() => track(send()));
+  among.add(change);
+  void change.finally(() => among.delete(change));
   return change;
 }
 
-// For what does not send a change after this: what does would wait for itself.
-export async function everythingAnswered() {
+async function everythingAnswered() {
   while (onTheirWay.size > 0 || waiting.size > 0) {
     await Promise.allSettled([...onTheirWay, ...waiting]);
   }
+}
+
+export const sendAfterChanges = <T>(send: () => Promise<T>) =>
+  sendLater(waiting, changesAnswered, send);
+
+export const logOutAfterEverything = <T>(send: () => Promise<T>) =>
+  sendLater(loggingOut, everythingAnswered, send);
+
+// For loading a list. Nothing that is sent may wait for this: a log out would wait for itself.
+export async function readyToLoad() {
+  // What a failed log out held is sent before this goes on.
+  await Promise.allSettled(loggingOut);
+  await everythingAnswered();
 }
 
 // A count that the server has not confirmed.

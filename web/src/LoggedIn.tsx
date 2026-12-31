@@ -23,7 +23,7 @@ import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
 import { ThemeChooser } from "@/ThemeChooser";
-import { clearCounts, everythingAnswered, holdCounts, releaseCounts, track } from "@/useCounts";
+import { clearCounts, holdCounts, logOutAfterEverything, releaseCounts } from "@/useCounts";
 import { Vat } from "@/Vat";
 import { Workers } from "@/Workers";
 
@@ -139,10 +139,10 @@ export function LoggedIn({
     setFailed(false);
     // A count that waits for more taps must not be sent once the owner has chosen to leave it.
     holdCounts();
-    // What is on its way, a removal that waits too, would be refused after the login has ended.
-    await everythingAnswered();
-    // A list loaded meanwhile waits, or it would miss the counts that are sent if this fails.
-    if ((await track(logOut())) === "ok") {
+    // What is on its way, a removal that waits too, would be refused after the login has ended, so
+    // it is answered first. A list loaded meanwhile waits for the log out, or it would miss the
+    // counts that are sent if this fails.
+    if ((await logOutAfterEverything(logOut)) === "ok") {
       clearCounts();
       onLoggedOut();
       return;

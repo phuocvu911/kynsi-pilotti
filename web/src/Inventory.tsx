@@ -8,13 +8,7 @@ import { ItemForm, type FormState } from "@/ItemForm";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
-import {
-  everythingAnswered,
-  maxCount,
-  sendAfterChanges,
-  useCounts,
-  type CountState,
-} from "@/useCounts";
+import { maxCount, readyToLoad, sendAfterChanges, useCounts, type CountState } from "@/useCounts";
 
 const groups: { kind: ItemKind; title: string }[] = [
   { kind: "usedUp", title: "Used up" },
@@ -91,7 +85,7 @@ export function Inventory({
 
   useEffect(() => {
     const controller = new AbortController();
-    void everythingAnswered()
+    void readyToLoad()
       .then(() => fetchItems(controller.signal))
       .then((result) => {
         if (controller.signal.aborted) return;
