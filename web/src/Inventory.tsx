@@ -1,8 +1,9 @@
 import { CircleAlert, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchItems, removeItem, type Item, type ItemKind } from "@/api";
 import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/ErrorMessage";
+import { FormDialog } from "@/FormDialog";
 import { ItemForm, type FormState } from "@/ItemForm";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -114,6 +115,7 @@ export function Inventory({
       ? items.map((item) => ({ ...item, count: counts.get(item.id)?.count ?? item.count }))
       : [];
   const low = shown.filter(isLow).length;
+  const changing = shown.find((item) => item.id === openForm);
 
   function toggle(form: string) {
     if (sending) return;
@@ -263,9 +265,6 @@ export function Inventory({
                               notRemoved={notRemoved.has(item.id)}
                               onToggle={() => toggle(item.id)}
                               onRemove={() => void handleRemove(item)}
-                              form={
-                                <ItemForm formId={`item-${item.id}`} item={item} {...formProps} />
-                              }
                             />
                           ))}
                         </ul>
@@ -306,6 +305,22 @@ export function Inventory({
           {announcement}
         </p>
       </section>
+      {changing && (
+        <FormDialog
+          key={changing.id}
+          title={`Change ${changing.name}`}
+          busy={sending}
+          onClose={() => toggle(changing.id)}
+          // After a save that got no answer the list is loaded again, and its buttons with it.
+          returnFocus={() =>
+            formState === "unconfirmed"
+              ? sectionRef.current
+              : document.getElementById(`change-${changing.id}`)
+          }
+        >
+          <ItemForm formId={`item-${changing.id}`} item={changing} {...formProps} />
+        </FormDialog>
+      )}
     </>
   );
 }
@@ -323,14 +338,13 @@ function ItemRow({
   notRemoved,
   onToggle,
   onRemove,
-  form,
 }: {
   item: Item;
   // Set while its count is not confirmed.
   state?: CountState;
   onStep: (step: 1 | -1) => void;
   onRetry: () => void;
-  // Its form is open.
+  // Its window is open.
   open: boolean;
   sending: boolean;
   removing: boolean;
@@ -338,7 +352,6 @@ function ItemRow({
   notRemoved: boolean;
   onToggle: () => void;
   onRemove: () => void;
-  form: ReactNode;
 }) {
   const low = isLow(item);
   const nameRef = useRef<HTMLHeadingElement>(null);
@@ -365,13 +378,13 @@ function ItemRow({
             id={`change-${item.id}`}
             variant="outline"
             aria-label={`Change ${item.name}`}
-            aria-expanded={open}
+            aria-haspopup="dialog"
             disabled={sending || saving || notRemoved}
             focusableWhenDisabled
             className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[10px] text-base aria-disabled:opacity-50"
             onClick={onToggle}
           >
-            {open ? "Close" : "Change"}
+            Change
           </Button>
           <Button
             variant="ghost"
@@ -440,7 +453,6 @@ function ItemRow({
           Could not confirm that this is removed. Check your connection, then try again.
         </ErrorMessage>
       )}
-      {open && <div className="pt-3">{form}</div>}
     </li>
   );
 }
