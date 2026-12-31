@@ -297,3 +297,8 @@ test("a failed log out is in view when a long page is scrolled down", async ({ p
   await expect(title(page, "Sales")).toBeVisible();
   await expect(message).toHaveCount(0);
 });
+
+test("the whole profile is in view without scrolling at 1280 by 800", async ({ page }) => {
+  await expect(email(page)).toBeInViewport({ ratio: 1 });
+  await expect(profile(page)).toBeInViewport({ ratio: 1 });
+});
