@@ -108,4 +108,4 @@ On 29 December Hoang decided to test locally first and deploy later. Divide this
 ## Change in a pop-up window
 
 - [x] `feat(web)`: Change on a cost, a worker's name and an inventory item opens its form in a pop-up window
-- [ ] `feat(web)`: changing a percentage and the rent details opens a pop-up window
+- [x] `feat(web)`: changing a percentage and the rent details opens a pop-up window
