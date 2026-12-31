@@ -399,6 +399,7 @@ const warnField = (page: Page) => page.getByLabel("Warn me at");
 const usedUp = (page: Page) => page.getByRole("radio", { name: "Used up, such as gel" });
 const lasts = (page: Page) => page.getByRole("radio", { name: "Lasts, such as scissors" });
 const save = (page: Page) => page.getByRole("button", { name: "Save item" });
+const cancel = (page: Page) => page.getByRole("button", { name: "Cancel" });
 const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 
 async function savedItems(page: Page) {
@@ -513,9 +514,9 @@ test("closing a form with something typed asks first", async ({ page }) => {
     questions.push(dialog.message());
     void dialog.dismiss();
   });
-  await change(page, "Gel polish").click();
-  await add(page).click();
-  await tab(page, "Sales").click();
+  await cancel(page).click();
+  await page.keyboard.press("Escape");
+  await page.goBack();
   await expect.poll(() => questions).toHaveLength(3);
   expect(new Set(questions)).toEqual(
     new Set(["What you typed is not saved. Leave without saving it?"]),
@@ -692,7 +693,7 @@ test("after leaving an unconfirmed change, the list is loaded again", async ({ p
   await page.unroute("**/api/inventory/*");
 
   page.once("dialog", (dialog) => void dialog.accept());
-  await change(page, "Gel polish").click();
+  await cancel(page).click();
   // Counting on from the old values would undo the change.
   await expect(count(page, "Gel")).toHaveText("20");
   await expect(change(page, "Gel")).toBeFocused();
@@ -755,12 +756,11 @@ test("an item that is being removed can't be counted", async ({ page }) => {
 });
 
 test("a count tapped just before the list is loaded again stays", async ({ page }) => {
-  await openInventory(page, gel, { name: "Scissors", count: 4 });
-  await page.route(`**/api/inventory/${itemId(2)}`, (route) => route.abort());
-  await change(page, "Scissors").click();
-  await countField(page).fill("5");
-  await save(page).click();
+  await openInventory(page, gel);
+  await page.route("**/api/inventory/*", (route) => route.abort());
+  await addScissors(page);
   await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+  await page.unroute("**/api/inventory/*");
   // The list's answer is slower than the wait after a tap.
   await page.route("**/api/inventory", async (route) => {
     const response = await route.fetch();
@@ -770,7 +770,7 @@ test("a count tapped just before the list is loaded again stays", async ({ page 
 
   page.once("dialog", (dialog) => void dialog.accept());
   await more(page, "Gel polish").click();
-  await change(page, "Scissors").click();
+  await page.getByRole("button", { name: "Close the form" }).click();
   await expect(count(page, "Gel polish")).toHaveText("15");
   await expect(row(page, "Gel polish")).not.toContainText("Saving…");
 });
@@ -823,7 +823,7 @@ test("a count ends as not saved when the login can't be renewed", async ({ page 
 test("an open form does not say it is sending while something else is", async ({ page }) => {
   await openInventory(page, gel, { name: "Scissors", count: 4 });
   await page.route("**/api/inventory/*", () => new Promise(() => {}));
-  await change(page, "Gel polish").click();
+  await add(page).click();
   page.once("dialog", (dialog) => void dialog.accept());
   await remove(page, "Scissors").click();
   await expect(save(page)).toBeDisabled();
@@ -892,6 +892,7 @@ for (const { text, css } of [
     expect(await page.evaluate(misfits)).toEqual(fits);
 
     page.once("dialog", (dialog) => void dialog.accept());
+    await cancel(page).click();
     await add(page)
       .or(page.getByRole("button", { name: "Close the form" }))
       .click();
@@ -945,7 +946,7 @@ test("an item can't be removed while its form is open", async ({ page }) => {
   await change(page, "Gel polish").click();
   await expect(remove(page, "Gel polish")).toBeDisabled();
   await expect(remove(page, "Scissors")).toBeEnabled();
-  await change(page, "Gel polish").click();
+  await cancel(page).click();
   await expect(remove(page, "Gel polish")).toBeEnabled();
 });
 

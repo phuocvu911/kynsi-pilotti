@@ -72,6 +72,25 @@ const popups: Popup[] = [
     save: "Save name",
     url: "**/api/workers/*",
   },
+  {
+    of: "inventory item",
+    title: "Change Gel polish",
+    visit: async (page) => {
+      await put(page, `inventory/${gelId}`, {
+        name: "Gel polish",
+        kind: "usedUp",
+        count: 14,
+        warnAt: 5,
+      });
+      await openScreen(page, "Inventory");
+    },
+    open: (page) => page.getByRole("button", { name: "Change Gel polish", exact: true }).click(),
+    opener: (page) => page.getByRole("button", { name: "Change Gel polish", exact: true }),
+    field: "Name",
+    value: "Gel polish",
+    save: "Save item",
+    url: "**/api/inventory/*",
+  },
 ];
 
 const popup = (page: Page) => page.getByRole("dialog");
