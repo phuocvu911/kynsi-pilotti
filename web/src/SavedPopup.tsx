@@ -1,0 +1,52 @@
+import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { SavedPanel } from "@/SavedPanel";
+
+// How long the pop-up is on the screen, in milliseconds.
+const shownFor = 1000;
+
+export type Saved = { title: string; text: ReactNode };
+
+// Confirms a save in the middle of the screen for a moment. A new message object shows it again.
+// The screen always renders it, and takes neither part of it space in a card.
+export function SavedPopup({
+  message,
+  ref,
+}: {
+  message: Saved | null;
+  // To give the message the focus when what had it is gone.
+  ref?: Ref<HTMLDivElement>;
+}) {
+  // The message whose time is up.
+  const [over, setOver] = useState<Saved | null>(null);
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setOver(message), shownFor);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  return (
+    <>
+      {/* For screen readers. It stays after the pop-up has gone, so that it can be read to the end,
+          and is on the page while empty, or they miss it. */}
+      <div ref={ref} role="status" tabIndex={-1} className="sr-only outline-none">
+        {message && (
+          <>
+            <p>{message.title}</p>
+            <p>{message.text}</p>
+          </>
+        )}
+      </div>
+      {/* For the eyes. There is nothing to press, and the owner can go on working under it. */}
+      {message && message !== over && (
+        <div
+          aria-hidden="true"
+          data-testid="saved-popup"
+          // Too tall for the screen, it keeps its top in view.
+          className="pointer-events-none fixed inset-0 z-50 flex items-center-safe justify-center p-[16px]"
+        >
+          <SavedPanel title={message.title}>{message.text}</SavedPanel>
+        </div>
+      )}
+    </>
+  );
+}
