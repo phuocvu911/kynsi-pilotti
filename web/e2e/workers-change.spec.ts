@@ -62,7 +62,8 @@ test("leaving with a changed name asks first", async ({ page }) => {
   await page.getByLabel("New name").fill("Mina");
 
   const asked = page.waitForEvent("dialog");
-  const leaving = page.getByRole("link", { name: "Sales", exact: true }).click();
+  // The window covers the links, so the owner leaves by going back.
+  const leaving = page.goBack();
   const question = await asked;
   expect(question.message()).toContain("not saved");
   await question.dismiss();
@@ -256,11 +257,8 @@ test("the focus goes where a worker's action leads", async ({ page }) => {
 
   await chooseAction(page, "Actions for Minna", "Change name");
   await expect(page.getByLabel("New name")).toBeFocused();
-  // The open form has its own Cancel.
-  await trigger(page, "Minna").click();
-  await expect(items(page)).toHaveText(["Set percentage", "Remove"]);
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(trigger(page, "Minna")).toBeFocused();
 
   await chooseAction(page, "Actions for Anh", "Remove");
   await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();

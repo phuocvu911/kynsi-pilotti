@@ -164,6 +164,8 @@ for (const { of, title, visit, open, opener, field, value, save, url } of popups
     test("can't be closed while its save is on the way", async ({ page }) => {
       // Never answered.
       await page.route(url, () => {});
+      // Something to send.
+      await first(page).fill("Typed");
       await popup(page).getByRole("button", { name: save }).click();
       await expect(cancel(page)).toBeDisabled();
       await cancel(page).click({ force: true });
