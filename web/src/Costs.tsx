@@ -1,5 +1,5 @@
-import { Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
+import { ActionsMenu } from "@/ActionsMenu";
 import { fetchCosts, removeCost, type Cost } from "@/api";
 import { CostForm } from "@/CostForm";
 import { ErrorMessage } from "@/ErrorMessage";
@@ -257,30 +257,20 @@ function CostList({
                     </>
                   )}
                 </p>
-                <div className="ml-auto flex flex-wrap justify-end gap-2">
-                  <Button
-                    variant="outline"
-                    aria-label={`Change ${describe(cost)}`}
-                    aria-expanded={open}
+                <div className="ml-auto">
+                  <ActionsMenu
+                    label={`Actions for ${describe(cost)}`}
                     disabled={sending}
-                    focusableWhenDisabled
-                    className="h-11 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
-                    onClick={() => onToggle(cost)}
-                  >
-                    {open ? "Close" : "Change"}
-                  </Button>
-                  {cost !== missing && (
-                    <Button
-                      variant="ghost"
-                      aria-label={`Remove ${describe(cost)}`}
-                      disabled={sending}
-                      focusableWhenDisabled
-                      className="size-11 rounded-xl text-muted-foreground aria-disabled:opacity-50"
-                      onClick={() => onRemove(cost)}
-                    >
-                      <Trash2 aria-hidden="true" className="size-5" />
-                    </Button>
-                  )}
+                    actions={[
+                      {
+                        label: open ? "Close the form" : "Change",
+                        onSelect: () => onToggle(cost),
+                      },
+                      ...(cost === missing
+                        ? []
+                        : [{ label: "Remove", destructive: true, onSelect: () => onRemove(cost) }]),
+                    ]}
+                  />
                 </div>
               </div>
               {open && <div className="pt-3">{renderForm(cost)}</div>}
