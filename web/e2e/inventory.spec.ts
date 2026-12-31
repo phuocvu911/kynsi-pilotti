@@ -777,6 +777,89 @@ test("a removal without an answer can be repeated, and counts 404 as removed", a
   await expect(row(page, "Gel polish")).toHaveCount(0);
 });
 
+// Holds back the first save and the removal, each until it is released, and notes what else is
+// asked for.
+async function holdCountAndRemoval(page: Page) {
+  let releaseCount = () => {};
+  let releaseRemoval = () => {};
+  const countReleased = new Promise<void>((resolve) => (releaseCount = resolve));
+  const removalReleased = new Promise<void>((resolve) => (releaseRemoval = resolve));
+  let held = false;
+  await page.route("**/api/inventory/*", async (route) => {
+    if (route.request().method() === "DELETE") await removalReleased;
+    else if (!held) {
+      held = true;
+      await countReleased;
+    }
+    await route.fallback();
+  });
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/logout") asked.push("log out");
+    if (pathname === "/api/inventory") asked.push("list");
+  });
+  return { releaseCount, releaseRemoval, asked };
+}
+
+for (const { where, size } of [
+  { where: "on a phone", size: undefined },
+  { where: "in a wide window", size: wideWindow },
+]) {
+  test(`logging out ${where} waits for a confirmed removal`, async ({ page }) => {
+    await openInventory(page, gel);
+    if (size) await page.setViewportSize(size);
+    const sent = sentChanges(page);
+    const { releaseCount, releaseRemoval, asked } = await holdCountAndRemoval(page);
+    // To remove it, and to leave the count that is not saved.
+    page.on("dialog", (dialog) => void dialog.accept());
+    await more(page, "Gel polish").click();
+    await expect.poll(() => sent).toEqual(["save 15"]);
+    await remove(page, "Gel polish").click();
+    await logOut(page);
+
+    const loggingOut = page.getByRole("status").filter({ hasText: "Logging out…" });
+    await expect(loggingOut).toBeVisible();
+    // Long enough for a log out that does not wait to be sent.
+    await page.waitForTimeout(500);
+    expect(asked).not.toContain("log out");
+    releaseCount();
+    await expect.poll(() => sent).toEqual(["save 15", "remove"]);
+    await page.waitForTimeout(500);
+    expect(asked).not.toContain("log out");
+    releaseRemoval();
+    await expect(page.getByText("You are logged out.")).toBeVisible();
+    expect(asked.filter((what) => what === "log out")).toHaveLength(1);
+
+    await page.getByLabel("Email").fill(owner.email);
+    await page.getByRole("textbox", { name: "Password" }).fill(owner.password);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page.getByRole("navigation", { name: "Screens" })).toBeVisible();
+    expect(await savedItems(page)).toEqual([]);
+  });
+}
+
+test("the list opened again waits for a removal that still waits for a count", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentChanges(page);
+  const { releaseCount, releaseRemoval, asked } = await holdCountAndRemoval(page);
+  page.on("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent).toEqual(["save 15"]);
+  await remove(page, "Gel polish").click();
+  await tab(page, "Sales").click();
+  await openScreen(page, "Inventory");
+  await expect(page.getByText("Loading…")).toBeVisible();
+
+  releaseCount();
+  await expect.poll(() => sent).toEqual(["save 15", "remove"]);
+  // Long enough for a list that does not wait to be asked for.
+  await page.waitForTimeout(500);
+  expect(asked).not.toContain("list");
+  releaseRemoval();
+  await expect(page.getByText("Add your first item")).toBeVisible();
+});
+
 const unconfirmed = "Could not confirm that this is saved. Try again before you change anything.";
 const mayBeSaved = "This item may or may not be saved. Leave anyway?";
 const tryAgain = (page: Page) => page.getByRole("button", { name: "Try again", exact: true });
