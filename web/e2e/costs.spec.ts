@@ -34,6 +34,30 @@ const total = (page: Page) => page.getByRole("paragraph").filter({ hasText: "Tot
 const saved = (page: Page) =>
   page.getByRole("status").filter({ hasText: /All done, it’s in!|Saved, looking good!/ });
 const savedLines = (page: Page) => saved(page).getByRole("paragraph");
+const popup = (page: Page) => page.getByTestId("saved-popup");
+const addButton = (page: Page) => page.getByRole("button", { name: "Add a cost" });
+const gelDots = (page: Page) => page.getByRole("button", { name: /^Actions for Gel/ });
+const cardHeight = async (page: Page) => (await card(page).boundingBox())!.height;
+
+// From here on time passes only when the test says so. Menus need it to run, so they come first.
+async function pauseClock(page: Page) {
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 60_000));
+}
+
+async function expectCentred(page: Page) {
+  const view = page.viewportSize()!;
+  // Measured at its full size, after it has popped in.
+  await expect
+    .poll(async () => {
+      const box = (await popup(page).locator("> div").boundingBox())!;
+      return Math.max(
+        Math.abs(box.x + box.width / 2 - view.width / 2),
+        Math.abs(box.y + box.height / 2 - view.height / 2),
+      );
+    })
+    .toBeLessThan(1);
+}
 
 async function fill(page: Page, fields: { name?: string; amount?: string; day?: string }) {
   if (fields.name !== undefined) await page.getByLabel("Name").fill(fields.name);
@@ -112,7 +136,8 @@ test("a panel says that a new cost is in, until the owner does the next thing", 
     "All done, it’s in!",
     /^Gel and supplies, 486,40\s€$/,
   ]);
-  await expect(saved(page)).toBeFocused();
+  // The form is gone.
+  await expect(addButton(page)).toBeFocused();
 
   for (const next of [
     () => addCost(page),
@@ -171,10 +196,11 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await openCosts(page);
     await addCost(page);
     await fill(page, { name: "Gel", amount: "10" });
+    await pauseClock(page);
     await save(page);
-    await expect(saved(page)).toBeVisible();
+    await expect(popup(page)).toBeVisible();
     const moving = await page.evaluate<string[]>(`(() => {
-      const all = document.querySelectorAll('[role="status"] *');
+      const all = document.querySelectorAll('[data-testid="saved-popup"] *');
       return [...all].map((e) => getComputedStyle(e).animationName).filter((n) => n !== "none");
     })()`);
     expect([...new Set(moving)].sort()).toEqual(
@@ -191,13 +217,16 @@ for (const width of [320, 390]) {
     await addCost(page);
     // The longest name without a place to break, and the largest amount.
     await fill(page, { name: "Gel".repeat(33) + "s", amount: "100000", day: "2027-01-15" });
+    await pauseClock(page);
     await save(page);
-    await expect(savedLines(page).last()).toContainText("in January 2027");
+    await expect(popup(page)).toContainText("in January 2027");
+    await expectCentred(page);
     const outside = await page.evaluate<string[]>(`(() => {
-      const status = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent.includes("All done"));
-      const panel = status.firstElementChild.getBoundingClientRect();
+      const popup = document.querySelector('[data-testid="saved-popup"]');
+      const panel = popup.firstElementChild.getBoundingClientRect();
       const out = [];
-      const walker = document.createTreeWalker(status, NodeFilter.SHOW_TEXT);
+      if (panel.left < 16 - 0.5 || panel.right > innerWidth - 16 + 0.5) out.push("the panel");
+      const walker = document.createTreeWalker(popup, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const range = document.createRange();
         range.selectNodeContents(walker.currentNode);
@@ -211,6 +240,88 @@ for (const width of [320, 390]) {
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
   });
 }
+
+test("a changed cost is confirmed in a pop-up in the middle of the screen for 1 second", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await change(page);
+  await fill(page, { amount: "130" });
+  const before = await cardHeight(page);
+  await pauseClock(page);
+  await save(page);
+  await expect(popup(page)).toContainText("Saved, looking good!");
+  await expect(popup(page)).toContainText(/Gel and supplies, 130,00\s€/);
+  await expectCentred(page);
+  await expect(gelDots(page)).toBeFocused();
+  await expect(card(page)).not.toContainText("Updating");
+  expect(await cardHeight(page)).toBe(before);
+
+  await page.clock.runFor(900);
+  await expect(popup(page)).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(popup(page)).toBeHidden();
+  // A screen reader may still be reading it.
+  await expect(savedLines(page)).toHaveText(["Saved, looking good!", /130,00/]);
+  expect(await cardHeight(page)).toBe(before);
+  await expect(gelDots(page)).toBeFocused();
+});
+
+test("a new cost is confirmed in the pop-up, and nothing under it is blocked", async ({ page }) => {
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Gel", amount: "10" });
+  await pauseClock(page);
+  await save(page);
+  await expect(popup(page)).toContainText("All done, it’s in!");
+  await expectCentred(page);
+  await expect(addButton(page)).toBeFocused();
+  await expect(card(page)).not.toContainText("Updating");
+  const during = await cardHeight(page);
+  await page.clock.runFor(1100);
+  await expect(popup(page)).toBeHidden();
+  expect(await cardHeight(page)).toBe(during);
+
+  // The same words again show it again, for a new second.
+  await addCost(page);
+  await fill(page, { name: "Gel", amount: "10" });
+  await save(page);
+  await expect(popup(page)).toContainText("All done, it’s in!");
+  await expect(card(page)).not.toContainText("Updating");
+  const hit = await page.evaluate<boolean>(`(() => {
+    const box = document.querySelector('[data-testid="saved-popup"] > div').getBoundingClientRect();
+    const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return at.closest('[data-testid="saved-popup"]') !== null;
+  })()`);
+  expect(hit).toBe(false);
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(card(page)).toContainText("No costs in January 2027 yet.");
+  await expect(popup(page)).toBeHidden();
+  await expect(saved(page)).toBeHidden();
+});
+
+test("a cost moved to another month leaves the focus on the message", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await putGel(page);
+  // More below it, so that the page goes on far past the changed one.
+  for (let number = 2; number <= 7; number++) {
+    const response = await page.request.put(`/api/costs/${gelId.slice(0, -1)}${number}`, {
+      data: { ...gel, day: "2027-02-08", name: `Paper ${number}` },
+    });
+    expect(response.status()).toBe(204);
+  }
+  await openCosts(page);
+  await change(page);
+  await fill(page, { day: "2027-01-05" });
+  const scrolled = await page.evaluate<number>("scrollY");
+  await save(page);
+  await expect(costs(page)).toHaveCount(6);
+  await expect(saved(page)).toContainText("in January 2027");
+  await expect(saved(page)).toBeFocused();
+  // Not down to the end of the page.
+  expect(await page.evaluate("scrollY")).toBe(scrolled);
+});
 
 test("the owner changes a cost, and it is not added twice", async ({ page }) => {
   await putGel(page);
@@ -340,7 +451,8 @@ test("after a save without an answer the form keeps what was sent until it is co
   }
   await expect(submit(page)).toHaveText("Try again");
   await submit(page).click();
-  await expect(saved(page)).toBeFocused();
+  await expect(saved(page)).toBeVisible();
+  await expect(addButton(page)).toBeFocused();
 
   await addCost(page);
   await fill(page, { name: "Phone bill", amount: "29,90" });
@@ -582,6 +694,8 @@ test("the window says when the list no longer has its cost, which can still be s
   expect(above).toBeLessThan((await page.getByLabel("Name").boundingBox())!.y);
   await submit(page).click();
   await expect(saved(page)).toContainText("Saved, looking good!");
+  // Its dots were gone when the window closed.
+  await expect(saved(page)).toBeFocused();
   await expect(costs(page)).toHaveText([/Gel/]);
 });
 
