@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { largeWideText, logIn, markedTabs, openScreen, owner, startFresh } from "./test-app.ts";
+import {
+  largeWideText,
+  logIn,
+  logOut,
+  markedTabs,
+  openScreen,
+  owner,
+  startFresh,
+} from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -34,7 +42,7 @@ test("the chosen theme applies at once and is kept on the device", async ({ page
   expect(await background(page)).toBe(aesthetic);
   await expect(barColor(page)).toHaveAttribute("content", "#fcf4f0");
 
-  await page.getByRole("button", { name: "Log out" }).click();
+  await logOut(page);
   await expect(page.getByRole("textbox", { name: "Password" })).toBeVisible();
   expect(await background(page)).toBe(aesthetic);
 

@@ -1,6 +1,6 @@
 import http from "node:http";
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, logOut, startFresh } from "./test-app.ts";
 
 // A slow network: passes everything on to the app, but holds back the answer to the next refresh.
 const slowPort = 4181;
@@ -68,7 +68,7 @@ test("logging out after closing a tab during its refresh is final", async ({ pag
   await startSlowRefresh(page, 1500);
   await page.close();
 
-  await other.getByRole("button", { name: "Log out" }).click();
+  await logOut(other);
   await expect(other.getByText("You are logged out.")).toBeVisible();
   await other.waitForTimeout(2000);
   await other.reload();
@@ -76,7 +76,7 @@ test("logging out after closing a tab during its refresh is final", async ({ pag
 });
 
 test("a visitor who is not logged in never waits for a refresh", async ({ page, context }) => {
-  await page.getByRole("button", { name: "Log out" }).click();
+  await logOut(page);
   await expect(page.getByText("You are logged out.")).toBeVisible();
   let refreshes = 0;
   context.on("request", (request) => {

@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { logIn, logOut, owner, startFresh } from "./test-app.ts";
 
 test.use({ ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } });
 
@@ -59,7 +59,7 @@ async function addManyWorkers(page: Page) {
 const pastTheColumn = `(() => {
   const main = document.querySelector("main");
   const end = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight);
-  return [...main.querySelector("footer").parentElement.querySelectorAll("*")]
+  return [...main.firstElementChild.lastElementChild.querySelectorAll("*")]
     .filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > end + 1)
     .map((e) => e.tagName + " " + e.textContent.slice(0, 40));
 })()`;
@@ -217,8 +217,27 @@ test("the sidebar takes over from the tabs at 1024 px", async ({ page }) => {
 });
 
 test("the owner logs out from the desktop layout", async ({ page }) => {
-  await page.getByRole("button", { name: "Log out" }).click();
+  await logOut(page);
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});
+
+const profile = (page: Page) => page.getByRole("button", { name: "Actions for your profile" });
+const email = (page: Page) => page.getByText(`Logged in as ${owner.email}`);
+
+test("the profile is below the theme in the sidebar, and once on More", async ({ page }) => {
+  const radio = await box(theme(page, "Aesthetic"));
+  const dots = await box(profile(page));
+  expect(dots.y).toBeGreaterThan(radio.y + radio.height);
+  const name = await box(email(page));
+  expect(name.x + name.width).toBeLessThan((await box(title(page, "Sales"))).x);
+  await sidebarLink(page, "Workers").click();
+  await expect(email(page)).toBeVisible();
+
+  await page.goto("/#more");
+  await expect(title(page, "More")).toBeVisible();
+  // Also counts what is hidden.
+  await expect(email(page)).toHaveCount(1);
+  await expect(profile(page)).toHaveCount(1);
 });
 
 async function expectSideBySide(left: Locator, right: Locator) {
@@ -257,4 +276,42 @@ test("Inventory shows its two groups side by side", async ({ page }) => {
       .filter({ has: page.getByRole("list", { name: "Lasts" }) })
       .last(),
   );
+});
+
+test("a failed log out is in view when a long page is scrolled down", async ({ page }) => {
+  await addManyWorkers(page);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await sidebarLink(page, "Workers").click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Worker 29" })).toBeVisible();
+  await title(page, "Workers").hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(title(page, "Workers")).not.toBeInViewport();
+
+  await page.route("**/api/logout", (route) => route.abort());
+  await logOut(page);
+  const message = page.getByRole("alert").filter({ hasText: "that you are logged out" });
+  await expect(message).toBeInViewport({ ratio: 1 });
+  await expect(title(page, "Workers")).not.toBeInViewport();
+
+  await sidebarLink(page, "Sales").click();
+  await expect(title(page, "Sales")).toBeVisible();
+  await expect(message).toHaveCount(0);
+});
+
+test("the whole profile is in view without scrolling at 1280 by 800", async ({ page }) => {
+  await expect(email(page)).toBeInViewport({ ratio: 1 });
+  await expect(profile(page)).toBeInViewport({ ratio: 1 });
+});
+
+test("the sidebar alone says that it is logging out", async ({ page }) => {
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/logout", async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  await logOut(page);
+  await expect(page.getByRole("status").filter({ hasText: "Logging out…" })).toHaveCount(1);
+  answer();
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });

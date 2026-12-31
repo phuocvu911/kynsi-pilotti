@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   expectNailsToFit,
   logIn,
+  logOut,
   narrowPhoneTexts,
   owner,
   startFresh,
@@ -12,12 +13,13 @@ test.beforeEach(startFresh);
 
 test("the owner logs in, stays logged in after a reload, and logs out", async ({ page }) => {
   await logIn(page);
+  await page.getByRole("link", { name: "More", exact: true }).click();
   await expect(page.getByText(`Logged in as ${owner.email}`)).toBeVisible();
 
   await page.reload();
   await expect(page.getByText(`Logged in as ${owner.email}`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Log out" }).click();
+  await logOut(page);
   await expect(page.getByText("You are logged out.")).toBeVisible();
 
   await page.reload();

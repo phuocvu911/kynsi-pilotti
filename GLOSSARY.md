@@ -20,3 +20,4 @@
 - **Lasts**: inventory that is only counted, such as scissors.
 - **Low**: used up inventory with no more left than its warning limit, which the owner sets for each item.
 - **Theme**: how the app looks, Pinky or Aesthetic, chosen for each device.
+- **Profile**: the owner's email and the way to log out, on More on a phone and in the sidebar on a computer.

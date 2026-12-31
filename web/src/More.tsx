@@ -1,4 +1,5 @@
 import { Archive, Boxes, ChevronRight, Percent, ReceiptText, Users } from "lucide-react";
+import type { ReactNode } from "react";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
@@ -28,7 +29,7 @@ const links = [
   { href: "#archive", label: "Archive", line: "Workers who have left, by year", Icon: Archive },
 ];
 
-export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
+export function More({ focusOnOpen, profile }: { focusOnOpen: boolean; profile: ReactNode }) {
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>More</ScreenHeading>
@@ -66,6 +67,7 @@ export function More({ focusOnOpen }: { focusOnOpen: boolean }) {
       <div className={cn(cardClass, "mt-4")}>
         <ThemeChooser />
       </div>
+      <div className={cn(cardClass, "mt-4")}>{profile}</div>
     </>
   );
 }

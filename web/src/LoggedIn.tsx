@@ -15,9 +15,9 @@ import { Costs } from "@/Costs";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Inventory } from "@/Inventory";
 import { Archive } from "@/Archive";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { More } from "@/More";
+import { Profile } from "@/Profile";
 import { Profit } from "@/Profit";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
@@ -126,6 +126,12 @@ export function LoggedIn({
   const wide = "wide" in screens[screen];
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
+  // A failed log out has been said once the owner opens another screen.
+  const [openScreen, setOpenScreen] = useState(current);
+  if (openScreen !== current) {
+    setOpenScreen(current);
+    setFailed(false);
+  }
 
   async function handleLogOut() {
     if (!confirmLeaving()) return;
@@ -143,6 +149,11 @@ export function LoggedIn({
     setSending(false);
     setFailed(true);
   }
+
+  // On More on a phone, and in the sidebar in a wide window. Only one is on the page at a time.
+  const profile = (
+    <Profile email={email} loggingOut={sending} onLogOut={() => void handleLogOut()} />
+  );
 
   return (
     <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12">
@@ -184,14 +195,35 @@ export function LoggedIn({
         </nav>
         {/* More has its own, and two on one page share the radios' name, even when one is hidden. */}
         {screen !== "#more" && (
-          <div className="mt-8 hidden lg:block">
+          <div className="mt-4 hidden lg:flex lg:flex-col lg:gap-3">
             <ThemeChooser />
+            {profile}
           </div>
         )}
       </div>
       <div className={cn("min-w-0 lg:max-w-xl", wide && "xl:max-w-none")}>
-        {/* Nothing can be typed that logging out would lose. */}
-        <div inert={sending}>
+        {/* Stays at the top of the window, as the profile may be out of sight. The backgrounds keep
+            what scrolls under it from showing through. */}
+        <div className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-10">
+          {/* A phone has the profile on More only, so other screens say it here. A wide window has
+              it in the sidebar. The live region stays on the page while empty, or screen readers
+              miss what comes into it. */}
+          <div aria-live="polite" className="lg:hidden">
+            {sending && screen !== "#more" && (
+              <p role="status" className="mb-4 rounded-xl border bg-card px-4 py-3 font-medium">
+                Logging out…
+              </p>
+            )}
+          </div>
+          {failed && (
+            <div className="mb-4 rounded-xl bg-background">
+              <ErrorMessage>Could not confirm that you are logged out. Try again.</ErrorMessage>
+            </div>
+          )}
+        </div>
+        {/* Nothing can be typed that logging out would lose. Nothing can be typed on More, and its
+            profile says that it is logging out. */}
+        <div inert={sending && screen !== "#more"}>
           {/* A new one for another address, so that a tab does not keep the month a link named. */}
           <Screen
             key={current}
@@ -199,27 +231,9 @@ export function LoggedIn({
             confirmLeaving={confirmLeaving}
             onUnsavedChange={onUnsavedChange}
             onLoginEnded={onLoginEnded}
+            profile={profile}
           />
         </div>
-        <footer className="mt-10 flex flex-col gap-4 text-center lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:border-t lg:pt-6 lg:text-left">
-          <p className="text-sm text-muted-foreground wrap-anywhere lg:min-w-0 lg:flex-1">
-            Logged in as {email}
-          </p>
-          {failed && (
-            <div className="lg:order-last lg:w-full">
-              <ErrorMessage>Could not confirm that you are logged out. Try again.</ErrorMessage>
-            </div>
-          )}
-          <Button
-            variant="outline"
-            disabled={sending}
-            focusableWhenDisabled
-            className="h-12 w-full border-input bg-card rounded-xl text-base aria-disabled:opacity-50 lg:w-auto lg:px-6"
-            onClick={() => void handleLogOut()}
-          >
-            {sending ? "Logging out…" : "Log out"}
-          </Button>
-        </footer>
       </div>
     </div>
   );

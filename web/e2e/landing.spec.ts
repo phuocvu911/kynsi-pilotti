@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { emptyDatabase, largeWideText, logIn, owner, startFresh } from "./test-app.ts";
+import { emptyDatabase, largeWideText, logIn, logOut, owner, startFresh } from "./test-app.ts";
 
 const slogan = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Salon sums, done with care." });
@@ -69,7 +69,7 @@ test.describe("with the owner's login", () => {
     await page.goto("/");
     await expect(sales(page)).toBeVisible();
 
-    await page.getByRole("button", { name: "Log out" }).click();
+    await logOut(page);
     await expect(page.getByText("You are logged out.")).toBeFocused();
     await expect(password(page)).toBeVisible();
 

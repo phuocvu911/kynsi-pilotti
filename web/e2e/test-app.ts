@@ -74,6 +74,17 @@ export async function chooseAction(page: Page, row: string | RegExp, action: str
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
+// A window wide enough for the sidebar, which has the profile on every screen.
+export const wideWindow = { width: 1280, height: 800 };
+
+// A wide window has the profile in the sidebar. A phone has it on More.
+export async function logOut(page: Page) {
+  if (page.viewportSize()!.width < 1024) {
+    await page.getByRole("link", { name: "More", exact: true }).click();
+  }
+  await chooseAction(page, "Actions for your profile", "Log out");
+}
+
 // Fonts differ between computers: Linux and many Android phones draw the same text wider than a
 // Mac. The headings' font comes with the app, so it is the same everywhere.
 export const largeWideText =
