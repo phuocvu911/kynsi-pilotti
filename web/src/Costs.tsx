@@ -1,8 +1,9 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionsMenu } from "@/ActionsMenu";
 import { fetchCosts, removeCost, type Cost } from "@/api";
 import { CostForm } from "@/CostForm";
 import { ErrorMessage } from "@/ErrorMessage";
+import { FormDialog } from "@/FormDialog";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatMonth, today } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
@@ -30,7 +31,7 @@ export function Costs({
   const { thisMonth, month, changeMonth, data, dataFailed, updating, reload, retry, changed } =
     useMonth(fetchCosts, onLoginEnded);
   // One form at a time, so that only one can hold something unsaved. A cost is kept as it was
-  // when its form was opened, to keep the form on the screen if the list loses it.
+  // when its form was opened, so its window stays if the list loses it.
   const [openForm, setOpenForm] = useState<Cost | "new" | null>(null);
   const [sending, setSending] = useState(false);
   // What the last thing done came to.
@@ -38,21 +39,24 @@ export function Costs({
   // A removal that got no answer.
   const [removing, setRemoving] = useState<string | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  // Counts the saves of a change. The message can have the focus only once the window is gone.
+  const [changesSaved, setChangesSaved] = useState(0);
+  useEffect(() => {
+    if (changesSaved > 0) statusRef.current?.focus();
+  }, [changesSaved]);
 
-  const openId = typeof openForm === "object" ? openForm?.id : undefined;
+  const changing = typeof openForm === "object" ? openForm : null;
 
   if (removing && typeof data === "object" && !data.some((cost) => cost.id === removing)) {
     setRemoving(null);
     setDone("Removed");
-    // Saving its form would bring the cost back.
-    if (openId === removing) setOpenForm(null);
   }
 
   function toggle(form: Cost | "new") {
     if (sending || !confirmLeaving()) return;
     setDone(null);
     setRemoving(null);
-    const same = form === "new" ? openForm === "new" : openId === form.id;
+    const same = form === "new" ? openForm === "new" : changing?.id === form.id;
     setOpenForm(same ? null : form);
   }
 
@@ -66,7 +70,8 @@ export function Costs({
     );
     setOpenForm(null);
     // The form is gone.
-    statusRef.current?.focus();
+    if (changing) setChangesSaved((count) => count + 1);
+    else statusRef.current?.focus();
   }
 
   async function handleRemove(cost: Cost) {
@@ -83,7 +88,6 @@ export function Costs({
     changed();
     if (result === "failed") setRemoving(cost.id);
     else {
-      if (openId === cost.id) setOpenForm(null);
       setDone("Removed");
       // The button that had the focus is gone.
       statusRef.current?.focus();
@@ -100,7 +104,6 @@ export function Costs({
     },
     onUnsavedChange,
     onSaved: handleSaved,
-    onFocusLost: () => statusRef.current?.focus(),
     onSent: changed,
     onLoginEnded,
   };
@@ -151,21 +154,12 @@ export function Costs({
             {data.length === 0 && (
               <p className="font-medium">No costs in {formatMonth(month)} yet.</p>
             )}
-            {(data.length > 0 || openId !== undefined) && (
+            {data.length > 0 && (
               <CostList
                 costs={data}
-                opened={typeof openForm === "object" ? openForm : null}
                 sending={sending}
-                onToggle={toggle}
+                onChange={toggle}
                 onRemove={(cost) => void handleRemove(cost)}
-                renderForm={(cost) => (
-                  <CostForm
-                    formId={`cost-${cost.id}`}
-                    cost={cost}
-                    newDay={cost.day}
-                    {...formProps}
-                  />
-                )}
               />
             )}
             {removing && (
@@ -187,6 +181,7 @@ export function Costs({
               <CostForm
                 formId="new-cost"
                 newDay={month === thisMonth ? today() : `${month}-01`}
+                onFocusLost={() => statusRef.current?.focus()}
                 {...formProps}
               />
             )}
@@ -202,88 +197,85 @@ export function Costs({
           {done}
         </div>
       </section>
+      {changing && (
+        <FormDialog
+          key={changing.id}
+          title={`Change ${changing.name}`}
+          busy={sending}
+          onClose={() => toggle(changing)}
+          // The dots are gone if the list has lost the cost.
+          returnFocus={() => document.getElementById(dotsId(changing)) ?? statusRef.current}
+        >
+          <CostForm
+            formId={`cost-${changing.id}`}
+            cost={changing}
+            newDay={changing.day}
+            // The window says where the focus goes.
+            onFocusLost={() => {}}
+            {...formProps}
+          />
+        </FormDialog>
+      )}
     </>
   );
 }
+
+const dotsId = ({ id }: Cost) => `cost-actions-${id}`;
 
 const describe = ({ name, day, amountCents }: Cost) =>
   `${name}, ${formatDate(day)}, ${formatEuros(amountCents)}`;
 
 function CostList({
   costs,
-  opened,
   sending,
-  onToggle,
+  onChange,
   onRemove,
-  renderForm,
 }: {
   costs: Cost[];
-  // The cost whose form is open.
-  opened: Cost | null;
   sending: boolean;
-  onToggle: (cost: Cost) => void;
+  onChange: (cost: Cost) => void;
   onRemove: (cost: Cost) => void;
-  renderForm: (cost: Cost) => ReactNode;
 }) {
   // Whole cents, so the total is exact.
   const total = costs.reduce((sum, { amountCents }) => sum + amountCents, 0);
-  // The list can arrive without it, such as after a change of its day that got no answer. Its form
-  // must not close, so it is shown above the others, and is not counted.
-  const missing = opened && !costs.some(({ id }) => id === opened.id) ? opened : null;
   return (
     <>
       <ul role="list" aria-label="Costs" className="-my-3 divide-y">
-        {(missing ? [missing, ...costs] : costs).map((cost) => {
+        {costs.map((cost) => {
           const { id, day, name, amountCents, vatBasisPoints } = cost;
-          const open = opened?.id === id;
           return (
             <li key={id} className="flex flex-col gap-1 py-3">
               <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-lg">
                 <span className="grow basis-16 font-medium wrap-anywhere">{name}</span>{" "}
-                {cost !== missing && (
-                  <span className={cn("ml-auto shrink-0 font-semibold tabular-nums", amountClass)}>
-                    {formatEuros(amountCents)}
-                  </span>
-                )}
+                <span className={cn("ml-auto shrink-0 font-semibold tabular-nums", amountClass)}>
+                  {formatEuros(amountCents)}
+                </span>
               </p>
               <div className="flex flex-wrap items-center justify-between gap-x-3">
                 <p className="grow basis-24 text-sm text-muted-foreground">
-                  {cost === missing ? (
-                    "Not in this month’s list now."
-                  ) : (
-                    <>
-                      <span className="block">{formatDate(day)}</span>
-                      <span className="block">VAT {formatPercentage(vatBasisPoints)}</span>
-                    </>
-                  )}
+                  <span className="block">{formatDate(day)}</span>
+                  <span className="block">VAT {formatPercentage(vatBasisPoints)}</span>
                 </p>
                 <div className="ml-auto">
                   <ActionsMenu
+                    id={dotsId(cost)}
                     label={`Actions for ${describe(cost)}`}
                     disabled={sending}
                     actions={[
-                      {
-                        label: open ? "Close the form" : "Change",
-                        onSelect: () => onToggle(cost),
-                      },
-                      ...(cost === missing
-                        ? []
-                        : [{ label: "Remove", destructive: true, onSelect: () => onRemove(cost) }]),
+                      { label: "Change", onSelect: () => onChange(cost) },
+                      { label: "Remove", destructive: true, onSelect: () => onRemove(cost) },
                     ]}
                   />
                 </div>
               </div>
-              {open && <div className="pt-3">{renderForm(cost)}</div>}
             </li>
           );
         })}
       </ul>
-      {costs.length > 0 && (
-        <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-4">
-          <span className="font-medium">Total with VAT</span>{" "}
-          <span className={totalClass}>{formatEuros(total)}</span>
-        </p>
-      )}
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-4">
+        <span className="font-medium">Total with VAT</span>{" "}
+        <span className={totalClass}>{formatEuros(total)}</span>
+      </p>
     </>
   );
 }

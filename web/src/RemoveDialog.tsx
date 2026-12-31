@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate, formatMonth, today } from "@/lib/day";
-import { inputClass } from "@/lib/styles";
+import { dialogClass, inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
 // Asks before a worker is removed, and for their last day. Cancel has the focus, so that neither
@@ -107,7 +107,7 @@ export function RemoveDialog({
         event.preventDefault();
         if (!sending) onCancel();
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(24rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-card p-[24px] text-card-foreground shadow-xl backdrop:bg-black/50"
+      className={dialogClass}
     >
       <div className="flex flex-col gap-4">
         <h2 id="remove-title" className="text-lg font-semibold wrap-anywhere">

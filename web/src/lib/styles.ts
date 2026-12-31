@@ -16,3 +16,7 @@ export const totalClass =
 
 // For the other amounts, which stay smaller than the total.
 export const amountClass = "text-[length:min(1em,6.5vw)] whitespace-nowrap";
+
+// A window over the page, which scrolls by itself on a short screen.
+export const dialogClass =
+  "m-auto max-h-[calc(100dvh-2rem)] w-[min(24rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-card p-[24px] text-card-foreground shadow-xl backdrop:bg-black/50";
