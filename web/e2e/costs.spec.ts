@@ -528,14 +528,15 @@ const removed = (page: Page) => page.getByRole("status").filter({ hasText: "Remo
 test("a save of a cost whose removal got no answer is not lost from sight", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  await change(page);
   const sendList = await removeGelUnanswered(page);
+  await change(page);
   await fill(page, { amount: "130" });
   const answerSave = await hold(page, "**/api/costs/*-*-*-*-*");
   await save(page);
   await expect(submit(page)).toHaveText("Sending…");
   sendList();
-  await expect(card(page)).toContainText("Not in this month’s list now.");
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(amountField(page)).toHaveValue("130");
   await expect(removed(page)).toBeHidden();
   answerSave();
   await expect(saved(page)).toContainText("Saved, looking good!");
@@ -565,23 +566,24 @@ test("a removal that turns out to have worked leaves the form of another cost op
   await openCosts(page);
   await addCost(page);
   await fill(page, { name: "Phone bill", amount: "29,90" });
-  await save(page);
-  await change(page, /^Actions for Phone bill/);
   const sendList = await removeGelUnanswered(page);
   sendList();
   await expect(removed(page)).toBeVisible();
   await expect(page.getByLabel("Name")).toHaveValue("Phone bill");
 });
 
-test("the focus does not get lost when a form closes by itself", async ({ page }) => {
+test("the focus does not get lost when the changed cost is gone from the list", async ({
+  page,
+}) => {
   await putGel(page);
   await openCosts(page);
-  await change(page);
   const sendList = await removeGelUnanswered(page);
-  await page.getByLabel("Name").focus();
+  await change(page);
   sendList();
-  await expect(page.getByLabel("Name")).toBeHidden();
-  await expect(removed(page)).toBeFocused();
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(card(page).getByRole("status").last()).toBeFocused();
 });
 
 test("removing again what is already gone counts as removed", async ({ page }) => {
@@ -640,6 +642,7 @@ test("leaving asks before typed text is lost", async ({ page }) => {
   await change(page);
   await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
   // Nothing was changed, so nothing is asked.
+  await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Previous month" }).click();
   await expect(card(page)).toContainText("No costs in January 2027 yet.");
 });
@@ -835,13 +838,9 @@ test("a cost's menu works by keyboard", async ({ page }) => {
   await expect(menu(page).getByRole("menuitem", { name: "Change" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
-  await expect(trigger(page)).toBeFocused();
+  await expect(page.getByLabel("Name")).toBeFocused();
 
-  // While its form is open, the same item closes it.
-  await page.keyboard.press("Enter");
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Close the form", "Remove"]);
-  await expect(menu(page).getByRole("menuitem", { name: "Close the form" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByLabel("Name")).toBeHidden();
   await expect(trigger(page)).toBeFocused();
 
