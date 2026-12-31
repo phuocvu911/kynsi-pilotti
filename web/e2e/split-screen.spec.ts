@@ -77,6 +77,7 @@ test("a first percentage set from a month covers that month", async ({ page }) =
   await page.getByLabel("Percentage", { exact: true }).fill("50");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("50 % since 1 Jan 2027")).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   await openSplit(page);
   await page.getByRole("button", { name: "Previous month" }).click();

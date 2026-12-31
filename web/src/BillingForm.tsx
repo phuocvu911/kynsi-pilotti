@@ -52,6 +52,7 @@ export function BillingForm({
   id,
   workerId,
   details,
+  onSendingChange,
   onUnsavedChange,
   onSaved,
   onSent,
@@ -60,6 +61,7 @@ export function BillingForm({
   id: string;
   workerId?: number;
   details: Business | Renter | null;
+  onSendingChange: (sending: boolean) => void;
   onUnsavedChange: (unsaved: boolean) => void;
   onSaved: () => void;
   // Gets the details once they are saved. The server may also have saved them when its answer got lost.
@@ -86,6 +88,11 @@ export function BillingForm({
     onUnsavedChange(unsaved);
     return () => onUnsavedChange(false);
   }, [unsaved, onUnsavedChange]);
+
+  useEffect(() => {
+    onSendingChange(sending);
+    return () => onSendingChange(false);
+  }, [sending, onSendingChange]);
 
   function refuse(field: Field) {
     setError({ field, text: fieldErrors[field] });

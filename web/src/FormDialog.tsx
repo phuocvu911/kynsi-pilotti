@@ -8,16 +8,19 @@ export function FormDialog({
   busy,
   onClose,
   returnFocus,
+  closeLabel = "Cancel",
   children,
 }: {
   // What is changed.
   title: string;
   // Something is on its way, so the window stays.
   busy: boolean;
-  // Cancel or Escape. It may ask first, and keep the window.
+  // The button below the form, or Escape. It may ask first, and keep the window.
   onClose: () => void;
   // What opened the window, to have the focus again when it goes.
   returnFocus: () => HTMLElement | null;
+  // "Close" where the window stays after a save.
+  closeLabel?: string;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -78,7 +81,7 @@ export function FormDialog({
           className="h-12 w-full shrink-0 rounded-xl border-input bg-card text-base aria-disabled:opacity-50"
           onClick={close}
         >
-          Cancel
+          {closeLabel}
         </Button>
       </div>
     </dialog>

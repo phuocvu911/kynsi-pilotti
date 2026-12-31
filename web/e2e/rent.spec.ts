@@ -262,17 +262,16 @@ test("leaving asks before typed details are lost", async ({ page }) => {
   await page.getByRole("button", { name: "Change details for Anh" }).click();
   await page.getByLabel("City").fill("Turku");
   for (const leave of [
-    page.getByRole("button", { name: "Close the form" }),
-    page.getByRole("button", { name: "Change business details" }),
-    page.getByRole("button", { name: "Next month" }),
-    page.getByRole("link", { name: "More", exact: true }),
+    () => page.getByRole("button", { name: "Cancel", exact: true }).click(),
+    () => page.keyboard.press("Escape"),
+    () => page.goBack(),
   ]) {
     let question = "";
     page.once("dialog", (dialog) => {
       question = dialog.message();
       void dialog.dismiss();
     });
-    await leave.click();
+    await leave();
     await expect.poll(() => question).toContain("Leave without saving it?");
     await expect(page.getByLabel("City")).toHaveValue("Turku");
   }

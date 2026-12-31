@@ -68,6 +68,12 @@ export function Profit({
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const ratesHeadingRef = useRef<HTMLHeadingElement>(null);
+  const toggle = () => {
+    if (confirmLeaving()) setOpen((previous) => !previous);
+  };
+  const ratesWarning = ratesFailed && (
+    <OutdatedWarning what="The employer cost rate" onRetry={reload} />
+  );
 
   return (
     <>
@@ -131,18 +137,17 @@ export function Profit({
               </p>
               {rates ? (
                 <>
-                  {ratesFailed && (
-                    <OutdatedWarning what="The employer cost rate" onRetry={reload} />
-                  )}
+                  {/* The window covers this, so it says it there instead. */}
+                  {!open && ratesWarning}
                   <PercentageSetting
                     of="employerCosts"
                     list={rates}
+                    warning={ratesWarning}
                     onSave={saveEmployerCostRate}
                     onRemove={removeEmployerCostRate}
                     open={open}
-                    onToggle={() => {
-                      if (confirmLeaving()) setOpen((previous) => !previous);
-                    }}
+                    onToggle={toggle}
+                    onClose={toggle}
                     sending={sending}
                     onSendingChange={setSending}
                     onUnsavedChange={onUnsavedChange}

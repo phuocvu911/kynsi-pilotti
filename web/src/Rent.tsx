@@ -12,6 +12,7 @@ import {
 } from "@/api";
 import { BillingForm } from "@/BillingForm";
 import { ErrorMessage } from "@/ErrorMessage";
+import { FormDialog } from "@/FormDialog";
 import { Button } from "@/components/ui/button";
 import { addMonths, formatMonth, today } from "@/lib/day";
 import { describeState, openInvoice } from "@/lib/invoice";
@@ -218,6 +219,7 @@ export function Rent({
                           key={`details-${month}`}
                           title={nameOf(renter)}
                           what={`details for ${renter.name}`}
+                          formTitle={`Details for ${renter.name}`}
                           workerId={renter.id}
                           details={renter.details}
                           {...detailsProps(renter.id)}
@@ -258,6 +260,7 @@ export function Rent({
               key={month}
               title="Your business"
               what="business details"
+              formTitle="Your business details"
               details={loaded.business}
               {...detailsProps("business")}
             >
@@ -286,10 +289,11 @@ function describeRent(renter: Renter): string {
   return `${formatEuros(renter.rentCents)}${describeVat(renter)}`;
 }
 
-// The details on invoices, and a form that opens below them to change them.
+// The details on invoices, and a form in a pop-up window to change them.
 function Details({
   title,
   what,
+  formTitle,
   open,
   onToggle,
   onSaved,
@@ -298,13 +302,15 @@ function Details({
 }: {
   title: string;
   what: string;
+  formTitle: string;
   open: boolean;
   onToggle: () => void;
   children: React.ReactNode;
-} & Omit<React.ComponentProps<typeof BillingForm>, "id">) {
+} & Omit<React.ComponentProps<typeof BillingForm>, "id" | "onSendingChange">) {
   const formId = `details-${formProps.workerId ?? "business"}`;
   const toggleRef = useRef<HTMLButtonElement>(null);
   const [saved, setSaved] = useState(false);
+  const [sending, setSending] = useState(false);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -315,8 +321,7 @@ function Details({
         <Button
           ref={toggleRef}
           variant="outline"
-          aria-expanded={open}
-          aria-controls={open ? formId : undefined}
+          aria-haspopup="dialog"
           className={cn(
             outlineClass,
             "ml-auto h-auto min-h-11 max-w-full shrink py-2 whitespace-normal",
@@ -326,30 +331,28 @@ function Details({
             onToggle();
           }}
         >
-          {open ? (
-            <>
-              Close<span className="sr-only"> the form</span>
-            </>
-          ) : (
-            <>
-              {formProps.details ? "Change" : "Enter"}
-              <span className="sr-only"> {what}</span>
-              {!formProps.details && <span aria-hidden="true"> details</span>}
-            </>
-          )}
+          {formProps.details ? "Change" : "Enter"}
+          <span className="sr-only"> {what}</span>
+          {!formProps.details && <span aria-hidden="true"> details</span>}
         </Button>
       </div>
       {open && (
-        <BillingForm
-          {...formProps}
-          id={formId}
-          onSaved={() => {
-            onSaved();
-            setSaved(true);
-            // The form that had the focus is gone.
-            toggleRef.current?.focus();
-          }}
-        />
+        <FormDialog
+          title={formTitle}
+          busy={sending}
+          onClose={onToggle}
+          returnFocus={() => toggleRef.current}
+        >
+          <BillingForm
+            {...formProps}
+            id={formId}
+            onSendingChange={setSending}
+            onSaved={() => {
+              onSaved();
+              setSaved(true);
+            }}
+          />
+        </FormDialog>
       )}
       {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
       <p role="status" className="font-medium empty:-mt-4">

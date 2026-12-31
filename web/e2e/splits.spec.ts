@@ -166,9 +166,10 @@ test("a typed percentage is not dropped without a question", async ({ page }) =>
     questions++;
     void dialog.dismiss();
   });
-  await chooseAction(page, "Actions for Minna", "Close percentage");
-  await chooseAction(page, "Actions for Liisa", "Set percentage");
-  await page.getByRole("link", { name: "Sales" }).click();
+  // The window covers the page, so it is left by its button, Escape and going back.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.goBack();
   await expect.poll(() => questions).toBe(3);
   await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("50");
 
@@ -177,7 +178,7 @@ test("a typed percentage is not dropped without a question", async ({ page }) =>
   await page.getByLabel("Percentage", { exact: true }).fill("5");
   await expect(page.getByText("Saved", { exact: true })).toBeHidden();
   await page.getByLabel("Percentage", { exact: true }).fill("");
-  await chooseAction(page, "Actions for Minna", "Close percentage");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByLabel("Percentage", { exact: true })).toBeHidden();
   expect(questions).toBe(3);
 });

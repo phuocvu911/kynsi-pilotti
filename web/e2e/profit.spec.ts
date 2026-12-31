@@ -144,7 +144,7 @@ test("missing employer costs are set on the same screen", async ({ page }) => {
   await card(page).getByRole("button", { name: "Set the employer costs", exact: true }).click();
   await expect(employerCard(page).getByRole("heading")).toBeFocused();
   await page.getByRole("button", { name: "Set employer cost rate" }).click();
-  await page.getByLabel("Percentage").fill("20");
+  await page.getByLabel("Percentage", { exact: true }).fill("20");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(result(page)).toContainText("1 150,00 €");
 });
@@ -155,7 +155,7 @@ test("the owner changes the employer costs from a day", async ({ page }) => {
   await expect(employerCard(page)).toContainText("On top of pay, for pension and insurances.");
   await expect(employerCard(page)).toContainText("20 % since 1 Jan 2000");
   await page.getByRole("button", { name: "Change employer cost rate" }).click();
-  await page.getByLabel("Percentage").fill("30");
+  await page.getByLabel("Percentage", { exact: true }).fill("30");
   await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-01-01");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(employerCard(page)).toContainText("30 % since 1 Jan 2027");
@@ -174,24 +174,21 @@ test("the owner changes the employer costs from a day", async ({ page }) => {
 test("leaving asks before a typed employer cost rate is lost", async ({ page }) => {
   await openProfit(page);
   await page.getByRole("button", { name: "Change employer cost rate" }).click();
-  await page.getByLabel("Percentage").fill("22");
+  await page.getByLabel("Percentage", { exact: true }).fill("22");
   for (const leave of [
-    page.getByRole("button", { name: "Close employer cost rate" }),
-    page.getByRole("link", { name: "More", exact: true }),
+    () => page.getByRole("button", { name: "Close", exact: true }).click(),
+    () => page.keyboard.press("Escape"),
+    () => page.goBack(),
   ]) {
     let question = "";
     page.once("dialog", (dialog) => {
       question = dialog.message();
       void dialog.dismiss();
     });
-    await leave.click();
+    await leave();
     await expect.poll(() => question).toContain("Leave without saving it?");
-    await expect(page.getByLabel("Percentage")).toHaveValue("22");
+    await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("22");
   }
-  // The rate is not about the month, so looking at another one keeps it.
-  await page.getByRole("button", { name: "Previous month" }).click();
-  await expect(card(page)).toContainText("December 2026");
-  await expect(page.getByLabel("Percentage")).toHaveValue("22");
 });
 
 test("an estimate that can't be loaded can be tried again", async ({ page }) => {
@@ -218,16 +215,16 @@ const changeEmployerCosts = (page: Page) =>
   page.getByRole("button", { name: "Change employer cost rate" }).click();
 
 async function saveThirtyPercent(page: Page) {
-  await page.getByLabel("Percentage").fill("30");
+  await page.getByLabel("Percentage", { exact: true }).fill("30");
   await page.getByRole("button", { name: "Save", exact: true }).click();
 }
 
 test("a saved rate is shown when the estimate can't be loaded", async ({ page }) => {
   await openProfit(page);
-  await changeEmployerCosts(page);
   await page.route("**/api/profit/2026-12", (route) => route.abort());
   await page.getByRole("button", { name: "Previous month" }).click();
   await expect(card(page)).toContainText("can’t be shown right now");
+  await changeEmployerCosts(page);
   await saveThirtyPercent(page);
   await expect(employerCard(page)).toContainText("30 % since 1 Jan 2027");
 });
@@ -245,6 +242,7 @@ test("a fresh estimate is shown when the rates can't be loaded again", async ({ 
   );
 
   await page.unroute("**/api/employer-cost-rates");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await employerCard(page).getByRole("button", { name: "Try again" }).click();
   await expect(employerCard(page)).toContainText("30 % since 1 Jan 2027");
   await expect(page.getByRole("alert")).toBeHidden();
@@ -256,11 +254,12 @@ test("an estimate that is not loaded again after a change says so", async ({ pag
   await expect(result(page)).toContainText("1 150,00 €");
   await page.getByRole("button", { name: "Change employer cost rate" }).click();
   await page.route("**/api/profit/2027-01", (route) => route.abort());
-  await page.getByLabel("Percentage").fill("30");
+  await page.getByLabel("Percentage", { exact: true }).fill("30");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card(page).getByRole("alert")).toHaveText("This estimate may be out of date.");
   await expect(result(page)).toContainText("1 150,00 €");
   await page.unroute("**/api/profit/2027-01");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await card(page).getByRole("button", { name: "Try again" }).click();
   await expect(result(page)).toContainText("1 005,00 €");
 });
@@ -355,3 +354,26 @@ for (const width of [320, 390]) {
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
   });
 }
+
+test("the rate's window says when the rates are out of date, and can load them again", async ({
+  page,
+}) => {
+  await send(page, "put", "/api/employer-cost-rates/2026-01-01", { basisPoints: 2000 });
+  await openProfit(page);
+  await changeEmployerCosts(page);
+  const dialog = page.getByRole("dialog");
+  const entries = dialog.getByRole("list", { name: "Employer cost rates" }).getByRole("listitem");
+  // The one saved here and the one every salon starts with.
+  await expect(entries).toHaveCount(2);
+  await page.route("**/api/employer-cost-rates", (route) => route.abort());
+  page.once("dialog", (question) => void question.accept());
+  await dialog.getByRole("button", { name: "Remove 20 % from 1 Jan 2026" }).click();
+
+  await expect(dialog.getByRole("status")).toHaveText("Removed");
+  await expect(dialog.getByRole("alert")).toHaveText("The employer cost rate may be out of date.");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await page.unroute("**/api/employer-cost-rates");
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(entries).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

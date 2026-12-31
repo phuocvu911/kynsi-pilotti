@@ -249,9 +249,8 @@ test("a worker's actions are only in their menu", async ({ page }) => {
 test("the focus goes where a worker's action leads", async ({ page }) => {
   await openScreen(page, "Workers");
   await chooseAction(page, "Actions for Minna", "Set percentage");
-  await expect(page.getByLabel("Percentage", { exact: true })).toBeVisible();
-  await expect(trigger(page, "Minna")).toBeFocused();
-  await chooseAction(page, "Actions for Minna", "Close percentage");
+  await expect(page.getByLabel("Percentage", { exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByLabel("Percentage", { exact: true })).toBeHidden();
   await expect(trigger(page, "Minna")).toBeFocused();
 
@@ -264,18 +263,16 @@ test("the focus goes where a worker's action leads", async ({ page }) => {
   await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();
 });
 
-test("keeping a typed percentage leaves the focus on the dots", async ({ page }) => {
+test("a typed percentage stays when its window is not given up", async ({ page }) => {
   await openScreen(page, "Workers");
   await chooseAction(page, "Actions for Minna", "Set percentage");
   await page.getByLabel("Percentage", { exact: true }).fill("50");
-  for (const action of ["Change name", "Remove"]) {
-    // Change name asks about the percentage, and so does Remove.
-    page.once("dialog", (question) => void question.dismiss());
-    await chooseAction(page, "Actions for Minna", action);
-    await expect(page.getByRole("menu")).toBeHidden();
-    await expect(trigger(page, "Minna")).toBeFocused();
-    await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("50");
-  }
+  page.once("dialog", (question) => void question.dismiss());
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("50");
+  page.once("dialog", (question) => void question.accept());
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(trigger(page, "Minna")).toBeFocused();
 });
 
 for (const { text, css } of narrowPhoneTexts) {
@@ -293,3 +290,34 @@ for (const { text, css } of narrowPhoneTexts) {
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
   });
 }
+
+test("a percentage's window says when the list is out of date, and can load it again", async ({
+  page,
+}) => {
+  const saved = await page.request.put("/api/splits/2026-01-01/1", {
+    data: { basisPoints: 5000 },
+  });
+  expect(saved.ok()).toBe(true);
+  await openScreen(page, "Workers");
+  await chooseAction(page, "Actions for Minna", "Change percentage");
+  const window = dialog(page);
+  const entries = window.getByRole("list", { name: "Percentages" }).getByRole("listitem");
+  await expect(entries).toHaveCount(1);
+  await page.route("**/api/splits", (route) => route.abort());
+  page.once("dialog", (question) => void question.accept());
+  await window.getByRole("button", { name: /^Remove 50 %/ }).click();
+
+  await expect(window.getByRole("status")).toHaveText("Removed");
+  await expect(window.getByRole("alert")).toHaveText("This list may be out of date.");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  // Also on the screen once the window is closed.
+  await window.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("This list may be out of date.");
+
+  await chooseAction(page, "Actions for Minna", "Change percentage");
+  await expect(window.getByRole("alert")).toHaveText("This list may be out of date.");
+  await page.unroute("**/api/splits");
+  await window.getByRole("button", { name: "Try again" }).click();
+  await expect(entries).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

@@ -63,9 +63,10 @@ test("the month of a removed employee can still be closed", async ({ page }) => 
   // Their percentage is not on the workers screen any more, so it is set here.
   await page.getByRole("button", { name: "Set percentage for Minna" }).click();
   await expect(page.getByLabel("From")).toHaveValue("2026-11-01");
-  await page.getByLabel("Percentage").fill("50");
+  await page.getByLabel("Percentage", { exact: true }).fill("50");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(shares).toContainText("39,84");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Close November 2026" }).click();
@@ -123,22 +124,21 @@ async function openSplitOfNovember(page: Page) {
   await page.getByRole("button", { name: "Previous month" }).click();
 }
 
-test("saving one removed employee's percentage keeps the warning for the other", async ({
+test("saving a removed employee's percentage keeps the warning for a correction", async ({
   page,
 }) => {
+  await send(page, "put", "closed-months/2026-10", { shares: [] });
   await twoRemovedWithoutPercentage(page);
   await openSplitOfNovember(page);
+  await page.getByRole("button", { name: "Correct a closed month" }).click();
+  await page.getByLabel("Amount with VAT").fill("10");
   const shares = page.getByRole("list", { name: "Shares" }).getByRole("listitem");
-  const minna = shares.filter({ hasText: "Minna" });
   const sofia = shares.filter({ hasText: "Sofia" });
-  await minna.getByRole("button", { name: "Set percentage for Minna" }).click();
-  await minna.getByRole("textbox", { name: "Percentage" }).fill("50");
-  // Opening the second asks about the first, which stays open with what was typed.
-  page.once("dialog", (question) => void question.accept());
   await sofia.getByRole("button", { name: "Set percentage for Sofia" }).click();
-  await sofia.getByLabel("Percentage").fill("40");
+  await sofia.getByLabel("Percentage", { exact: true }).fill("40");
   await sofia.getByRole("button", { name: "Save", exact: true }).click();
   await expect(sofia).toContainText("31,87");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   let asked = "";
   page.once("dialog", (question) => {
@@ -299,7 +299,7 @@ test("a percentage dated before the month says which earlier months it changes",
   await expect(minna).not.toContainText("This changes pay");
 });
 
-test("closing a month asks before dropping a typed percentage", async ({ page }) => {
+test("closing the window asks before dropping a typed percentage", async ({ page }) => {
   await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
   await send(page, "put", "splits/2026-11-01/1", { basisPoints: 5000 });
   await remove(page, 1);
@@ -313,7 +313,8 @@ test("closing a month asks before dropping a typed percentage", async ({ page })
     asked.push(question.message());
     void question.dismiss();
   });
-  await page.getByRole("button", { name: "Close November 2026" }).click();
+  // The window covers the button that closes the month.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   await expect.poll(() => asked).toHaveLength(1);
   expect(asked[0]).toContain("not saved");
@@ -330,4 +331,67 @@ test("the form does not start on a percentage from after the last day", async ({
   await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
 
   await expect(minna.getByLabel("From")).toHaveValue("2026-11-01");
+});
+
+test("a removed employee's percentage asks only about what closing it would lose", async ({
+  page,
+}) => {
+  await send(page, "put", "closed-months/2026-10", { shares: [] });
+  await twoRemovedWithoutPercentage(page);
+  await openSplitOfNovember(page);
+  await page.getByRole("button", { name: "Correct a closed month" }).click();
+  await page.getByLabel("Amount with VAT").fill("10");
+  const questions: string[] = [];
+  page.on("dialog", (question) => {
+    questions.push(question.message());
+    void question.dismiss();
+  });
+  const open = () => page.getByRole("button", { name: /percentage for Sofia$/ }).click();
+  const percentage = page.getByRole("dialog").getByRole("textbox", { name: "Percentage" });
+  const close = () => page.getByRole("button", { name: "Close", exact: true }).click();
+
+  await open();
+  await percentage.fill("40");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await close();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Amount with VAT")).toHaveValue("10");
+  expect(questions).toEqual([]);
+
+  await open();
+  await percentage.fill("45");
+  await close();
+  await expect.poll(() => questions.length).toBe(1);
+  await expect(percentage).toHaveValue("45");
+  await percentage.fill("");
+  await close();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(questions).toHaveLength(1);
+
+  // Leaving the screen would still lose the correction.
+  await page.goBack();
+  await expect.poll(() => questions.length).toBe(2);
+  expect(questions[1]).toContain("not saved");
+  await expect(page.getByLabel("Amount with VAT")).toHaveValue("10");
+});
+
+test("a percentage's window says when the split is out of date, and can load it again", async ({
+  page,
+}) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Percentage" }).fill("50");
+  await page.route("**/api/splits", (route) => route.abort());
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+
+  await expect(dialog.getByRole("alert")).toHaveText("This list may be out of date.");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await page.unroute("**/api/splits");
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(dialog.getByRole("list", { name: "Percentages" })).toContainText("50 %");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

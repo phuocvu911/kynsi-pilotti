@@ -36,7 +36,38 @@ interface Popup {
   save: string;
   // Where its saves go.
   url: string;
+  // What closes it without saving, where that is not Cancel.
+  close?: string;
+  // Something that can be sent, where "Typed" can't.
+  typed?: string;
 }
+
+const salon = {
+  name: "Kynsistudio Malli",
+  businessId: "1234567-1",
+  street: "Mallikatu 1 A",
+  postalCode: "00100",
+  city: "Helsinki",
+  iban: "FI2112345600000785",
+};
+const anh = {
+  name: "Tmi Anh",
+  businessId: "",
+  street: "Esimerkkitie 5",
+  postalCode: "33100",
+  city: "Tampere",
+  rentCents: 50000,
+  chargesVat: true,
+};
+
+async function visitRent(page: Page) {
+  await addWorker(page, "Anh", "chair_renter");
+  await put(page, "business", salon);
+  await put(page, "renters/1", anh);
+  await openScreen(page, "Rent");
+}
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
 const popups: Popup[] = [
   {
@@ -91,10 +122,62 @@ const popups: Popup[] = [
     save: "Save item",
     url: "**/api/inventory/*",
   },
+  {
+    of: "percentage",
+    title: "Percentage for Minna",
+    visit: async (page) => {
+      await addWorker(page, "Minna", "employee");
+      await openScreen(page, "Workers");
+    },
+    open: (page) => chooseAction(page, "Actions for Minna", "Set percentage"),
+    opener: (page) => button(page, "Actions for Minna"),
+    field: "Percentage",
+    value: "",
+    save: "Save",
+    url: "**/api/splits/**",
+    close: "Close",
+    typed: "50",
+  },
+  {
+    of: "employer cost rate",
+    title: "Employer cost rate",
+    visit: (page) => page.getByRole("link", { name: "Profit", exact: true }).click(),
+    open: (page) => button(page, "Change employer cost rate").click(),
+    opener: (page) => button(page, "Change employer cost rate"),
+    field: "Percentage",
+    value: "",
+    save: "Save",
+    url: "**/api/employer-cost-rates/**",
+    close: "Close",
+    typed: "30",
+  },
+  {
+    of: "chair renter's details",
+    title: "Details for Anh",
+    visit: visitRent,
+    open: (page) => button(page, "Change details for Anh").click(),
+    opener: (page) => button(page, "Change details for Anh"),
+    field: "Name on invoices",
+    value: "Tmi Anh",
+    save: "Save",
+    url: "**/api/renters/*",
+  },
+  {
+    of: "business detail",
+    title: "Your business details",
+    visit: visitRent,
+    open: (page) => button(page, "Change business details").click(),
+    opener: (page) => button(page, "Change business details"),
+    field: "Name on invoices",
+    value: "Kynsistudio Malli",
+    save: "Save",
+    url: "**/api/business",
+  },
 ];
 
 const popup = (page: Page) => page.getByRole("dialog");
-const cancel = (page: Page) => popup(page).getByRole("button", { name: "Cancel" });
+const cancel = (page: Page, name = "Cancel") =>
+  popup(page).getByRole("button", { name, exact: true });
 
 // Every question the browser asks, each answered the same way.
 function answerQuestions(page: Page, accept: boolean) {
@@ -108,7 +191,9 @@ function answerQuestions(page: Page, accept: boolean) {
 
 const unsaved = "What you typed is not saved. Leave without saving it?";
 
-for (const { of, title, visit, open, opener, field, value, save, url } of popups) {
+for (const popupOf of popups) {
+  const { of, title, visit, open, opener, field, value, save, url } = popupOf;
+  const { close = "Cancel", typed = "Typed" } = popupOf;
   test.describe(`changing a ${of}`, () => {
     const first = (page: Page) => popup(page).getByLabel(field, { exact: true });
 
@@ -123,14 +208,14 @@ for (const { of, title, visit, open, opener, field, value, save, url } of popups
       await expect(popup(page).getByRole("heading", { level: 2, name: title })).toBeVisible();
       await expect(first(page)).toHaveValue(value);
       await expect(first(page)).toBeFocused();
-      await expect(popup(page).getByRole("button", { name: "Cancel" })).toHaveCount(1);
-      const box = (await cancel(page).boundingBox())!;
+      await expect(cancel(page, close)).toHaveCount(1);
+      const box = (await cancel(page, close).boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
     });
 
     test("closes by Cancel and Escape, back to what opened it", async ({ page }) => {
       const questions = answerQuestions(page, false);
-      await cancel(page).click();
+      await cancel(page, close).click();
       await expect(popup(page)).toBeHidden();
       await expect(opener(page)).toBeFocused();
 
@@ -147,7 +232,7 @@ for (const { of, title, visit, open, opener, field, value, save, url } of popups
       const questions = answerQuestions(page, false);
       // Chrome lets a second Escape close a dialog whose first one was refused.
       for (const leave of [
-        () => cancel(page).click(),
+        () => cancel(page, close).click(),
         () => page.keyboard.press("Escape"),
         () => page.keyboard.press("Escape"),
         () => page.keyboard.press("Escape"),
@@ -184,10 +269,10 @@ for (const { of, title, visit, open, opener, field, value, save, url } of popups
       // Never answered.
       await page.route(url, () => {});
       // Something to send.
-      await first(page).fill("Typed");
-      await popup(page).getByRole("button", { name: save }).click();
-      await expect(cancel(page)).toBeDisabled();
-      await cancel(page).click({ force: true });
+      await first(page).fill(typed);
+      await popup(page).getByRole("button", { name: save, exact: true }).click();
+      await expect(cancel(page, close)).toBeDisabled();
+      await cancel(page, close).click({ force: true });
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await expect(popup(page)).toBeVisible();
@@ -205,8 +290,8 @@ for (const { of, title, visit, open, opener, field, value, save, url } of popups
           return [dialog.scrollWidth - dialog.clientWidth, document.documentElement.scrollWidth];
         })()`);
         expect(sideways).toEqual([0, 320]);
-        await cancel(page).scrollIntoViewIfNeeded();
-        await expect(cancel(page)).toBeInViewport({ ratio: 1 });
+        await cancel(page, close).scrollIntoViewIfNeeded();
+        await expect(cancel(page, close)).toBeInViewport({ ratio: 1 });
       });
     }
   });
@@ -254,5 +339,83 @@ test.describe("the workers' menu and windows", () => {
     await page.keyboard.press("Escape");
     await expect(popup(page)).toHaveCount(0);
     await expect(dots(page)).toBeFocused();
+  });
+});
+
+test.describe("what a percentage and the details do after a save", () => {
+  const status = (page: Page, text: string) => popup(page).getByRole("status").getByText(text);
+
+  test("a percentage stays open, and says that it is saved and removed", async ({ page }) => {
+    await addWorker(page, "Minna", "employee");
+    await openScreen(page, "Workers");
+    await chooseAction(page, "Actions for Minna", "Set percentage");
+    await popup(page).getByLabel("Percentage", { exact: true }).fill("50");
+    await button(page, "Save").click();
+    await expect(status(page, "Saved")).toBeVisible();
+
+    page.once("dialog", (question) => void question.accept());
+    await popup(page)
+      .getByRole("button", { name: /^Remove 50/ })
+      .click();
+    await expect(status(page, "Removed")).toBeFocused();
+    await cancel(page, "Close").click();
+    await expect(popup(page)).toHaveCount(0);
+    await expect(button(page, "Actions for Minna")).toBeFocused();
+  });
+
+  for (const [open, after] of [
+    ["Change details for Anh", "Change details for Anh"],
+    ["Change business details", "Change business details"],
+  ] as const) {
+    test(`saving closes "${open}", back to its button`, async ({ page }) => {
+      await visitRent(page);
+      await button(page, open).click();
+      await popup(page).getByLabel("City").fill("Turku");
+      await button(page, "Save").click();
+      await expect(popup(page)).toHaveCount(0);
+      await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      await expect(button(page, after)).toBeFocused();
+    });
+  }
+
+  test("a worker who vanishes while a percentage is sent leaves the others usable", async ({
+    page,
+  }) => {
+    await addWorker(page, "Minna", "employee");
+    await addWorker(page, "Liisa", "employee");
+    await openScreen(page, "Workers");
+    // A new worker on the way, whose answer loads the list again behind the window.
+    let added = () => {};
+    const adding = new Promise<void>((resolve) => (added = resolve));
+    await page.route("**/api/workers", async (route) => {
+      if (route.request().method() === "POST") await adding;
+      await route.fallback();
+    });
+    await page.getByLabel("Name").fill("Sofia");
+    await page.getByRole("radio", { name: "Employee" }).check();
+    await page.getByRole("button", { name: "Add worker" }).click();
+
+    let saved = () => {};
+    const saving = new Promise<void>((resolve) => (saved = resolve));
+    await page.route("**/api/splits/**", async (route) => {
+      await saving;
+      await route.fallback();
+    });
+    await chooseAction(page, "Actions for Minna", "Set percentage");
+    await popup(page).getByLabel("Percentage", { exact: true }).fill("50");
+    await button(page, "Save").click();
+    // Removed meanwhile, on another phone.
+    await put(page, "workers/1/last-day", { lastDay: "2026-12-01" });
+    added();
+    await expect(popup(page)).toHaveCount(0);
+    await expect(button(page, "Actions for Liisa")).toBeEnabled();
+
+    const answered = page.waitForResponse("**/api/splits/**");
+    saved();
+    await answered;
+    await chooseAction(page, "Actions for Liisa", "Set percentage");
+    await expect(popup(page)).toHaveAccessibleName("Percentage for Liisa");
+    await cancel(page, "Close").click();
+    await expect(popup(page)).toHaveCount(0);
   });
 });

@@ -119,11 +119,11 @@ export function Workers({
               </Button>
             </>
           )}
-          {typeof loaded === "object" && outdated && <OutdatedWarning onRetry={load} />}
           {typeof loaded === "object" && (
             <WorkerList
               workers={loaded.workers.filter(({ lastDay }) => !lastDay)}
               splits={loaded.splits}
+              warning={outdated && <OutdatedWarning onRetry={load} />}
               onRenamed={(id, before, name) => {
                 change(id, { name });
                 setDone(`${before} is now ${name}.`);
