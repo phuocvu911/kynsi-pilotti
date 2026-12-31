@@ -36,13 +36,14 @@ export function SavedPopup({
           </>
         )}
       </div>
-      {/* For the eyes. There is nothing to press, and the owner can go on working under it. */}
+      {/* For the eyes. It dims the page as much as a window does. There is nothing to press, and
+          taps go through to the page. */}
       {message && message !== over && (
         <div
           aria-hidden="true"
           data-testid="saved-popup"
           // Too tall for the screen, it keeps its top in view.
-          className="pointer-events-none fixed inset-0 z-50 flex items-center-safe justify-center p-[16px]"
+          className="pointer-events-none fixed inset-0 z-50 flex items-center-safe justify-center bg-black/50 p-[16px]"
         >
           <SavedPanel title={message.title}>{message.text}</SavedPanel>
         </div>
