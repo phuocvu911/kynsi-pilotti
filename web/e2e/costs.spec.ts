@@ -588,6 +588,8 @@ test("removing again what is already gone counts as removed", async ({ page }) =
   page.once("dialog", (dialog) => void dialog.accept());
   await remove(page);
   await expect(page.getByRole("alert").filter({ hasText: "is removed" })).toBeVisible();
+  // The list has failed to load again, so it cannot arrive while the menu is opened.
+  await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
   await page.unroute("**/api/costs/**");
   page.once("dialog", (dialog) => void dialog.accept());
   await remove(page);
@@ -832,6 +834,7 @@ test("a cost's menu works by keyboard", async ({ page }) => {
   // While its form is open, the same item closes it.
   await page.keyboard.press("Enter");
   await expect(menu(page).getByRole("menuitem")).toHaveText(["Close the form", "Remove"]);
+  await expect(menu(page).getByRole("menuitem", { name: "Close the form" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Name")).toBeHidden();
   await expect(trigger(page)).toBeFocused();
@@ -842,6 +845,7 @@ test("a cost's menu works by keyboard", async ({ page }) => {
     void dialog.dismiss();
   });
   await page.keyboard.press("Enter");
+  await expect(menu(page).getByRole("menuitem", { name: "Change" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect.poll(() => question).toContain("Remove Gel and supplies");
