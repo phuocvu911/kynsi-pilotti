@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ActionsMenu, type Action } from "@/ActionsMenu";
 import { removeSplit, saveSplit, type Split, type Worker, type WorkerKind } from "@/api";
+import { FormDialog } from "@/FormDialog";
+import { dotsId } from "@/lib/dots";
 import { kindNames } from "@/lib/kind";
 import { percentageAction } from "@/lib/percent";
 import { PercentageSetting } from "@/PercentageSetting";
@@ -37,6 +39,9 @@ export function WorkerList({
   // One form at a time, so that only one can hold something unsaved.
   const [open, setOpen] = useState<{ id: number; form: "percentage" | "name" } | null>(null);
   const [sending, setSending] = useState(false);
+  // A new name is on its way.
+  const [renaming, setRenaming] = useState(false);
+  const renamed = open?.form === "name" ? workers.find(({ id }) => id === open.id) : undefined;
   if (workers.length === 0) {
     return (
       <div className="flex flex-col gap-1">
@@ -46,81 +51,94 @@ export function WorkerList({
     );
   }
   return (
-    // Safari drops the list role from lists without bullets unless it is stated.
-    <ul role="list" className="-my-3 divide-y">
-      {workers.map((worker) => {
-        const { id, name, kind } = worker;
-        const isOpen = (form: "percentage" | "name") => open?.id === id && open.form === form;
-        const toggle = (form: "percentage" | "name") => {
-          if (confirmLeaving()) setOpen(isOpen(form) ? null : { id, form });
-        };
-        const percentages = splits.filter(({ workerId }) => workerId === id);
-        const actions: Action[] = [];
-        if (kind === "employee") {
-          actions.push({
-            label: `${percentageAction(isOpen("percentage"), percentages)} percentage`,
-            onSelect: () => toggle("percentage"),
-          });
-        }
-        // The open name form has its own Cancel.
-        if (!isOpen("name")) {
+    <>
+      {/* Safari drops the list role from lists without bullets unless it is stated. */}
+      <ul role="list" className="-my-3 divide-y">
+        {workers.map((worker) => {
+          const { id, name, kind } = worker;
+          const isOpen = (form: "percentage" | "name") => open?.id === id && open.form === form;
+          const toggle = (form: "percentage" | "name") => {
+            if (confirmLeaving()) setOpen(isOpen(form) ? null : { id, form });
+          };
+          const percentages = splits.filter(({ workerId }) => workerId === id);
+          const actions: Action[] = [];
+          if (kind === "employee") {
+            actions.push({
+              label: `${percentageAction(isOpen("percentage"), percentages)} percentage`,
+              onSelect: () => toggle("percentage"),
+            });
+          }
           actions.push({ label: "Change name", onSelect: () => toggle("name") });
-        }
-        actions.push({
-          label: "Remove",
-          destructive: true,
-          onSelect: () => {
-            if (!confirmLeaving()) return;
-            setOpen(null);
-            onRemove(worker);
-          },
-        });
-        return (
-          <li key={id} className="py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex min-w-0 grow flex-wrap items-center gap-3.5">
-                <svg viewBox="0 0 32 72" aria-hidden="true" className="h-9 shrink-0">
-                  <Nail color={kinds[kind].color} />
-                </svg>
-                <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
-                <span className="ml-auto text-sm wrap-anywhere text-muted-foreground">
-                  {kinds[kind].label}
-                </span>
-              </div>
-              <ActionsMenu label={`Actions for ${name}`} disabled={sending} actions={actions} />
-            </div>{" "}
-            {kind === "employee" && (
-              <PercentageSetting
-                of={{ employee: name }}
-                list={percentages}
-                onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
-                onRemove={(percentage) => removeSplit({ workerId: id, ...percentage })}
-                open={isOpen("percentage")}
-                sending={sending}
-                onSendingChange={setSending}
-                onUnsavedChange={onUnsavedChange}
-                onSent={onSplitSent}
-                onLoginEnded={onLoginEnded}
-              />
-            )}
-            {isOpen("name") && (
-              <div className="pt-3">
-                <RenameForm
-                  worker={worker}
-                  onRenamed={(before, next) => {
-                    setOpen(null);
-                    onRenamed(id, before, next);
-                  }}
-                  onCancel={() => setOpen(null)}
-                  onSent={onSent}
+          actions.push({
+            label: "Remove",
+            destructive: true,
+            onSelect: () => {
+              if (!confirmLeaving()) return;
+              setOpen(null);
+              onRemove(worker);
+            },
+          });
+          return (
+            <li key={id} className="py-3">
+              <div className="flex items-center gap-2">
+                <div className="flex min-w-0 grow flex-wrap items-center gap-3.5">
+                  <svg viewBox="0 0 32 72" aria-hidden="true" className="h-9 shrink-0">
+                    <Nail color={kinds[kind].color} />
+                  </svg>
+                  <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
+                  <span className="ml-auto text-sm wrap-anywhere text-muted-foreground">
+                    {kinds[kind].label}
+                  </span>
+                </div>
+                <ActionsMenu
+                  id={dotsId("worker", id)}
+                  label={`Actions for ${name}`}
+                  disabled={sending}
+                  actions={actions}
+                />
+              </div>{" "}
+              {kind === "employee" && (
+                <PercentageSetting
+                  of={{ employee: name }}
+                  list={percentages}
+                  onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
+                  onRemove={(percentage) => removeSplit({ workerId: id, ...percentage })}
+                  open={isOpen("percentage")}
+                  sending={sending}
+                  onSendingChange={setSending}
                   onUnsavedChange={onUnsavedChange}
+                  onSent={onSplitSent}
                   onLoginEnded={onLoginEnded}
                 />
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {renamed && (
+        <FormDialog
+          key={renamed.id}
+          title={`Change ${renamed.name}`}
+          busy={renaming}
+          onClose={() => {
+            if (confirmLeaving()) setOpen(null);
+          }}
+          returnFocus={() => document.getElementById(dotsId("worker", renamed.id))}
+        >
+          <RenameForm
+            worker={renamed}
+            onRenamed={(before, next) => {
+              setOpen(null);
+              onRenamed(renamed.id, before, next);
+            }}
+            onUnchanged={() => setOpen(null)}
+            onSendingChange={setRenaming}
+            onSent={onSent}
+            onUnsavedChange={onUnsavedChange}
+            onLoginEnded={onLoginEnded}
+          />
+        </FormDialog>
+      )}
+    </>
   );
 }

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchRecord, removeWorker, type Worker } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate, formatMonth, today } from "@/lib/day";
+import { dotsId } from "@/lib/dots";
 import { dialogClass, inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
@@ -33,10 +34,17 @@ export function RemoveDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const lastDay = today();
 
-  useEffect(() => {
-    dialogRef.current?.showModal();
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    dialog.showModal();
     cancelRef.current?.focus();
-  }, []);
+    return () => {
+      // While it is open, nothing else on the page can have the focus.
+      dialog.close();
+      document.getElementById(dotsId("worker", id))?.focus();
+    };
+    // The same worker as long as it is open.
+  }, [id]);
 
   useEffect(() => {
     const controller = new AbortController();

@@ -6,6 +6,7 @@ import { ErrorMessage } from "@/ErrorMessage";
 import { FormDialog } from "@/FormDialog";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatMonth, today } from "@/lib/day";
+import { dotsId } from "@/lib/dots";
 import { formatEuros } from "@/lib/money";
 import { formatPercentage } from "@/lib/percent";
 import { amountClass, cardClass, totalClass } from "@/lib/styles";
@@ -204,7 +205,9 @@ export function Costs({
           busy={sending}
           onClose={() => toggle(changing)}
           // The dots are gone if the list has lost the cost.
-          returnFocus={() => document.getElementById(dotsId(changing)) ?? statusRef.current}
+          returnFocus={() =>
+            document.getElementById(dotsId("cost", changing.id)) ?? statusRef.current
+          }
         >
           <CostForm
             formId={`cost-${changing.id}`}
@@ -219,8 +222,6 @@ export function Costs({
     </>
   );
 }
-
-const dotsId = ({ id }: Cost) => `cost-actions-${id}`;
 
 const describe = ({ name, day, amountCents }: Cost) =>
   `${name}, ${formatDate(day)}, ${formatEuros(amountCents)}`;
@@ -258,7 +259,7 @@ function CostList({
                 </p>
                 <div className="ml-auto">
                   <ActionsMenu
-                    id={dotsId(cost)}
+                    id={dotsId("cost", cost.id)}
                     label={`Actions for ${describe(cost)}`}
                     disabled={sending}
                     actions={[
