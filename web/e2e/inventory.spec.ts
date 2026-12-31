@@ -127,13 +127,6 @@ async function savedCounts(page: Page) {
 
 const gel = { name: "Gel polish", count: 14, warnAt: 5 };
 
-// Nothing on screen shows that a count is saved, so this waits for the answer itself. Call it
-// before what sends the count.
-async function countAnswered(page: Page) {
-  const response = await page.waitForResponse((response) => response.request().method() === "PUT");
-  await response.finished();
-}
-
 test("quick taps change the number at once and are sent together", async ({ page }) => {
   await openInventory(page, gel);
   const sent = sentCounts(page);
@@ -341,9 +334,10 @@ test("leaving before a count is saved asks, and staying keeps it", async ({ page
   await expect(page).toHaveURL(/#inventory$/);
   await expect(count(page, "Gel polish")).toHaveText("15");
 
-  const answered = countAnswered(page);
+  // Held this long, the app says so, and stops saying it once it has taken the answer in.
+  await expect(row(page, "Gel polish")).toContainText("Saving…");
   release();
-  await answered;
+  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
   // Nothing is left to ask about.
   await tab(page, "Sales").click();
   await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
