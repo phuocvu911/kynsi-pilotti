@@ -195,7 +195,7 @@ export function LoggedIn({
         </nav>
         {/* More has its own, and two on one page share the radios' name, even when one is hidden. */}
         {screen !== "#more" && (
-          <div className="mt-8 hidden lg:flex lg:flex-col lg:gap-8">
+          <div className="mt-4 hidden lg:flex lg:flex-col lg:gap-3">
             <ThemeChooser />
             {profile}
           </div>
