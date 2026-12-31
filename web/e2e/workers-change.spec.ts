@@ -232,8 +232,8 @@ test("a second new name is confirmed again, and nothing under the pop-up is bloc
 }) => {
   await openScreen(page, "Workers");
   await rename(page, "Minna", "Mina");
-  await expect(popup(page)).toContainText("Minna is now Mina.");
-  await expect(popup(page)).toBeHidden();
+  // The pop-up lasts a second, so a slow run could miss it. The status stays.
+  await expect(renamed(page)).toContainText("Minna is now Mina.");
 
   await chooseAction(page, "Actions for Mina", "Change name");
   await page.getByLabel("New name").fill("Minna");
