@@ -60,7 +60,7 @@ const popups: Popup[] = [
   },
   {
     of: "worker's name",
-    title: "Change Minna",
+    title: "Change name of Minna",
     visit: async (page) => {
       await addWorker(page, "Minna", "employee");
       await openScreen(page, "Workers");
