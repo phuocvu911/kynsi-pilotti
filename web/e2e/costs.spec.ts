@@ -220,12 +220,12 @@ for (const width of [320, 390]) {
     await pauseClock(page);
     await save(page);
     await expect(popup(page)).toContainText("in January 2027");
-    await expectCentred(page);
     const outside = await page.evaluate<string[]>(`(() => {
       const popup = document.querySelector('[data-testid="saved-popup"]');
       const panel = popup.firstElementChild.getBoundingClientRect();
       const out = [];
-      if (panel.left < 16 - 0.5 || panel.right > innerWidth - 16 + 0.5) out.push("the panel");
+      // Too tall for the screen, it keeps its top in view, so only the sides must be even.
+      if (panel.left < 16 - 0.5 || Math.abs(panel.left + panel.right - innerWidth) > 1 || panel.top < 0) out.push("the panel");
       const walker = document.createTreeWalker(popup, NodeFilter.SHOW_TEXT);
       while (walker.nextNode()) {
         const range = document.createRange();
