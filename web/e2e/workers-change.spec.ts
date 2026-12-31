@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { logIn, openScreen, startFresh } from "./test-app.ts";
+import { chooseAction, logIn, narrowPhoneTexts, openScreen, startFresh } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -42,7 +42,7 @@ async function loseAnswer(route: Route) {
 
 test("the owner changes a worker's name", async ({ page }) => {
   await openScreen(page, "Workers");
-  await page.getByRole("button", { name: "Change name of Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Change name");
   await expect(page.getByLabel("New name")).toHaveValue("Minna");
 
   await page.getByLabel("New name").fill("anh");
@@ -58,7 +58,7 @@ test("the owner changes a worker's name", async ({ page }) => {
 
 test("leaving with a changed name asks first", async ({ page }) => {
   await openScreen(page, "Workers");
-  await page.getByRole("button", { name: "Change name of Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Change name");
   await page.getByLabel("New name").fill("Mina");
 
   const asked = page.waitForEvent("dialog");
@@ -73,7 +73,7 @@ test("leaving with a changed name asks first", async ({ page }) => {
 test("removing asks first, and Cancel is the default", async ({ page }) => {
   await sell(page);
   await openScreen(page, "Workers");
-  await page.getByRole("button", { name: "Remove Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Remove");
 
   await expect(dialog(page)).toContainText("Are you sure? Minna will be removed from the app.");
   await expect(dialog(page)).toContainText(
@@ -86,7 +86,7 @@ test("removing asks first, and Cancel is the default", async ({ page }) => {
   await expect(dialog(page)).toBeHidden();
   await expect(rows(page)).toHaveCount(2);
 
-  await page.getByRole("button", { name: "Remove Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Remove");
   await confirmRemove(page).click();
   await expect(dialog(page)).toBeHidden();
   await expect(page.getByText("Minna is removed. Their last day was 10 Dec 2026.")).toBeVisible();
@@ -98,7 +98,7 @@ test("removing asks first, and Cancel is the default", async ({ page }) => {
 test("the last day can't be before the latest sale", async ({ page }) => {
   await sell(page);
   await openScreen(page, "Workers");
-  await page.getByRole("button", { name: "Remove Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Remove");
   await expect(lastDay(page)).toHaveValue(soldOn);
 
   await lastDay(page).fill("2026-12-09");
@@ -109,14 +109,14 @@ test("the last day can't be before the latest sale", async ({ page }) => {
 
 test("without sales, the last day is today", async ({ page }) => {
   await openScreen(page, "Workers");
-  await page.getByRole("button", { name: "Remove Anh" }).click();
+  await chooseAction(page, "Actions for Anh", "Remove");
   await expect(lastDay(page)).toHaveValue(today());
 });
 
 test("a removal whose answer got lost shows that they are removed", async ({ page }) => {
   await openScreen(page, "Workers");
   await page.route("**/api/workers/1/last-day", loseAnswer);
-  await page.getByRole("button", { name: "Remove Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Remove");
   await confirmRemove(page).click();
 
   await expect(page.getByText("Minna is removed.")).toBeVisible();
@@ -127,7 +127,7 @@ test("a removal whose answer got lost shows that they are removed", async ({ pag
 test("a removal that did not arrive can be tried again", async ({ page }) => {
   await openScreen(page, "Workers");
   await page.route("**/api/workers/1/last-day", (route) => route.abort(), { times: 1 });
-  await page.getByRole("button", { name: "Remove Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Remove");
   await confirmRemove(page).click();
   await expect(dialog(page).getByRole("alert")).toContainText(
     "Could not confirm that Minna is removed",
@@ -142,7 +142,7 @@ test("a removed worker stays gone when the list can't be loaded again", async ({
   await openScreen(page, "Workers");
   await expect(rows(page)).toHaveCount(2);
   await page.route("**/api/workers", (route) => route.abort());
-  await page.getByRole("button", { name: "Remove Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Remove");
   await confirmRemove(page).click();
 
   await expect(page.getByText("This list may be out of date.")).toBeVisible();
@@ -153,7 +153,7 @@ test("a removed worker stays gone when the list can't be loaded again", async ({
 test("a rename whose answer got lost shows the new name", async ({ page }) => {
   await openScreen(page, "Workers");
   await page.route("**/api/workers/1", loseAnswer);
-  await page.getByRole("button", { name: "Change name of Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Change name");
   await page.getByLabel("New name").fill("Mina");
   await page.getByRole("button", { name: "Save name" }).click();
 
@@ -170,7 +170,7 @@ test("a total set back to nothing does not hold the last day", async ({ page }) 
   await sell(page);
   await save(page, "sales/2026-12-11/1", { amountCents: 0 });
   await openScreen(page, "Workers");
-  await page.getByRole("button", { name: "Remove Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Remove");
   await expect(lastDay(page)).toHaveValue(soldOn);
 });
 
@@ -197,7 +197,7 @@ test("the last day can't be before a month already invoiced", async ({ page }) =
   });
   expect(invoice.status()).toBe(201);
   await openScreen(page, "Workers");
-  await page.getByRole("button", { name: "Remove Anh" }).click();
+  await chooseAction(page, "Actions for Anh", "Remove");
   await lastDay(page).fill("2026-11-30");
   await confirmRemove(page).click();
 
@@ -210,7 +210,7 @@ test("the last day can't be before a month already invoiced", async ({ page }) =
 test("deleting a percentage of someone removed meanwhile says why not", async ({ page }) => {
   await save(page, "splits/2026-12-01/1", { basisPoints: 5000 });
   await openScreen(page, "Workers");
-  await page.getByRole("button", { name: "Change percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Change percentage");
   await save(page, "workers/1/last-day", { lastDay: today() });
   // The list stays as it was, so that the message can be read.
   await page.route("**/api/workers", (route) => route.abort());
@@ -221,3 +221,77 @@ test("deleting a percentage of someone removed meanwhile says why not", async ({
     "Not removed. They were removed, so nothing of theirs can be deleted.",
   );
 });
+
+const trigger = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Actions for ${name}`, exact: true });
+const items = (page: Page) => page.getByRole("menu").getByRole("menuitem");
+
+test("a worker's actions are only in their menu", async ({ page }) => {
+  await openScreen(page, "Workers");
+  for (const [name, expected] of [
+    ["Minna", ["Set percentage", "Change name", "Remove"]],
+    ["Anh", ["Change name", "Remove"]],
+  ] as const) {
+    const row = rows(page).filter({ hasText: name });
+    await expect(row.getByRole("button")).toHaveCount(1);
+    const dots = await trigger(page, name).boundingBox();
+    expect(dots?.width).toBeGreaterThanOrEqual(44);
+    expect(dots?.height).toBeGreaterThanOrEqual(44);
+    await trigger(page, name).click();
+    await expect(items(page)).toHaveText([...expected]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toBeHidden();
+    await expect(trigger(page, name)).toBeFocused();
+  }
+});
+
+test("the focus goes where a worker's action leads", async ({ page }) => {
+  await openScreen(page, "Workers");
+  await chooseAction(page, "Actions for Minna", "Set percentage");
+  await expect(page.getByLabel("Percentage", { exact: true })).toBeVisible();
+  await expect(trigger(page, "Minna")).toBeFocused();
+  await chooseAction(page, "Actions for Minna", "Close percentage");
+  await expect(page.getByLabel("Percentage", { exact: true })).toBeHidden();
+  await expect(trigger(page, "Minna")).toBeFocused();
+
+  await chooseAction(page, "Actions for Minna", "Change name");
+  await expect(page.getByLabel("New name")).toBeFocused();
+  // The open form has its own Cancel.
+  await trigger(page, "Minna").click();
+  await expect(items(page)).toHaveText(["Set percentage", "Remove"]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Cancel" }).click();
+
+  await chooseAction(page, "Actions for Anh", "Remove");
+  await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+});
+
+test("keeping a typed percentage leaves the focus on the dots", async ({ page }) => {
+  await openScreen(page, "Workers");
+  await chooseAction(page, "Actions for Minna", "Set percentage");
+  await page.getByLabel("Percentage", { exact: true }).fill("50");
+  for (const action of ["Change name", "Remove"]) {
+    // Change name asks about the percentage, and so does Remove.
+    page.once("dialog", (question) => void question.dismiss());
+    await chooseAction(page, "Actions for Minna", action);
+    await expect(page.getByRole("menu")).toBeHidden();
+    await expect(trigger(page, "Minna")).toBeFocused();
+    await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("50");
+  }
+});
+
+for (const { text, css } of narrowPhoneTexts) {
+  test(`a worker's menu fits 320 px with ${text} text`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openScreen(page, "Workers");
+    await page.addStyleTag({ content: css });
+    await trigger(page, "Minna").click();
+    for (const item of await items(page).all()) {
+      await item.scrollIntoViewIfNeeded();
+      await expect(item).toBeInViewport({ ratio: 1 });
+    }
+    await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
+  });
+}

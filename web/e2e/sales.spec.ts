@@ -114,7 +114,8 @@ test("leaving with an unsaved amount asks first", async ({ page }) => {
   await addWorkers(page, { Minna: "employee" });
   await openScreen(page, "Workers");
   await page.getByRole("link", { name: "Sales" }).click();
-  const amount = page.getByLabel("Minna");
+  // Exact, because the menu of the Workers screen also has the name in its label.
+  const amount = page.getByLabel("Minna", { exact: true });
   await amount.fill("1.310");
   let questions = 0;
   page.on("dialog", (dialog) => {

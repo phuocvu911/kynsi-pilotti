@@ -12,3 +12,7 @@ export function inputToBasisPoints(text: string): number | null {
   const basisPoints = inputToCents(text);
   return basisPoints !== null && basisPoints <= 10000 ? basisPoints : null;
 }
+
+// What opening or closing a percentage form is called.
+export const percentageAction = (open: boolean, list: unknown[]) =>
+  open ? "Close" : list.length > 0 ? "Change" : "Set";

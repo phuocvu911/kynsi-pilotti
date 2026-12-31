@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addDays, addMonths, formatDate, formatMonth, today } from "@/lib/day";
-import { formatPercentage, inputToBasisPoints } from "@/lib/percent";
+import { formatPercentage, inputToBasisPoints, percentageAction } from "@/lib/percent";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { monthInAddress } from "@/useMonth";
@@ -88,7 +88,11 @@ export function PercentageSetting({
   open,
   onToggle,
   ...formProps
-}: FormProps & { open: boolean; onToggle: () => void }) {
+}: FormProps & {
+  open: boolean;
+  // Left out where the screen opens the form from its own menu, so no button is drawn.
+  onToggle?: () => void;
+}) {
   const formId = useId();
   const { of, list, sending } = formProps;
   const { one } = wordsFor(of);
@@ -108,21 +112,23 @@ export function PercentageSetting({
         )}
       >
         <span className="grow basis-16 text-muted-foreground">{summary}</span>
-        <Button
-          variant="outline"
-          aria-expanded={open}
-          aria-controls={open ? formId : undefined}
-          disabled={sending}
-          focusableWhenDisabled
-          className="ml-auto h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
-          onClick={onToggle}
-        >
-          {open ? "Close" : list.length > 0 ? "Change" : "Set"}
-          <span className="sr-only">
-            {" "}
-            {typeof of === "string" ? one : `${one} for ${of.employee}`}
-          </span>
-        </Button>
+        {onToggle && (
+          <Button
+            variant="outline"
+            aria-expanded={open}
+            aria-controls={open ? formId : undefined}
+            disabled={sending}
+            focusableWhenDisabled
+            className="ml-auto h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
+            onClick={onToggle}
+          >
+            {percentageAction(open, list)}
+            <span className="sr-only">
+              {" "}
+              {typeof of === "string" ? one : `${one} for ${of.employee}`}
+            </span>
+          </Button>
+        )}
       </div>
       {open && <PercentageForm id={formId} {...formProps} />}
     </div>

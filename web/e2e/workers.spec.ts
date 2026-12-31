@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { logIn, openScreen, startFresh } from "./test-app.ts";
+import { chooseAction, logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -88,10 +88,10 @@ test("a percentage can be opened and closed while a name is typed", async ({ pag
     void dialog.dismiss();
   });
   await page.getByLabel("Name").fill("Anh");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await page.getByLabel("Percentage").fill("50");
   await page.getByLabel("Percentage").fill("");
-  await page.getByRole("button", { name: "Close percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Close percentage");
   await expect(page.getByLabel("Percentage")).toBeHidden();
   expect(questions).toEqual([]);
 
