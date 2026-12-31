@@ -127,6 +127,13 @@ async function savedCounts(page: Page) {
 
 const gel = { name: "Gel polish", count: 14, warnAt: 5 };
 
+// Nothing on screen shows that a count is saved, so this waits for the answer itself. Call it
+// before what sends the count.
+async function countAnswered(page: Page) {
+  const response = await page.waitForResponse((response) => response.request().method() === "PUT");
+  await response.finished();
+}
+
 test("quick taps change the number at once and are sent together", async ({ page }) => {
   await openInventory(page, gel);
   const sent = sentCounts(page);
@@ -136,18 +143,47 @@ test("quick taps change the number at once and are sent together", async ({ page
   await more(page, "Gel polish").click();
   await less(page, "Gel polish").click();
   await expect(count(page, "Gel polish")).toHaveText("16");
-  await expect(row(page, "Gel polish")).toContainText("Saving…");
   await expect(announced(page)).toHaveText("Gel polish: 16");
   await expect(less(page, "Gel polish")).toBeFocused();
 
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 16 });
   expect(sent).toEqual([16]);
-  expect(await savedCounts(page)).toEqual({ "Gel polish": 16 });
 
   for (const button of [more(page, "Gel polish"), less(page, "Gel polish")]) {
     const box = await button.boundingBox();
     expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
   }
+});
+
+test("a tap moves nothing, and Saving… comes only when the save takes long", async ({ page }) => {
+  await openInventory(page, gel);
+  await stopClock(page);
+  const release = await holdSaves(page);
+  const item = row(page, "Gel polish");
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  const height = async () => (await item.boundingBox())?.height;
+  const before = await height();
+  const unmoved = async () => {
+    await expect(count(page, "Gel polish")).toHaveText("15");
+    await expect(item).not.toContainText("Saving…");
+    expect(await height()).toBe(before);
+  };
+
+  await more(page, "Gel polish").click();
+  await unmoved();
+  const request = page.waitForRequest((request) => request.method() === "PUT");
+  await page.clock.runFor(600);
+  await request;
+  await unmoved();
+  // Just short of 2 seconds of sending.
+  await page.clock.runFor(1_800);
+  await unmoved();
+
+  await page.clock.runFor(300);
+  await expect(item).toContainText("Saving…");
+  release();
+  await expect(item).not.toContainText("Saving…");
+  expect(await height()).toBe(before);
 });
 
 test("a count stays between 0 and 100 000", async ({ page }) => {
@@ -188,7 +224,9 @@ test("low comes and goes while counting, and the item stays where it is", async 
 
   // The next time the screen opens, what is low comes first.
   await less(page, "Gel polish").click();
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await expect.poll(() => savedCounts(page)).toEqual({ Acetone: 1, "Gel polish": 5 });
+  // The app may not have heard the answer yet, and asks then.
+  page.on("dialog", (dialog) => void dialog.accept());
   await page.reload();
   await expect(names).toHaveText(["Acetone", "Gel polish"]);
 });
@@ -212,13 +250,11 @@ test("one request at a time for an item, and the newest count goes next", async 
   await page.waitForTimeout(900);
   expect(sent).toEqual([15]);
   await expect(count(page, "Gel polish")).toHaveText("17");
-  await expect(row(page, "Gel polish")).toContainText("Saving…");
 
   release();
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 17 });
   await expect(count(page, "Gel polish")).toHaveText("17");
   expect(sent).toEqual([15, 17]);
-  expect(await savedCounts(page)).toEqual({ "Gel polish": 17 });
 });
 
 for (const { what, arrives } of [
@@ -261,6 +297,7 @@ test("a count that gets no answer at all ends as not saved", async ({ page }) =>
   await more(page, "Gel polish").click();
   await page.clock.runFor(600);
   await request;
+  await page.clock.runFor(2_000);
   await expect(row(page, "Gel polish")).toContainText("Saving…");
   await page.clock.runFor(20_000);
   await expect(row(page, "Gel polish")).toContainText("Not saved");
@@ -304,8 +341,9 @@ test("leaving before a count is saved asks, and staying keeps it", async ({ page
   await expect(page).toHaveURL(/#inventory$/);
   await expect(count(page, "Gel polish")).toHaveText("15");
 
+  const answered = countAnswered(page);
   release();
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await answered;
   // Nothing is left to ask about.
   await tab(page, "Sales").click();
   await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
@@ -368,7 +406,7 @@ test("a count tapped after the login ended is kept for the next one", async ({ p
   await expect(row(page, "Gel polish")).toContainText("Not saved");
   await page.getByRole("button", { name: "Try again to save Gel polish" }).click();
   await expect(row(page, "Gel polish")).not.toContainText("Not saved");
-  expect(await savedCounts(page)).toEqual({ "Gel polish": 15 });
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 15 });
 });
 
 test("logging out with an unsaved count asks, and then logs out", async ({ page }) => {
@@ -772,7 +810,7 @@ test("a count tapped just before the list is loaded again stays", async ({ page 
   await more(page, "Gel polish").click();
   await page.getByRole("button", { name: "Close the form" }).click();
   await expect(count(page, "Gel polish")).toHaveText("15");
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 15 });
 });
 
 test("a count kept for an item that is gone is dropped", async ({ page }) => {
