@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, openScreen, startFresh } from "./test-app.ts";
+import { logIn, logOut, openScreen, startFresh, wideWindow } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -115,6 +115,7 @@ test("leaving with an unsaved amount asks first", async ({ page }) => {
   await openScreen(page, "Workers");
   await page.getByRole("link", { name: "Sales" }).click();
   // Exact, because the menu of the Workers screen also has the name in its label.
+  const phone = page.viewportSize()!;
   const amount = page.getByLabel("Minna", { exact: true });
   await amount.fill("1.310");
   let questions = 0;
@@ -128,7 +129,11 @@ test("leaving with an unsaved amount asks first", async ({ page }) => {
     () => page.getByLabel("Day", { exact: true }).fill("2027-01-05"),
     () => page.getByRole("link", { name: "More", exact: true }).click(),
     () => page.goBack(),
-    () => page.getByRole("button", { name: "Log out" }).click(),
+    // The profile is on this screen only in a wide window.
+    async () => {
+      await page.setViewportSize(wideWindow);
+      await logOut(page);
+    },
   ];
   for (const [index, leave] of waysToLeave.entries()) {
     await leave();
@@ -137,6 +142,7 @@ test("leaving with an unsaved amount asks first", async ({ page }) => {
   await expect(page.getByText("Monday 11 January")).toBeVisible();
   await expect(amount).toHaveValue("1.310");
 
+  await page.setViewportSize(phone);
   page.removeAllListeners("dialog");
   page.on("dialog", (dialog) => dialog.accept());
   await openScreen(page, "Workers");
@@ -216,8 +222,10 @@ test("amounts can't be changed while they are being saved or while logging out",
   await expect(amount).toHaveValue("240");
   await expect(saved(page)).toBeVisible();
 
-  await page.getByRole("button", { name: "Log out" }).click();
-  await expect(page.getByRole("button", { name: "Logging out…" })).toBeVisible();
+  // The profile is on this screen only in a wide window.
+  await page.setViewportSize(wideWindow);
+  await logOut(page);
+  await expect(page.getByRole("status").filter({ hasText: "Logging out…" })).toBeVisible();
   await amount.focus();
   await page.keyboard.type("9");
   await expect(amount).toHaveValue("240,00");

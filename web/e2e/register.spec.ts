@@ -3,6 +3,7 @@ import {
   emptyDatabase,
   expectNailsToFit,
   logIn,
+  logOut,
   makeOwner,
   narrowPhoneTexts,
   owner,
@@ -21,17 +22,19 @@ test("the owner creates the login and can log in with it again", async ({ page }
   await page.goto("/#login");
   await expect(page.getByRole("heading", { name: "Create your login" })).toBeVisible();
   await createLogin(page);
+  await page.getByRole("link", { name: "More", exact: true }).click();
   await expect(page.getByText(`Logged in as ${owner.email}`)).toBeVisible();
 
   await page.reload();
   await expect(page.getByText(`Logged in as ${owner.email}`)).toBeVisible();
 
-  await page.getByRole("button", { name: "Log out" }).click();
+  await logOut(page);
   await expect(page.getByText("You are logged out.")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 
   await logIn(page);
+  await page.getByRole("link", { name: "More", exact: true }).click();
   await expect(page.getByText(`Logged in as ${owner.email}`)).toBeVisible();
 });
 

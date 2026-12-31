@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, openScreen, largeWideText, owner, startFresh } from "./test-app.ts";
+import {
+  largeWideText,
+  logIn,
+  logOut,
+  openScreen,
+  owner,
+  startFresh,
+  wideWindow,
+} from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -373,7 +381,9 @@ test("logging out with an unsaved count asks, and then logs out", async ({ page 
     question = dialog.message();
     void dialog.accept();
   });
-  await page.getByRole("button", { name: "Log out" }).click();
+  // The profile is on this screen only in a wide window.
+  await page.setViewportSize(wideWindow);
+  await logOut(page);
   await expect(page.getByText("You are logged out.")).toBeVisible();
   expect(question).toBe("A count is not saved yet. Leave anyway?");
 });
@@ -661,7 +671,9 @@ test("leaving an unconfirmed item asks first", async ({ page }) => {
     .click();
   await change(page, "Gel polish").click();
   await tab(page, "Sales").click();
-  await page.getByRole("button", { name: "Log out" }).click();
+  // The profile is on this screen only in a wide window.
+  await page.setViewportSize(wideWindow);
+  await logOut(page);
   await expect.poll(() => questions).toEqual([mayBeSaved, mayBeSaved, mayBeSaved, mayBeSaved]);
   await expect(page.getByRole("alert")).toHaveText(unconfirmed);
   await expect(nameField(page)).not.toBeEditable();
@@ -1039,7 +1051,9 @@ for (const when of ["at once", "slowly"]) {
     }
     page.once("dialog", (dialog) => void dialog.accept());
     await more(page, "Gel polish").click();
-    await page.getByRole("button", { name: "Log out" }).click();
+    // The profile is on this screen only in a wide window.
+    await page.setViewportSize(wideWindow);
+    await logOut(page);
     await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 
     await logInHere(page);
@@ -1057,7 +1071,9 @@ test("a count is sent after all when logging out fails", async ({ page }) => {
   });
   page.once("dialog", (dialog) => void dialog.accept());
   await more(page, "Gel polish").click();
-  await page.getByRole("button", { name: "Log out" }).click();
+  // The profile is on this screen only in a wide window.
+  await page.setViewportSize(wideWindow);
+  await logOut(page);
   await expect(page.getByText("Could not confirm that you are logged out.")).toBeVisible();
   await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 15 });
   await expect(row(page, "Gel polish")).not.toContainText("Saving…");
@@ -1158,7 +1174,9 @@ test("a count held while logging out fails is in the list that loads meanwhile",
   });
   page.on("dialog", (dialog) => void dialog.accept());
   await more(page, "Gel polish").click();
-  await page.getByRole("button", { name: "Log out" }).click();
+  // The profile is on this screen only in a wide window.
+  await page.setViewportSize(wideWindow);
+  await logOut(page);
   await tab(page, "Sales").click();
   await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
   await page.goBack();

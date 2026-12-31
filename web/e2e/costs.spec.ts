@@ -2,12 +2,14 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import {
   chooseAction,
   largeWideText,
-  narrowPhoneTexts,
   logIn,
+  logOut,
   markedTabs,
   measureAmounts,
+  narrowPhoneTexts,
   startFresh,
   type Amount,
+  wideWindow,
 } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
@@ -456,7 +458,11 @@ test("leaving a cost that may or may not be saved asks, and loads the list again
     () => page.getByRole("button", { name: "Previous month" }).click(),
     () => change(page),
     () => page.getByRole("link", { name: "More", exact: true }).click(),
-    () => page.getByRole("button", { name: "Log out" }).click(),
+    // The profile is on this screen only in a wide window.
+    async () => {
+      await page.setViewportSize(wideWindow);
+      await logOut(page);
+    },
   ]) {
     let question = "";
     page.once("dialog", (dialog) => {

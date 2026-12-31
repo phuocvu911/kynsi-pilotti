@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { largeWideText, logIn, markedTabs, openScreen, startFresh } from "./test-app.ts";
+import {
+  chooseAction,
+  largeWideText,
+  logIn,
+  logOut,
+  markedTabs,
+  narrowPhoneTexts,
+  openScreen,
+  owner,
+  startFresh,
+} from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -99,3 +109,72 @@ test("each dividing line has the same space above and below it", async ({ page }
     expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
   }
 });
+
+const profile = (page: Page) => page.getByRole("button", { name: "Actions for your profile" });
+const email = (page: Page) => page.getByText(`Logged in as ${owner.email}`);
+const notLoggedOut = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: "Could not confirm that you are logged out." });
+
+test("Log out is only in the profile on More", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "Log out" })).toHaveCount(0);
+  await expect(page.getByText(/Logged in as/)).toBeHidden();
+  await expect(profile(page)).toHaveCount(0);
+
+  await tab(page, "More").click();
+  await expect(email(page)).toBeVisible();
+  const title = page.getByRole("heading", { name: "Profile", exact: true });
+  const theme = await page.getByRole("radio", { name: "Aesthetic" }).boundingBox();
+  expect((await title.boundingBox())!.y).toBeGreaterThan(theme!.y + theme!.height);
+  await profile(page).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Log out"]);
+});
+
+test("the owner logs out from More", async ({ page }) => {
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/logout", async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  await logOut(page);
+  await expect(page.getByRole("status").filter({ hasText: "Logging out…" })).toBeVisible();
+  await expect(profile(page)).toBeDisabled();
+  // More is not shut off while logging out, or the focus would be lost.
+  await expect(profile(page)).toBeFocused();
+  answer();
+  await expect(page.getByText("You are logged out.")).toBeVisible();
+});
+
+test("a log out that fails is said, also after leaving More", async ({ page }) => {
+  await page.route("**/api/logout", (route) => route.abort());
+  await logOut(page);
+  await expect(notLoggedOut(page)).toBeVisible();
+  await expect(profile(page)).toBeEnabled();
+
+  let fail = () => {};
+  const failed = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/api/logout", async (route) => {
+    await failed;
+    await route.abort();
+  });
+  await chooseAction(page, "Actions for your profile", "Log out");
+  await expect(notLoggedOut(page)).toBeHidden();
+  await tab(page, "Sales").click();
+  await expect(heading(page, "Sales")).toBeVisible();
+  fail();
+  await expect(notLoggedOut(page)).toBeVisible();
+});
+
+for (const { text, css } of narrowPhoneTexts) {
+  test(`the profile and its menu fit 320 px with ${text} text`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addStyleTag({ content: css });
+    await tab(page, "More").click();
+    await profile(page).click();
+    const item = page.getByRole("menuitem", { name: "Log out" });
+    await expect(item).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
+  });
+}
