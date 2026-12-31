@@ -302,3 +302,16 @@ test("the whole profile is in view without scrolling at 1280 by 800", async ({ p
   await expect(email(page)).toBeInViewport({ ratio: 1 });
   await expect(profile(page)).toBeInViewport({ ratio: 1 });
 });
+
+test("the sidebar alone says that it is logging out", async ({ page }) => {
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/logout", async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  await logOut(page);
+  await expect(page.getByRole("status").filter({ hasText: "Logging out…" })).toHaveCount(1);
+  answer();
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});

@@ -170,6 +170,30 @@ test("a log out that fails is said, also after leaving More", async ({ page }) =
   await expect(notLoggedOut(page)).toHaveCount(0);
 });
 
+test("a screen opened while logging out says so, also when scrolled down", async ({ page }) => {
+  for (let number = 10; number < 30; number++) {
+    const data = { name: `Worker ${number}`, kind: "employee" };
+    expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+  }
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/logout", async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  const loggingOut = page.getByRole("status").filter({ hasText: "Logging out…" });
+  await logOut(page);
+  // Once, by the profile.
+  await expect(loggingOut).toHaveCount(1);
+  await screenLink(page, "Workers").click();
+  await expect(loggingOut).toBeInViewport({ ratio: 1 });
+  await page.getByRole("listitem").filter({ hasText: "Worker 29" }).scrollIntoViewIfNeeded();
+  await expect(heading(page, "Workers")).not.toBeInViewport();
+  await expect(loggingOut).toBeInViewport({ ratio: 1 });
+  answer();
+  await expect(page.getByText("You are logged out.")).toBeVisible();
+});
+
 test("a log out that fails is in view when the screen is scrolled down", async ({ page }) => {
   for (let number = 10; number < 30; number++) {
     const data = { name: `Worker ${number}`, kind: "employee" };
