@@ -315,3 +315,24 @@ test("the sidebar alone says that it is logging out", async ({ page }) => {
   answer();
   await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });
+
+test("Change on a cost opens a pop-up window in the middle of the page", async ({ page }) => {
+  const response = await page.request.put("/api/costs/5a3b1e00-0000-4000-8000-000000000001", {
+    data: {
+      day: new Date().toLocaleDateString("sv"),
+      name: "Gel and supplies",
+      amountCents: 12550,
+      vatBasisPoints: 2550,
+    },
+  });
+  expect(response.status()).toBe(204);
+  await sidebarLink(page, "Costs").click();
+  await page.getByRole("button", { name: /^Actions for Gel/ }).click();
+  await page.getByRole("menuitem", { name: "Change" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change Gel and supplies" });
+  const window = await box(dialog);
+  const size = page.viewportSize()!;
+  expect(Math.abs(window.x + window.width / 2 - size.width / 2)).toBeLessThan(2);
+  expect(Math.abs(window.y + window.height / 2 - size.height / 2)).toBeLessThan(2);
+  expect(window.width).toBeLessThan(400);
+});
