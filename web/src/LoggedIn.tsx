@@ -202,13 +202,24 @@ export function LoggedIn({
         )}
       </div>
       <div className={cn("min-w-0 lg:max-w-xl", wide && "xl:max-w-none")}>
-        {/* Stays at the top of the window, as the profile may be out of sight. The background keeps
+        {/* Stays at the top of the window, as the profile may be out of sight. The backgrounds keep
             what scrolls under it from showing through. */}
-        {failed && (
-          <div className="sticky top-2 z-10 mb-4 rounded-xl bg-background">
-            <ErrorMessage>Could not confirm that you are logged out. Try again.</ErrorMessage>
-          </div>
-        )}
+        <div className="sticky top-2 z-10">
+          {/* A phone has the profile on More only, so other screens say it here. A wide window has
+              it in the sidebar. The status stays on the page while empty, or screen readers miss
+              it. */}
+          <p
+            role="status"
+            className="mb-4 rounded-xl border bg-card px-4 py-3 font-medium empty:m-0 empty:border-0 empty:p-0 lg:hidden"
+          >
+            {sending && screen !== "#more" && "Logging out…"}
+          </p>
+          {failed && (
+            <div className="mb-4 rounded-xl bg-background">
+              <ErrorMessage>Could not confirm that you are logged out. Try again.</ErrorMessage>
+            </div>
+          )}
+        </div>
         {/* Nothing can be typed that logging out would lose. Nothing can be typed on More, and its
             profile says that it is logging out. */}
         <div inert={sending && screen !== "#more"}>
