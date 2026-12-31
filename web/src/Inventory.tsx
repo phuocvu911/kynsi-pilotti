@@ -122,6 +122,8 @@ export function Inventory({
     // A count on its way stays on the screen, so only the form is asked about.
     if (formState && !confirmLeaving()) return;
     setDone(null);
+    // No tap still waits behind the form, to be sent after what the form saves.
+    sendWaiting();
     setOpenForm((previous) => (previous === form ? null : form));
     // The list may not show what the server has. Counting on from it could undo the save.
     if (formState === "unconfirmed" && openForm) {
@@ -152,6 +154,9 @@ export function Inventory({
     setRemoving(id);
     setDone(null);
     setNotRemoved((previous) => new Set([...previous].filter((other) => other !== id)));
+    // A count that arrived after the removal would bring the item back.
+    sendWaiting();
+    await changesAnswered();
     const result = await track(removeItem(id));
     // The owner has left the screen meanwhile.
     if (!sectionRef.current) return;
@@ -368,7 +373,6 @@ function ItemRow({
 }) {
   const low = isLow(item);
   const nameRef = useRef<HTMLHeadingElement>(null);
-  const saving = state !== undefined && !state.failed;
   // The open form holds the count, and counting an item that is being removed would bring it back.
   const fixed = open || removing || notRemoved;
   return (
@@ -392,7 +396,7 @@ function ItemRow({
             variant="outline"
             aria-label={`Change ${item.name}`}
             aria-haspopup="dialog"
-            disabled={sending || saving || notRemoved}
+            disabled={sending || notRemoved}
             focusableWhenDisabled
             className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[10px] text-base aria-disabled:opacity-50"
             onClick={onToggle}
@@ -403,7 +407,7 @@ function ItemRow({
             variant="ghost"
             aria-label={`Remove ${item.name}`}
             // Saving the open form could bring back an item whose removal got no answer.
-            disabled={sending || saving || open}
+            disabled={sending || open}
             focusableWhenDisabled
             className="h-[48px] w-[44px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
             onClick={onRemove}
