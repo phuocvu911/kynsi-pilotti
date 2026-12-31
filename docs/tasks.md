@@ -104,3 +104,8 @@ On 29 December Hoang decided to test locally first and deploy later. Divide this
 
 - [x] `feat(web)`: the actions on a cost and on a worker are in a menu behind three dots
 - [x] `feat(web)`: the owner's profile, with Log out behind three dots
+
+## Change in a pop-up window
+
+- [x] `feat(web)`: Change on a cost, a worker's name and an inventory item opens its form in a pop-up window
+- [ ] `feat(web)`: changing a percentage and the rent details opens a pop-up window
