@@ -134,13 +134,10 @@ test("saving a removed employee's percentage keeps the warning for a correction"
   await page.getByLabel("Amount with VAT").fill("10");
   const shares = page.getByRole("list", { name: "Shares" }).getByRole("listitem");
   const sofia = shares.filter({ hasText: "Sofia" });
-  // Opening the window asks about the correction, which stays with what was typed.
-  page.once("dialog", (question) => void question.accept());
   await sofia.getByRole("button", { name: "Set percentage for Sofia" }).click();
   await sofia.getByLabel("Percentage", { exact: true }).fill("40");
   await sofia.getByRole("button", { name: "Save", exact: true }).click();
   await expect(sofia).toContainText("31,87");
-  page.once("dialog", (question) => void question.accept());
   await page.getByRole("button", { name: "Close", exact: true }).click();
 
   let asked = "";
@@ -334,4 +331,47 @@ test("the form does not start on a percentage from after the last day", async ({
   await minna.getByRole("button", { name: "Change percentage for Minna" }).click();
 
   await expect(minna.getByLabel("From")).toHaveValue("2026-11-01");
+});
+
+test("a removed employee's percentage asks only about what closing it would lose", async ({
+  page,
+}) => {
+  await send(page, "put", "closed-months/2026-10", { shares: [] });
+  await twoRemovedWithoutPercentage(page);
+  await openSplitOfNovember(page);
+  await page.getByRole("button", { name: "Correct a closed month" }).click();
+  await page.getByLabel("Amount with VAT").fill("10");
+  const questions: string[] = [];
+  page.on("dialog", (question) => {
+    questions.push(question.message());
+    void question.dismiss();
+  });
+  const open = () => page.getByRole("button", { name: /percentage for Sofia$/ }).click();
+  const percentage = page.getByRole("dialog").getByRole("textbox", { name: "Percentage" });
+  const close = () => page.getByRole("button", { name: "Close", exact: true }).click();
+
+  await open();
+  await percentage.fill("40");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await close();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Amount with VAT")).toHaveValue("10");
+  expect(questions).toEqual([]);
+
+  await open();
+  await percentage.fill("45");
+  await close();
+  await expect.poll(() => questions.length).toBe(1);
+  await expect(percentage).toHaveValue("45");
+  await percentage.fill("");
+  await close();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(questions).toHaveLength(1);
+
+  // Leaving the screen would still lose the correction.
+  await page.goBack();
+  await expect.poll(() => questions.length).toBe(2);
+  expect(questions[1]).toContain("not saved");
+  await expect(page.getByLabel("Amount with VAT")).toHaveValue("10");
 });
