@@ -844,7 +844,7 @@ const misfits = `(() => {
   const broken = [];
   const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
-    if (walker.currentNode.parentElement.closest(".sr-only, footer")) continue;
+    if (walker.currentNode.parentElement.closest(".sr-only")) continue;
     for (const { 0: word, index } of walker.currentNode.textContent.matchAll(/\\S+/g)) {
       const range = document.createRange();
       range.setStart(walker.currentNode, index);
