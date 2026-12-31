@@ -63,9 +63,10 @@ test("the month of a removed employee can still be closed", async ({ page }) => 
   // Their percentage is not on the workers screen any more, so it is set here.
   await page.getByRole("button", { name: "Set percentage for Minna" }).click();
   await expect(page.getByLabel("From")).toHaveValue("2026-11-01");
-  await page.getByLabel("Percentage").fill("50");
+  await page.getByLabel("Percentage", { exact: true }).fill("50");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(shares).toContainText("39,84");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Close November 2026" }).click();
@@ -123,22 +124,24 @@ async function openSplitOfNovember(page: Page) {
   await page.getByRole("button", { name: "Previous month" }).click();
 }
 
-test("saving one removed employee's percentage keeps the warning for the other", async ({
+test("saving a removed employee's percentage keeps the warning for a correction", async ({
   page,
 }) => {
+  await send(page, "put", "closed-months/2026-10", { shares: [] });
   await twoRemovedWithoutPercentage(page);
   await openSplitOfNovember(page);
+  await page.getByRole("button", { name: "Correct a closed month" }).click();
+  await page.getByLabel("Amount with VAT").fill("10");
   const shares = page.getByRole("list", { name: "Shares" }).getByRole("listitem");
-  const minna = shares.filter({ hasText: "Minna" });
   const sofia = shares.filter({ hasText: "Sofia" });
-  await minna.getByRole("button", { name: "Set percentage for Minna" }).click();
-  await minna.getByRole("textbox", { name: "Percentage" }).fill("50");
-  // Opening the second asks about the first, which stays open with what was typed.
+  // Opening the window asks about the correction, which stays with what was typed.
   page.once("dialog", (question) => void question.accept());
   await sofia.getByRole("button", { name: "Set percentage for Sofia" }).click();
-  await sofia.getByLabel("Percentage").fill("40");
+  await sofia.getByLabel("Percentage", { exact: true }).fill("40");
   await sofia.getByRole("button", { name: "Save", exact: true }).click();
   await expect(sofia).toContainText("31,87");
+  page.once("dialog", (question) => void question.accept());
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   let asked = "";
   page.once("dialog", (question) => {
@@ -299,7 +302,7 @@ test("a percentage dated before the month says which earlier months it changes",
   await expect(minna).not.toContainText("This changes pay");
 });
 
-test("closing a month asks before dropping a typed percentage", async ({ page }) => {
+test("closing the window asks before dropping a typed percentage", async ({ page }) => {
   await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
   await send(page, "put", "splits/2026-11-01/1", { basisPoints: 5000 });
   await remove(page, 1);
@@ -313,7 +316,8 @@ test("closing a month asks before dropping a typed percentage", async ({ page })
     asked.push(question.message());
     void question.dismiss();
   });
-  await page.getByRole("button", { name: "Close November 2026" }).click();
+  // The window covers the button that closes the month.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
 
   await expect.poll(() => asked).toHaveLength(1);
   expect(asked[0]).toContain("not saved");

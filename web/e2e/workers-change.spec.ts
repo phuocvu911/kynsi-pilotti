@@ -249,9 +249,8 @@ test("a worker's actions are only in their menu", async ({ page }) => {
 test("the focus goes where a worker's action leads", async ({ page }) => {
   await openScreen(page, "Workers");
   await chooseAction(page, "Actions for Minna", "Set percentage");
-  await expect(page.getByLabel("Percentage", { exact: true })).toBeVisible();
-  await expect(trigger(page, "Minna")).toBeFocused();
-  await chooseAction(page, "Actions for Minna", "Close percentage");
+  await expect(page.getByLabel("Percentage", { exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByLabel("Percentage", { exact: true })).toBeHidden();
   await expect(trigger(page, "Minna")).toBeFocused();
 
@@ -264,18 +263,16 @@ test("the focus goes where a worker's action leads", async ({ page }) => {
   await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();
 });
 
-test("keeping a typed percentage leaves the focus on the dots", async ({ page }) => {
+test("a typed percentage stays when its window is not given up", async ({ page }) => {
   await openScreen(page, "Workers");
   await chooseAction(page, "Actions for Minna", "Set percentage");
   await page.getByLabel("Percentage", { exact: true }).fill("50");
-  for (const action of ["Change name", "Remove"]) {
-    // Change name asks about the percentage, and so does Remove.
-    page.once("dialog", (question) => void question.dismiss());
-    await chooseAction(page, "Actions for Minna", action);
-    await expect(page.getByRole("menu")).toBeHidden();
-    await expect(trigger(page, "Minna")).toBeFocused();
-    await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("50");
-  }
+  page.once("dialog", (question) => void question.dismiss());
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("50");
+  page.once("dialog", (question) => void question.accept());
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(trigger(page, "Minna")).toBeFocused();
 });
 
 for (const { text, css } of narrowPhoneTexts) {

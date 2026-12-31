@@ -89,10 +89,10 @@ test("a percentage can be opened and closed while a name is typed", async ({ pag
   });
   await page.getByLabel("Name").fill("Anh");
   await chooseAction(page, "Actions for Minna", "Set percentage");
-  await page.getByLabel("Percentage").fill("50");
-  await page.getByLabel("Percentage").fill("");
-  await chooseAction(page, "Actions for Minna", "Close percentage");
-  await expect(page.getByLabel("Percentage")).toBeHidden();
+  await page.getByLabel("Percentage", { exact: true }).fill("50");
+  await page.getByLabel("Percentage", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByLabel("Percentage", { exact: true })).toBeHidden();
   expect(questions).toEqual([]);
 
   // The name is still unsaved after the percentage form is gone.
