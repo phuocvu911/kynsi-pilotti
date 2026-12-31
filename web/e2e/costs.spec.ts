@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import {
+  chooseAction,
   largeWideText,
+  narrowPhoneTexts,
   logIn,
   markedTabs,
   measureAmounts,
@@ -19,6 +21,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Sales" })).toBeVisible();
 });
 
+const change = (page: Page, row = /^Actions for Gel/) => chooseAction(page, row, "Change");
+const remove = (page: Page) => chooseAction(page, /^Actions for Gel/, "Remove");
 const openCosts = (page: Page) => page.getByRole("link", { name: "Costs", exact: true }).click();
 const card = (page: Page) => page.getByRole("region", { name: /^\w+ 202\d$/ });
 const costs = (page: Page) => page.getByRole("list", { name: "Costs" }).getByRole("listitem");
@@ -120,14 +124,14 @@ test("a panel says that a new cost is in, until the owner does the next thing", 
 test("a panel says that a changed cost is saved", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await change(page);
   await fill(page, { amount: "130" });
   await save(page);
   await expect(savedLines(page)).toHaveText([
     "Saved, looking good!",
     /^Gel and supplies, 130,00\s€$/,
   ]);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await change(page);
   await expect(saved(page)).toBeHidden();
 });
 
@@ -209,7 +213,7 @@ for (const width of [320, 390]) {
 test("the owner changes a cost, and it is not added twice", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  await page.getByRole("button", { name: /^Change Gel and supplies/ }).click();
+  await change(page);
   await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
   await expect(page.getByLabel("Amount with VAT")).toHaveValue("125,50");
   await expect(page.getByLabel("VAT rate")).toHaveValue("25,5");
@@ -226,18 +230,17 @@ test("the owner changes a cost, and it is not added twice", async ({ page }) => 
 test("the owner removes a cost after a question", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  const remove = page.getByRole("button", { name: /^Remove Gel and supplies/ });
   let question = "";
   page.once("dialog", (dialog) => {
     question = dialog.message();
     void dialog.dismiss();
   });
-  await remove.click();
+  await remove(page);
   await expect.poll(() => question).toMatch(/Remove Gel and supplies, 3 Feb 2027, 125,50\s€\?/);
   await expect(costs(page)).toHaveCount(1);
 
   page.once("dialog", (dialog) => void dialog.accept());
-  await remove.click();
+  await remove(page);
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
   await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeFocused();
 });
@@ -371,7 +374,7 @@ test("a list without the changed cost does not close the form that waits for an 
 }) => {
   await putGel(page);
   await openCosts(page);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await change(page);
   await fill(page, { day: "2027-01-05" });
   await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
   const sendList = await hold(page, "**/api/costs/2027-02");
@@ -396,7 +399,7 @@ test("a list without the changed cost does not close the form that waits for an 
 test("nothing is said to be saved that was not sent", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await change(page);
   await fill(page, { amount: "130" });
   // The server fails before it saves anything.
   await page.route("**/api/costs/*-*-*-*-*", (route) => route.fulfill({ status: 500 }));
@@ -449,18 +452,18 @@ test("leaving a cost that may or may not be saved asks, and loads the list again
   await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
   await page.unroute("**/api/costs/**");
   for (const leave of [
-    page.getByRole("button", { name: "Close the form" }),
-    page.getByRole("button", { name: "Previous month" }),
-    page.getByRole("button", { name: /^Change Gel/ }),
-    page.getByRole("link", { name: "More", exact: true }),
-    page.getByRole("button", { name: "Log out" }),
+    () => page.getByRole("button", { name: "Close the form" }).click(),
+    () => page.getByRole("button", { name: "Previous month" }).click(),
+    () => change(page),
+    () => page.getByRole("link", { name: "More", exact: true }).click(),
+    () => page.getByRole("button", { name: "Log out" }).click(),
   ]) {
     let question = "";
     page.once("dialog", (dialog) => {
       question = dialog.message();
       void dialog.dismiss();
     });
-    await leave.click();
+    await leave();
     await expect.poll(() => question).toBe("This cost may or may not be saved. Leave anyway?");
     await expect(page.getByLabel("Name")).toHaveValue("Phone bill");
   }
@@ -476,7 +479,7 @@ test("a removal without an answer is settled by the list", async ({ page }) => {
   await openCosts(page);
   await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await remove(page);
   await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeVisible();
   await expect(page.getByRole("alert")).toBeHidden();
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
@@ -487,12 +490,12 @@ test("a removal that turns out to have worked closes the form of the removed cos
 }) => {
   await putGel(page);
   await openCosts(page);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await change(page);
   await page.route("**/api/costs/**", (route) =>
     route.request().method() === "DELETE" ? loseAnswer(route) : route.abort(),
   );
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await remove(page);
   await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
   await page.unroute("**/api/costs/**");
   await page.getByRole("button", { name: "Try again" }).click();
@@ -509,7 +512,7 @@ async function removeGelUnanswered(page: Page) {
     route.request().method() === "DELETE" ? loseAnswer(route) : route.fallback(),
   );
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await remove(page);
   await expect(page.getByRole("alert").filter({ hasText: "is removed" })).toBeVisible();
   return sendList;
 }
@@ -519,7 +522,7 @@ const removed = (page: Page) => page.getByRole("status").filter({ hasText: "Remo
 test("a save of a cost whose removal got no answer is not lost from sight", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await change(page);
   const sendList = await removeGelUnanswered(page);
   await fill(page, { amount: "130" });
   const answerSave = await hold(page, "**/api/costs/*-*-*-*-*");
@@ -557,7 +560,7 @@ test("a removal that turns out to have worked leaves the form of another cost op
   await addCost(page);
   await fill(page, { name: "Phone bill", amount: "29,90" });
   await save(page);
-  await page.getByRole("button", { name: /^Change Phone bill/ }).click();
+  await change(page, /^Actions for Phone bill/);
   const sendList = await removeGelUnanswered(page);
   sendList();
   await expect(removed(page)).toBeVisible();
@@ -567,7 +570,7 @@ test("a removal that turns out to have worked leaves the form of another cost op
 test("the focus does not get lost when a form closes by itself", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await change(page);
   const sendList = await removeGelUnanswered(page);
   await page.getByLabel("Name").focus();
   sendList();
@@ -583,11 +586,11 @@ test("removing again what is already gone counts as removed", async ({ page }) =
     route.request().method() === "DELETE" ? loseAnswer(route) : route.abort(),
   );
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await remove(page);
   await expect(page.getByRole("alert").filter({ hasText: "is removed" })).toBeVisible();
   await page.unroute("**/api/costs/**");
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await remove(page);
   await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeFocused();
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
 });
@@ -598,7 +601,7 @@ test("the new cost form does not say it is sending while a cost is removed", asy
   await addCost(page);
   const answer = await hold(page, "**/api/costs/*-*-*-*-*");
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await remove(page);
   await expect(submit(page)).toBeDisabled();
   await expect(submit(page)).toHaveText("Save cost");
   answer();
@@ -611,22 +614,22 @@ test("leaving asks before typed text is lost", async ({ page }) => {
   await addCost(page);
   await page.getByLabel("Name").fill("Phone bill");
   for (const leave of [
-    page.getByRole("button", { name: "Close the form" }),
-    page.getByRole("button", { name: "Previous month" }),
-    page.getByRole("button", { name: /^Change Gel/ }),
-    page.getByRole("link", { name: "More", exact: true }),
+    () => page.getByRole("button", { name: "Close the form" }).click(),
+    () => page.getByRole("button", { name: "Previous month" }).click(),
+    () => change(page),
+    () => page.getByRole("link", { name: "More", exact: true }).click(),
   ]) {
     let question = "";
     page.once("dialog", (dialog) => {
       question = dialog.message();
       void dialog.dismiss();
     });
-    await leave.click();
+    await leave();
     await expect.poll(() => question).toContain("Leave without saving it?");
     await expect(page.getByLabel("Name")).toHaveValue("Phone bill");
   }
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await change(page);
   await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
   // Nothing was changed, so nothing is asked.
   await page.getByRole("button", { name: "Previous month" }).click();
@@ -750,7 +753,7 @@ for (const { width, text, css } of [
       return { has: field.getBoundingClientRect().width, needs };
     })()`);
     expect(day.has).toBeGreaterThanOrEqual(day.needs);
-    await page.getByRole("button", { name: /^Change Gel/ }).click();
+    await change(page);
     await expect(page.getByLabel("Name")).toBeVisible();
     await fits();
     if (text === "usual") {
@@ -787,5 +790,91 @@ for (const width of [320, 390]) {
     expect(amounts.filter(({ fits }) => !fits)).toEqual([]);
     expect(amounts.at(-1)?.size).toBe(Math.max(...amounts.map(({ size }) => size)));
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
+  });
+}
+
+const trigger = (page: Page) => page.getByRole("button", { name: /^Actions for Gel and supplies/ });
+const menu = (page: Page) => page.getByRole("menu");
+
+test("a cost's actions are only in its menu", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await expect(trigger(page)).toHaveAccessibleName(
+    /^Actions for Gel and supplies, 3 Feb 2027, 125,50\s€$/,
+  );
+  await expect(costs(page).getByRole("button")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^(Change|Remove)/ })).toHaveCount(0);
+  const dots = await trigger(page).boundingBox();
+  expect(dots?.width).toBeGreaterThanOrEqual(44);
+  expect(dots?.height).toBeGreaterThanOrEqual(44);
+
+  await trigger(page).click();
+  const items = menu(page).getByRole("menuitem");
+  await expect(items).toHaveText(["Change", "Remove"]);
+  for (const item of await items.all()) {
+    await expect.poll(async () => (await item.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toBeHidden();
+  await expect(trigger(page)).toBeFocused();
+});
+
+test("a cost's menu works by keyboard", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await trigger(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(menu(page).getByRole("menuitem", { name: "Change" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
+  await expect(trigger(page)).toBeFocused();
+
+  // While its form is open, the same item closes it.
+  await page.keyboard.press("Enter");
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["Close the form", "Remove"]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Name")).toBeHidden();
+  await expect(trigger(page)).toBeFocused();
+
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.dismiss();
+  });
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => question).toContain("Remove Gel and supplies");
+  await expect(trigger(page)).toBeFocused();
+});
+
+test("a cost's menu does not open while something is sent", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  // Never answered, so that the removal stays on its way.
+  await page.route("**/api/costs/*-*-*-*-*", () => {});
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove(page);
+  await expect(trigger(page)).toBeDisabled();
+  await expect(trigger(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await trigger(page).click({ force: true });
+  await expect(menu(page)).toBeHidden();
+});
+
+for (const { text, css } of narrowPhoneTexts) {
+  test(`a cost's menu fits 320 px with ${text} text`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await putGel(page);
+    await page.addStyleTag({ content: css });
+    await openCosts(page);
+    await trigger(page).click();
+    for (const item of await menu(page).getByRole("menuitem").all()) {
+      await item.scrollIntoViewIfNeeded();
+      await expect(item).toBeInViewport({ ratio: 1 });
+    }
+    await expect(menu(page)).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
   });
 }

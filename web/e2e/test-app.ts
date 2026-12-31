@@ -68,6 +68,12 @@ export async function openScreen(
   await page.getByRole("link", { name, exact: true }).click();
 }
 
+// A row's actions are in a menu behind its three dots.
+export async function chooseAction(page: Page, row: string | RegExp, action: string) {
+  await page.getByRole("button", { name: row }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
 // Fonts differ between computers: Linux and many Android phones draw the same text wider than a
 // Mac. The headings' font comes with the app, so it is the same everywhere.
 export const largeWideText =

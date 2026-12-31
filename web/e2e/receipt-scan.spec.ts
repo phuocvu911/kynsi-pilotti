@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { largeWideText, logIn, startFresh } from "./test-app.ts";
+import { largeWideText, logIn, startFresh, chooseAction } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -376,7 +376,7 @@ test("a scan can be stopped while another cost is removed", async ({ page }) => 
   // Never answered, so that the removal stays on its way.
   await page.route("**/api/costs/*-*-*-*-*", () => {});
   page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: /^Remove Gel/ }).click();
+  await chooseAction(page, /^Actions for Gel/, "Remove");
   await expect(saveButton(page)).toBeDisabled();
   await expect(stopButton(page)).toBeEnabled();
 });
@@ -387,7 +387,7 @@ test("a cost that is changed has no scan", async ({ page }) => {
   });
   expect(response.status()).toBe(204);
   await openCosts(page);
-  await page.getByRole("button", { name: /^Change Gel/ }).click();
+  await chooseAction(page, /^Actions for Gel/, "Change");
   await expect(page.getByLabel("Name")).toHaveValue("Gel");
   await expect(scanButton(page)).toBeHidden();
   await expect(photoInput(page)).toHaveCount(0);
