@@ -175,6 +175,7 @@ export function Split({
                   workers={loaded.workers}
                   splits={loaded.splits}
                   confirmLeaving={confirmLeaving}
+                  isUnsaved={(form) => unsaved.current.has(form)}
                   onUnsavedChange={report}
                   onSent={load}
                   onLoginEnded={onLoginEnded}
@@ -382,6 +383,7 @@ function RemovedPercentage({
   closedThrough,
   splits,
   confirmLeaving,
+  isUnsaved,
   onUnsavedChange,
   onSent,
   onLoginEnded,
@@ -393,6 +395,7 @@ function RemovedPercentage({
   closedThrough: string | null;
   splits: Percentages[];
   confirmLeaving: () => boolean;
+  isUnsaved: (form: string) => boolean;
   // Each form reports for itself, or saving one would drop the warning for another.
   onUnsavedChange: (form: string, unsaved: boolean) => void;
   onSent: () => void;
@@ -400,8 +403,10 @@ function RemovedPercentage({
 }) {
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const form = `percentage-${id}`;
+  // Opening or closing keeps what is typed elsewhere, so it asks only about this percentage.
   const toggle = () => {
-    if (confirmLeaving()) setOpen(!open);
+    if (!isUnsaved(form) || confirmLeaving()) setOpen(!open);
   };
   return (
     <PercentageSetting
@@ -415,7 +420,7 @@ function RemovedPercentage({
       onToggle={toggle}
       onClose={toggle}
       onSendingChange={setSending}
-      onUnsavedChange={(isUnsaved) => onUnsavedChange(`percentage-${id}`, isUnsaved)}
+      onUnsavedChange={(unsaved) => onUnsavedChange(form, unsaved)}
       onSent={onSent}
       onLoginEnded={onLoginEnded}
     />
