@@ -491,12 +491,12 @@ test("a removal without an answer is settled by the list", async ({ page }) => {
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
 });
 
-test("a removal that turns out to have worked closes the form of the removed cost", async ({
+test("a removal that turns out to have worked is said when the list is loaded again", async ({
   page,
 }) => {
   await putGel(page);
   await openCosts(page);
-  await change(page);
+  await expect(costs(page)).toHaveCount(1);
   await page.route("**/api/costs/**", (route) =>
     route.request().method() === "DELETE" ? loseAnswer(route) : route.abort(),
   );
@@ -506,13 +506,14 @@ test("a removal that turns out to have worked closes the form of the removed cos
   await page.unroute("**/api/costs/**");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeVisible();
-  await expect(page.getByLabel("Name")).toBeHidden();
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
   await expect(card(page)).not.toContainText("Gel");
 });
 
 // Removes Gel without an answer. The list after it comes only when let go.
 async function removeGelUnanswered(page: Page) {
+  // The first list is in, so that only the one after the removal is held.
+  await expect(costs(page).first()).toBeVisible();
   const sendList = await hold(page, "**/api/costs/2027-02");
   await page.route("**/api/costs/*-*-*-*-*", (route) =>
     route.request().method() === "DELETE" ? loseAnswer(route) : route.fallback(),

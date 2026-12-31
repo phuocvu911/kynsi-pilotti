@@ -157,9 +157,10 @@ for (const { of, title, visit, open, opener, field, value, save, url } of popups
       test(`fits a 320 px phone with ${text} text`, async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 480 });
         await page.addStyleTag({ content: css });
-        const sideways = await popup(page).evaluate(
-          "(dialog) => [dialog.scrollWidth - dialog.clientWidth, document.documentElement.scrollWidth]",
-        );
+        const sideways = await page.evaluate(`(() => {
+          const dialog = document.querySelector("dialog");
+          return [dialog.scrollWidth - dialog.clientWidth, document.documentElement.scrollWidth];
+        })()`);
         expect(sideways).toEqual([0, 320]);
         await cancel(page).scrollIntoViewIfNeeded();
         await expect(cancel(page)).toBeInViewport({ ratio: 1 });
