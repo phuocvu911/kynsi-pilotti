@@ -21,6 +21,24 @@ export async function changesAnswered() {
   while (onTheirWay.size > 0) await Promise.allSettled(onTheirWay);
 }
 
+// Confirmed by the owner, but sent only after what is on its way has been answered.
+const waiting = new Set<Promise<unknown>>();
+
+// Known to everythingAnswered at once, so what waits for that can't get ahead of the change.
+export function sendAfterChanges<T>(send: () => Promise<T>): Promise<T> {
+  const change = changesAnswered().then(() => track(send()));
+  waiting.add(change);
+  void change.finally(() => waiting.delete(change));
+  return change;
+}
+
+// For what does not send a change after this: what does would wait for itself.
+export async function everythingAnswered() {
+  while (onTheirWay.size > 0 || waiting.size > 0) {
+    await Promise.allSettled([...onTheirWay, ...waiting]);
+  }
+}
+
 // A count that the server has not confirmed.
 interface Unconfirmed {
   item: Item;

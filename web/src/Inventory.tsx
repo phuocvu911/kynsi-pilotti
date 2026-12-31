@@ -8,7 +8,13 @@ import { ItemForm, type FormState } from "@/ItemForm";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
-import { changesAnswered, maxCount, track, useCounts, type CountState } from "@/useCounts";
+import {
+  everythingAnswered,
+  maxCount,
+  sendAfterChanges,
+  useCounts,
+  type CountState,
+} from "@/useCounts";
 
 const groups: { kind: ItemKind; title: string }[] = [
   { kind: "usedUp", title: "Used up" },
@@ -85,7 +91,7 @@ export function Inventory({
 
   useEffect(() => {
     const controller = new AbortController();
-    void changesAnswered()
+    void everythingAnswered()
       .then(() => fetchItems(controller.signal))
       .then((result) => {
         if (controller.signal.aborted) return;
@@ -156,8 +162,7 @@ export function Inventory({
     setNotRemoved((previous) => new Set([...previous].filter((other) => other !== id)));
     // A count that arrived after the removal would bring the item back.
     sendWaiting();
-    await changesAnswered();
-    const result = await track(removeItem(id));
+    const result = await sendAfterChanges(() => removeItem(id));
     // The owner has left the screen meanwhile.
     if (!sectionRef.current) return;
     setSending(false);
