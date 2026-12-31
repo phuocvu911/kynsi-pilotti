@@ -280,6 +280,9 @@ for (const popupOf of popups) {
 
     for (const { text, css } of narrowPhoneTexts) {
       test(`fits a 320 px phone with ${text} text`, async ({ page }) => {
+        // A menu that opened the window fades out, placed for the wider screen, and would widen
+        // the narrowed one.
+        await expect(page.getByRole("menu")).toHaveCount(0);
         await page.setViewportSize({ width: 320, height: 480 });
         await page.addStyleTag({ content: css });
         const sideways = await page.evaluate(`(() => {
