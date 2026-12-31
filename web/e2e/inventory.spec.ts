@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import {
   largeWideText,
   logIn,
@@ -1038,43 +1038,62 @@ test("a kept count does not bring back a name that was changed meanwhile", async
   await expect.poll(() => savedCounts(page)).toEqual({ "Big scissors": 5 });
 });
 
+// Without the mouse, so that it is chosen before a tapped count is sent by itself. The window must
+// be wide already: the profile is on this screen only there.
+async function logOutByKeyboard(page: Page) {
+  await page.getByRole("button", { name: "Actions for your profile" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Log out" })).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
+// Answers the log out after a pause, and notes how many counts were sent by the time it was asked
+// for and by the time it was answered.
+async function watchLogOut(page: Page, pause: number, answer: (route: Route) => Promise<void>) {
+  const sent = sentSaves(page);
+  const atLogOut = { asked: -1, answered: -1 };
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/logout")) atLogOut.asked = sent.length;
+  });
+  await page.route("**/api/logout", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    atLogOut.answered = sent.length;
+    await answer(route);
+  });
+  return { sent, atLogOut };
+}
+
+const none = { asked: 0, answered: 0 };
+
 for (const when of ["at once", "slowly"]) {
   test(`logging out ${when} just after a tap sends nothing and keeps nothing`, async ({ page }) => {
     await openInventory(page, gel);
     await expect(count(page, "Gel polish")).toHaveText("14");
-    const sent = sentSaves(page);
-    if (when === "slowly") {
-      await page.route("**/api/logout", async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, 1200));
-        await route.fallback();
-      });
-    }
+    await page.setViewportSize(wideWindow);
+    const pause = when === "slowly" ? 1200 : 0;
+    const { sent, atLogOut } = await watchLogOut(page, pause, (route) => route.fallback());
     page.once("dialog", (dialog) => void dialog.accept());
     await more(page, "Gel polish").click();
-    // The profile is on this screen only in a wide window.
-    await page.setViewportSize(wideWindow);
-    await logOut(page);
+    await logOutByKeyboard(page);
     await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 
     await logInHere(page);
     await expect(count(page, "Gel polish")).toHaveText("14");
     await expect(row(page, "Gel polish")).not.toContainText("Not saved");
     expect(sent).toEqual([]);
+    expect(atLogOut).toEqual(none);
   });
 }
 
 test("a count is sent after all when logging out fails", async ({ page }) => {
   await openInventory(page, gel);
-  await page.route("**/api/logout", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    await route.abort();
-  });
+  await page.setViewportSize(wideWindow);
+  const { atLogOut } = await watchLogOut(page, 1200, (route) => route.abort());
   page.once("dialog", (dialog) => void dialog.accept());
   await more(page, "Gel polish").click();
-  // The profile is on this screen only in a wide window.
-  await page.setViewportSize(wideWindow);
-  await logOut(page);
+  await logOutByKeyboard(page);
   await expect(page.getByText("Could not confirm that you are logged out.")).toBeVisible();
+  expect(atLogOut).toEqual(none);
   await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 15 });
   await expect(row(page, "Gel polish")).not.toContainText("Saving…");
 });
@@ -1162,10 +1181,8 @@ test("a count held while logging out fails is in the list that loads meanwhile",
 }) => {
   await openInventory(page, { name: "Gel polish", count: 5 });
   await expect(count(page, "Gel polish")).toHaveText("5");
-  await page.route("**/api/logout", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    await route.abort();
-  });
+  await page.setViewportSize(wideWindow);
+  const { atLogOut } = await watchLogOut(page, 2000, (route) => route.abort());
   // Read at once, and answered late.
   await page.route("**/api/inventory", async (route) => {
     const response = await route.fetch();
@@ -1174,9 +1191,7 @@ test("a count held while logging out fails is in the list that loads meanwhile",
   });
   page.on("dialog", (dialog) => void dialog.accept());
   await more(page, "Gel polish").click();
-  // The profile is on this screen only in a wide window.
-  await page.setViewportSize(wideWindow);
-  await logOut(page);
+  await logOutByKeyboard(page);
   await tab(page, "Sales").click();
   await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
   await page.goBack();
@@ -1185,6 +1200,7 @@ test("a count held while logging out fails is in the list that loads meanwhile",
   await expect(count(page, "Gel polish")).toBeVisible({ timeout: 10_000 });
   await expect(count(page, "Gel polish")).toHaveText("6");
   expect(await savedCounts(page)).toEqual({ "Gel polish": 6 });
+  expect(atLogOut).toEqual(none);
 });
 
 test("an answer that finds the login ended does not take over another screen", async ({ page }) => {
