@@ -354,3 +354,26 @@ for (const width of [320, 390]) {
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
   });
 }
+
+test("the rate's window says when the rates are out of date, and can load them again", async ({
+  page,
+}) => {
+  await send(page, "put", "/api/employer-cost-rates/2026-01-01", { basisPoints: 2000 });
+  await openProfit(page);
+  await changeEmployerCosts(page);
+  const dialog = page.getByRole("dialog");
+  const entries = dialog.getByRole("list", { name: "Employer cost rates" }).getByRole("listitem");
+  // The one saved here and the one every salon starts with.
+  await expect(entries).toHaveCount(2);
+  await page.route("**/api/employer-cost-rates", (route) => route.abort());
+  page.once("dialog", (question) => void question.accept());
+  await dialog.getByRole("button", { name: "Remove 20 % from 1 Jan 2026" }).click();
+
+  await expect(dialog.getByRole("status")).toHaveText("Removed");
+  await expect(dialog.getByRole("alert")).toHaveText("The employer cost rate may be out of date.");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await page.unroute("**/api/employer-cost-rates");
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(entries).toHaveCount(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

@@ -290,3 +290,34 @@ for (const { text, css } of narrowPhoneTexts) {
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
   });
 }
+
+test("a percentage's window says when the list is out of date, and can load it again", async ({
+  page,
+}) => {
+  const saved = await page.request.put("/api/splits/2026-01-01/1", {
+    data: { basisPoints: 5000 },
+  });
+  expect(saved.ok()).toBe(true);
+  await openScreen(page, "Workers");
+  await chooseAction(page, "Actions for Minna", "Change percentage");
+  const window = dialog(page);
+  const entries = window.getByRole("list", { name: "Percentages" }).getByRole("listitem");
+  await expect(entries).toHaveCount(1);
+  await page.route("**/api/splits", (route) => route.abort());
+  page.once("dialog", (question) => void question.accept());
+  await window.getByRole("button", { name: /^Remove 50 %/ }).click();
+
+  await expect(window.getByRole("status")).toHaveText("Removed");
+  await expect(window.getByRole("alert")).toHaveText("This list may be out of date.");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  // Also on the screen once the window is closed.
+  await window.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("This list may be out of date.");
+
+  await chooseAction(page, "Actions for Minna", "Change percentage");
+  await expect(window.getByRole("alert")).toHaveText("This list may be out of date.");
+  await page.unroute("**/api/splits");
+  await window.getByRole("button", { name: "Try again" }).click();
+  await expect(entries).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

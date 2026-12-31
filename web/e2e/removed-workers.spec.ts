@@ -375,3 +375,23 @@ test("a removed employee's percentage asks only about what closing it would lose
   expect(questions[1]).toContain("not saved");
   await expect(page.getByLabel("Amount with VAT")).toHaveValue("10");
 });
+
+test("a percentage's window says when the split is out of date, and can load it again", async ({
+  page,
+}) => {
+  await send(page, "put", `sales/${lastDay}/1`, { amountCents: 10000 });
+  await remove(page, 1);
+  await openSplitOfNovember(page);
+  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Percentage" }).fill("50");
+  await page.route("**/api/splits", (route) => route.abort());
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+
+  await expect(dialog.getByRole("alert")).toHaveText("This list may be out of date.");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await page.unroute("**/api/splits");
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(dialog.getByRole("list", { name: "Percentages" })).toContainText("50 %");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
