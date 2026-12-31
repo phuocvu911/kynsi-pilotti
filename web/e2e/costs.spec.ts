@@ -544,6 +544,47 @@ test("a save of a cost whose removal got no answer is not lost from sight", asyn
   await expect(costs(page)).toHaveText([/Gel.*130,00/]);
 });
 
+test("an unanswered removal is not said to have worked while a new cost is sent", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Phone bill", amount: "29,90" });
+  const sendList = await removeGelUnanswered(page);
+  const answerSave = await hold(page, "**/api/costs/*-*-*-*-*");
+  await save(page);
+  await expect(submit(page)).toHaveText("Sending…");
+  sendList();
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(removed(page)).toBeHidden();
+  answerSave();
+  await expect(saved(page)).toContainText("All done, it’s in!");
+});
+
+test("the window says when the list no longer has its cost, which can still be saved", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  const sendList = await removeGelUnanswered(page);
+  await change(page);
+  const dialog = page.getByRole("dialog");
+  const gone = dialog.getByText("Not in this month’s list now.");
+  // There before the words, or a screen reader misses them.
+  const live = dialog.locator("[aria-live=polite]");
+  await expect(live).toHaveCount(1);
+  await expect(live).toBeEmpty();
+  sendList();
+  await expect(live).toHaveText("Not in this month’s list now.");
+  await expect(gone).toBeVisible();
+  const above = (await gone.boundingBox())!.y;
+  expect(above).toBeLessThan((await page.getByLabel("Name").boundingBox())!.y);
+  await submit(page).click();
+  await expect(saved(page)).toContainText("Saved, looking good!");
+  await expect(costs(page)).toHaveText([/Gel/]);
+});
+
 test("a removal without an answer does not replace the message of a later save", async ({
   page,
 }) => {
