@@ -39,7 +39,9 @@ export function ThemeChooser() {
             />
           }
         >
-          <span id={chosenId} className="min-w-0 wrap-anywhere">{themes.find(({ id }) => id === chosen)?.label}</span>
+          <span id={chosenId} className="min-w-0 wrap-anywhere">
+            {themes.find(({ id }) => id === chosen)?.label}
+          </span>
           <ChevronDown aria-hidden="true" className="size-[20px]" />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
