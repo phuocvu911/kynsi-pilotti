@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  chooseAction,
   largeWideText,
   logIn,
   markedTabs,
@@ -129,7 +130,7 @@ test("a first percentage set from a month's profit covers that month", async ({ 
   await openProfit(page);
   await page.getByRole("button", { name: "Previous month" }).click();
   await card(page).getByRole("link", { name: "Set a percentage" }).click();
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await expect(page.getByLabel("From", { exact: true })).toHaveValue("2026-12-01");
 });
 

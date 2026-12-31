@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { logIn, openScreen, startFresh } from "./test-app.ts";
+import { chooseAction, logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -26,7 +26,7 @@ test("the owner sets an employee's percentage, and it is saved", async ({ page }
   await addWorker(page, "Minna", "Employee");
   await expect(page.getByText("No percentage yet")).toBeVisible();
 
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await savePercentage(page, "55,5", "2026-01-01");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await expect(page.getByText("55,5 % since 1 Jan 2026")).toBeVisible();
@@ -37,7 +37,7 @@ test("the owner sets an employee's percentage, and it is saved", async ({ page }
 
 test("a new percentage applies from its date and leaves the earlier one", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await savePercentage(page, "50", "2026-01-01");
   await expect(page.getByText("50 % since 1 Jan 2026")).toBeVisible();
   await savePercentage(page, "60", "2099-01-01");
@@ -50,7 +50,7 @@ test("a new percentage applies from its date and leaves the earlier one", async 
 
 test("a percentage entered by mistake is removed after a question", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await savePercentage(page, "50", "2026-01-01");
   const remove = page.getByRole("button", { name: "Remove 50 % from 1 Jan 2026" });
 
@@ -72,7 +72,7 @@ test("a percentage entered by mistake is removed after a question", async ({ pag
 
 test("what can't be a percentage is refused", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   for (const wrong of ["", "half", "100,5"]) {
     await savePercentage(page, wrong, "2026-01-01");
     await expect(page.getByRole("alert")).toContainText("from 0 to 100");
@@ -86,7 +86,7 @@ test("what can't be a percentage is refused", async ({ page }) => {
 
 test("a percentage without an answer from the server can be saved again", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await page.route("**/api/splits/**", (route) => route.abort(), { times: 1 });
   await savePercentage(page, "50", "2026-01-01");
   await expect(page.getByRole("alert")).toContainText("Could not confirm");
@@ -105,7 +105,7 @@ test("a chair renter has no percentage", async ({ page }) => {
 test("each employee has their own percentage, from the first day it applies", async ({ page }) => {
   await addWorker(page, "Liisa", "Employee");
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Liisa" }).click();
+  await chooseAction(page, "Actions for Liisa", "Set percentage");
   await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-01-01");
   await savePercentage(page, "45", "2027-01-20");
   await expect(page.getByRole("listitem").filter({ hasText: "Liisa" })).toContainText(
@@ -118,14 +118,14 @@ test("each employee has their own percentage, from the first day it applies", as
 
 test("a percentage that starts later is not shown as today's", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await savePercentage(page, "50", "2027-01-21");
   await expect(page.getByText("No percentage until 21 Jan 2027")).toBeVisible();
 });
 
 test("a saved percentage is shown even when its answer gets lost", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await savePercentage(page, "50", "2026-01-01");
   await expect(page.getByText("50 % since 1 Jan 2026")).toBeVisible();
 
@@ -141,7 +141,7 @@ test("a saved percentage is shown even when its answer gets lost", async ({ page
 
 test("the form stays open until the server has answered", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   let answer = () => {};
   const answered = new Promise<void>((resolve) => (answer = resolve));
   await page.route("**/api/splits/**", async (route) => {
@@ -149,25 +149,25 @@ test("the form stays open until the server has answered", async ({ page }) => {
     await route.abort();
   });
   await savePercentage(page, "50", "2026-01-01");
-  await expect(page.getByRole("button", { name: "Close percentage for Minna" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Actions for Minna" })).toBeDisabled();
   await expect(page.getByLabel("Percentage", { exact: true })).not.toBeEditable();
   answer();
   await expect(page.getByRole("alert")).toContainText("Could not confirm");
-  await expect(page.getByRole("button", { name: "Close percentage for Minna" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Actions for Minna" })).toBeEnabled();
 });
 
 test("a typed percentage is not dropped without a question", async ({ page }) => {
   await addWorker(page, "Liisa", "Employee");
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await page.getByLabel("Percentage", { exact: true }).fill("50");
   let questions = 0;
   page.on("dialog", (dialog) => {
     questions++;
     void dialog.dismiss();
   });
-  await page.getByRole("button", { name: "Close percentage for Minna" }).click();
-  await page.getByRole("button", { name: "Set percentage for Liisa" }).click();
+  await chooseAction(page, "Actions for Minna", "Close percentage");
+  await chooseAction(page, "Actions for Liisa", "Set percentage");
   await page.getByRole("link", { name: "Sales" }).click();
   await expect.poll(() => questions).toBe(3);
   await expect(page.getByLabel("Percentage", { exact: true })).toHaveValue("50");
@@ -177,14 +177,14 @@ test("a typed percentage is not dropped without a question", async ({ page }) =>
   await page.getByLabel("Percentage", { exact: true }).fill("5");
   await expect(page.getByText("Saved", { exact: true })).toBeHidden();
   await page.getByLabel("Percentage", { exact: true }).fill("");
-  await page.getByRole("button", { name: "Close percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Close percentage");
   await expect(page.getByLabel("Percentage", { exact: true })).toBeHidden();
   expect(questions).toBe(3);
 });
 
 test("without a connection, the form and what is typed stay", async ({ page }) => {
   await addWorker(page, "Minna", "Employee");
-  await page.getByRole("button", { name: "Set percentage for Minna" }).click();
+  await chooseAction(page, "Actions for Minna", "Set percentage");
   await savePercentage(page, "50", "2026-01-01");
   await expect(page.getByText("50 % since 1 Jan 2026")).toBeVisible();
 

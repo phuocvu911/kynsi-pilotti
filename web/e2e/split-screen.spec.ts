@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, startFresh } from "./test-app.ts";
+import { chooseAction, logIn, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -72,7 +72,7 @@ test("a first percentage set from a month covers that month", async ({ page }) =
   await openSplit(page);
   await page.getByRole("button", { name: "Previous month" }).click();
   await page.getByRole("link", { name: "Set a percentage" }).click();
-  await page.getByRole("button", { name: "Set percentage for Liisa" }).click();
+  await chooseAction(page, "Actions for Liisa", "Set percentage");
   await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-01-01");
   await page.getByLabel("Percentage", { exact: true }).fill("50");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -91,7 +91,7 @@ test("an employee who has a percentage keeps the usual starting day", async ({ p
   await openSplit(page);
   await page.getByRole("button", { name: "Previous month" }).click();
   await page.getByRole("link", { name: "Set a percentage" }).click();
-  await page.getByRole("button", { name: "Change percentage for Liisa" }).click();
+  await chooseAction(page, "Actions for Liisa", "Change percentage");
   await expect(page.getByLabel("From", { exact: true })).toHaveValue("2027-02-01");
 });
 
