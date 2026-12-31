@@ -852,6 +852,26 @@ test("a cost's menu works by keyboard", async ({ page }) => {
   await expect(trigger(page)).toBeFocused();
 });
 
+test("the message keeps the focus when a removal is answered before the menu is gone", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await expect(costs(page)).toHaveCount(1);
+  // The row stays, so its dots are still there when the menu is gone.
+  await hold(page, "**/api/costs/2027-02");
+  // The menu stays on the page until its animation has ended.
+  await page.addStyleTag({ content: '[role="menu"] { animation-duration: 1s !important }' });
+  await trigger(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(menu(page).getByRole("menuitem", { name: "Change" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.keyboard.press("Enter");
+  await expect(menu(page)).toBeHidden();
+  await expect(removed(page)).toBeFocused();
+});
+
 test("a cost's menu does not open while something is sent", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
