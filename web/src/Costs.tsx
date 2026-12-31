@@ -47,6 +47,9 @@ export function Costs({
   }, [changesSaved]);
 
   const changing = typeof openForm === "object" ? openForm : null;
+  // Saving it would bring it back, so its window says that it is gone.
+  const changingIsGone =
+    changing !== null && typeof data === "object" && !data.some(({ id }) => id === changing.id);
 
   if (removing && typeof data === "object" && !data.some((cost) => cost.id === removing)) {
     setRemoving(null);
@@ -209,6 +212,10 @@ export function Costs({
             document.getElementById(dotsId("cost", changing.id)) ?? statusRef.current
           }
         >
+          {/* Stays while empty, or screen readers miss it. The margin undoes the gap. */}
+          <div aria-live="polite" className="empty:-mt-4">
+            {changingIsGone && <p className="font-medium">Not in this month’s list now.</p>}
+          </div>
           <CostForm
             formId={`cost-${changing.id}`}
             cost={changing}
