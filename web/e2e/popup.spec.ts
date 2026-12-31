@@ -402,7 +402,7 @@ test.describe("what a percentage and the details do after a save", () => {
     await popup(page).getByLabel("Percentage", { exact: true }).fill("50");
     await button(page, "Save").click();
     // Removed meanwhile, on another phone.
-    await put(page, "workers/1/last-day", { lastDay: "2027-02-10" });
+    await put(page, "workers/1/last-day", { lastDay: "2026-12-01" });
     added();
     await expect(popup(page)).toHaveCount(0);
     await expect(button(page, "Actions for Liisa")).toBeEnabled();
