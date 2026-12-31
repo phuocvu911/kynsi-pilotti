@@ -373,6 +373,33 @@ test("a cost moved to another month leaves the focus on the message", async ({ p
   expect(await page.evaluate("scrollY")).toBe(scrolled);
 });
 
+test("the page does not jump when the saved cost's row has already left the list", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await putGel(page);
+  for (let number = 2; number <= 7; number++) {
+    const response = await page.request.put(`/api/costs/${gelId.slice(0, -1)}${number}`, {
+      data: { ...gel, day: "2027-02-08", name: `Paper ${number}` },
+    });
+    expect(response.status()).toBe(204);
+  }
+  await openCosts(page);
+  await change(page);
+  await fill(page, { day: "2027-01-05" });
+  await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
+  await save(page);
+  await expect(unconfirmed(page)).toBeVisible();
+  // It had arrived, so the list has moved on without it.
+  await expect(costs(page)).toHaveCount(6);
+  await page.unroute("**/api/costs/*-*-*-*-*");
+  const scrolled = await page.evaluate<number>("scrollY");
+  await submit(page).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(saved(page)).toBeFocused();
+  expect(await page.evaluate("scrollY")).toBe(scrolled);
+});
+
 test("the owner changes a cost, and it is not added twice", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
