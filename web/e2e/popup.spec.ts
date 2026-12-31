@@ -17,6 +17,11 @@ async function put(page: Page, path: string, data: object) {
   expect(response.ok()).toBe(true);
 }
 
+async function addWorker(page: Page, name: string, kind: string) {
+  const response = await page.request.post("/api/workers", { data: { name, kind } });
+  expect(response.status()).toBe(201);
+}
+
 interface Popup {
   // What is changed, as the test names say it.
   of: string;
@@ -52,6 +57,20 @@ const popups: Popup[] = [
     value: "Gel and supplies",
     save: "Save cost",
     url: "**/api/costs/*-*-*-*-*",
+  },
+  {
+    of: "worker's name",
+    title: "Change Minna",
+    visit: async (page) => {
+      await addWorker(page, "Minna", "employee");
+      await openScreen(page, "Workers");
+    },
+    open: (page) => chooseAction(page, "Actions for Minna", "Change name"),
+    opener: (page) => page.getByRole("button", { name: "Actions for Minna" }),
+    field: "New name",
+    value: "Minna",
+    save: "Save name",
+    url: "**/api/workers/*",
   },
 ];
 
@@ -168,3 +187,48 @@ for (const { of, title, visit, open, opener, field, value, save, url } of popups
     }
   });
 }
+
+test.describe("the workers' menu and windows", () => {
+  const dots = (page: Page) => page.getByRole("button", { name: "Actions for Minna" });
+
+  test.beforeEach(async ({ page }) => {
+    await addWorker(page, "Minna", "employee");
+    await openScreen(page, "Workers");
+  });
+
+  test("Enter on Change name opens the form and does not send it", async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "GET") sent.push(request.url());
+    });
+    await dots(page).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Change name" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(popup(page).getByLabel("New name")).toBeFocused();
+    // Long enough for a form sent by that Enter to have closed the window.
+    await page.waitForTimeout(500);
+    await expect(popup(page)).toBeVisible();
+    expect(sent).toEqual([]);
+  });
+
+  test("an unchanged name closes the window, back to the three dots", async ({ page }) => {
+    await chooseAction(page, "Actions for Minna", "Change name");
+    await page.keyboard.press("Enter");
+    await expect(popup(page)).toHaveCount(0);
+    await expect(dots(page)).toBeFocused();
+  });
+
+  test("Cancel on removing goes back to the three dots", async ({ page }) => {
+    await chooseAction(page, "Actions for Minna", "Remove");
+    await cancel(page).click();
+    await expect(popup(page)).toHaveCount(0);
+    await expect(dots(page)).toBeFocused();
+
+    await chooseAction(page, "Actions for Minna", "Remove");
+    await expect(cancel(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(popup(page)).toHaveCount(0);
+    await expect(dots(page)).toBeFocused();
+  });
+});
