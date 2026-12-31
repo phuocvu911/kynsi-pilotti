@@ -53,6 +53,8 @@ export function Split({
   const [loaded, setLoaded] = useState<Loaded | "loading" | "failed">("loading");
   // What is on screen could not be loaded again after a change.
   const [outdated, setOutdated] = useState(false);
+  // A removed employee's percentage is open in its window.
+  const [windowOpen, setWindowOpen] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const [sendingCorrection, setSendingCorrection] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -105,6 +107,7 @@ export function Split({
   }, [month, attempt]);
 
   const load = () => setAttempt((previous) => previous + 1);
+  const warning = outdated && <OutdatedWarning onRetry={load} />;
 
   function handleMonth(next: string) {
     if (!confirmLeaving()) return;
@@ -162,7 +165,8 @@ export function Split({
               </Button>
             </>
           )}
-          {typeof loaded === "object" && outdated && <OutdatedWarning onRetry={load} />}
+          {/* The window covers this, so it says it there instead. */}
+          {typeof loaded === "object" && !windowOpen && warning}
           {typeof loaded === "object" &&
             (loaded.shares.length === 0 ? (
               <p className="font-medium">No sales in this month</p>
@@ -177,6 +181,8 @@ export function Split({
                   confirmLeaving={confirmLeaving}
                   isUnsaved={(form) => unsaved.current.has(form)}
                   onUnsavedChange={report}
+                  warning={warning}
+                  onWindowChange={setWindowOpen}
                   onSent={load}
                   onLoginEnded={onLoginEnded}
                 />
@@ -385,6 +391,8 @@ function RemovedPercentage({
   confirmLeaving,
   isUnsaved,
   onUnsavedChange,
+  warning,
+  onWindowChange,
   onSent,
   onLoginEnded,
 }: {
@@ -398,11 +406,19 @@ function RemovedPercentage({
   isUnsaved: (form: string) => boolean;
   // Each form reports for itself, or saving one would drop the warning for another.
   onUnsavedChange: (form: string, unsaved: boolean) => void;
+  warning: React.ReactNode;
+  onWindowChange: (open: boolean) => void;
   onSent: () => void;
   onLoginEnded: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  // Also when the row goes away with its window open.
+  useEffect(() => {
+    if (!open) return;
+    onWindowChange(true);
+    return () => onWindowChange(false);
+  }, [open, onWindowChange]);
   const form = `percentage-${id}`;
   // Opening or closing keeps what is typed elsewhere, so it asks only about this percentage.
   const toggle = () => {
@@ -414,6 +430,7 @@ function RemovedPercentage({
       list={splits.filter(({ workerId }) => workerId === id)}
       defaultFrom={from}
       shown={{ month, closedThrough }}
+      warning={warning}
       onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
       open={open}
       sending={sending}

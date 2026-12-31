@@ -71,6 +71,9 @@ export function Profit({
   const toggle = () => {
     if (confirmLeaving()) setOpen((previous) => !previous);
   };
+  const ratesWarning = ratesFailed && (
+    <OutdatedWarning what="The employer cost rate" onRetry={reload} />
+  );
 
   return (
     <>
@@ -134,12 +137,12 @@ export function Profit({
               </p>
               {rates ? (
                 <>
-                  {ratesFailed && (
-                    <OutdatedWarning what="The employer cost rate" onRetry={reload} />
-                  )}
+                  {/* The window covers this, so it says it there instead. */}
+                  {!open && ratesWarning}
                   <PercentageSetting
                     of="employerCosts"
                     list={rates}
+                    warning={ratesWarning}
                     onSave={saveEmployerCostRate}
                     onRemove={removeEmployerCostRate}
                     open={open}

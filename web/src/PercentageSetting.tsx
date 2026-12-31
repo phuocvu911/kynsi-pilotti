@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import type { Percentage } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
 import { FormDialog } from "@/FormDialog";
@@ -53,6 +53,8 @@ interface FormProps {
   defaultFrom?: string;
   // The month on screen, when saving from an earlier day changes pay that is not shown.
   shown?: { month: string; closedThrough: string | null };
+  // Says that the list may be out of date. The window covers the screen's own copy.
+  warning?: ReactNode;
   onSave: (percentage: Percentage) => Sent;
   // Left out when none can be deleted.
   onRemove?: (percentage: Percentage) => Sent;
@@ -161,6 +163,7 @@ function PercentageForm({
   list,
   defaultFrom,
   shown,
+  warning,
   onSave,
   onRemove,
   sending,
@@ -319,6 +322,7 @@ function PercentageForm({
       >
         {done}
       </p>
+      {warning}
       {list.length > 0 && (
         <ul role="list" aria-label={wordsFor(of).list} className="divide-y border-t">
           {list.toReversed().map((entry) => {
