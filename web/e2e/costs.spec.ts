@@ -268,6 +268,55 @@ test("a changed cost is confirmed in a pop-up in the middle of the screen for 1 
   await expect(gelDots(page)).toBeFocused();
 });
 
+// The red, green, blue and alpha of the pop-up's layer, however the browser writes its colour.
+const dimColour = `(() => {
+  const context = document.createElement("canvas").getContext("2d");
+  context.fillStyle = getComputedStyle(document.querySelector('[data-testid="saved-popup"]')).backgroundColor;
+  context.fillRect(0, 0, 1, 1);
+  return [...context.getImageData(0, 0, 1, 1).data];
+})()`;
+
+test("the page is dimmed by half while the pop-up shows", async ({ page }) => {
+  await putGel(page);
+  await openCosts(page);
+  await change(page);
+  await fill(page, { amount: "130" });
+  await pauseClock(page);
+  await save(page);
+  await expect(popup(page)).toBeVisible();
+  const view = page.viewportSize()!;
+  expect(await popup(page).boundingBox()).toEqual({ x: 0, y: 0, ...view });
+  const [red, green, blue, alpha] = await page.evaluate<number[]>(dimColour);
+  expect([red, green, blue]).toEqual([0, 0, 0]);
+  expect(Math.abs(alpha - 128)).toBeLessThanOrEqual(1);
+  await page.clock.runFor(1100);
+  await expect(popup(page)).toHaveCount(0);
+});
+
+test("in a wide window the sidebar is dimmed too, and can still be used", async ({ page }) => {
+  await page.setViewportSize(wideWindow);
+  await putGel(page);
+  await openCosts(page);
+  await change(page);
+  await fill(page, { amount: "130" });
+  await pauseClock(page);
+  await save(page);
+  await expect(popup(page)).toBeVisible();
+  const link = page.getByRole("link", { name: "Split", exact: true });
+  const box = (await link.boundingBox())!;
+  // The layer lets taps through, so it has to take them for a moment to be found on top.
+  const onTop = await page.evaluate<boolean>(`(() => {
+    const layer = document.querySelector('[data-testid="saved-popup"]');
+    layer.style.pointerEvents = "auto";
+    const at = document.elementFromPoint(${box.x + box.width / 2}, ${box.y + box.height / 2});
+    layer.style.pointerEvents = "";
+    return at === layer;
+  })()`);
+  expect(onTop).toBe(true);
+  await link.click();
+  await expect(page.getByRole("heading", { name: "Split" })).toBeVisible();
+});
+
 test("a new cost is confirmed in the pop-up, and nothing under it is blocked", async ({ page }) => {
   await openCosts(page);
   await addCost(page);
