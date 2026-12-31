@@ -1,5 +1,12 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { chooseAction, logIn, narrowPhoneTexts, openScreen, startFresh } from "./test-app.ts";
+import {
+  chooseAction,
+  largeWideText,
+  logIn,
+  narrowPhoneTexts,
+  openScreen,
+  startFresh,
+} from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -34,6 +41,39 @@ const lastDay = (page: Page) => dialog(page).getByLabel("Last day at the salon")
 const confirmRemove = (page: Page) =>
   dialog(page).getByRole("button", { name: "Remove", exact: true });
 
+const popup = (page: Page) => page.getByTestId("saved-popup");
+const renamed = (page: Page) =>
+  page.getByRole("status").filter({ hasText: "Saved, looking good!" });
+const card = (page: Page) => page.getByRole("region", { name: "All workers" });
+const cardHeight = async (page: Page) => (await card(page).boundingBox())!.height;
+
+// From here on time passes only when the test says so. Menus need it to run, so they come first.
+async function pauseClock(page: Page) {
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 60_000);
+}
+
+async function expectCentred(page: Page) {
+  const view = page.viewportSize()!;
+  // Measured at its full size, after it has popped in.
+  await expect
+    .poll(async () => {
+      const box = (await popup(page).locator("> div").boundingBox())!;
+      return Math.max(
+        Math.abs(box.x + box.width / 2 - view.width / 2),
+        Math.abs(box.y + box.height / 2 - view.height / 2),
+      );
+    })
+    .toBeLessThan(1);
+}
+
+async function rename(page: Page, from: string, to: string) {
+  await chooseAction(page, `Actions for ${from}`, "Change name");
+  await page.getByLabel("New name").fill(to);
+  await page.getByRole("button", { name: "Save name" }).click();
+}
+
 // The change arrives, but its answer does not.
 async function loseAnswer(route: Route) {
   await route.fetch();
@@ -51,7 +91,7 @@ test("the owner changes a worker's name", async ({ page }) => {
 
   await page.getByLabel("New name").fill("Mina K");
   await page.getByRole("button", { name: "Save name" }).click();
-  await expect(page.getByText("Minna is now Mina K.")).toBeVisible();
+  await expect(renamed(page)).toContainText("Minna is now Mina K.");
   await page.reload();
   await expect(rows(page)).toContainText(["Anh Chair renter", "Mina K Employee"]);
 });
@@ -158,9 +198,104 @@ test("a rename whose answer got lost shows the new name", async ({ page }) => {
   await page.getByLabel("New name").fill("Mina");
   await page.getByRole("button", { name: "Save name" }).click();
 
-  await expect(page.getByText("Minna is now Mina.")).toBeVisible();
+  await expect(renamed(page)).toContainText("Minna is now Mina.");
   await expect(page.getByLabel("New name")).toBeHidden();
 });
+
+test("a new name is confirmed in a pop-up in the middle of the screen for 1 second", async ({
+  page,
+}) => {
+  await openScreen(page, "Workers");
+  await chooseAction(page, "Actions for Minna", "Change name");
+  await page.getByLabel("New name").fill("Mina K");
+  const before = await cardHeight(page);
+  await pauseClock(page);
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(popup(page)).toContainText("Saved, looking good!");
+  await expect(popup(page)).toContainText("Minna is now Mina K.");
+  await expectCentred(page);
+  await expect(trigger(page, "Mina K")).toBeFocused();
+  expect(await cardHeight(page)).toBe(before);
+
+  await page.clock.runFor(900);
+  await expect(popup(page)).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(popup(page)).toBeHidden();
+  // A screen reader may still be reading it.
+  await expect(renamed(page)).toContainText("Minna is now Mina K.");
+  expect(await cardHeight(page)).toBe(before);
+  await expect(trigger(page, "Mina K")).toBeFocused();
+});
+
+test("a second new name is confirmed again, and nothing under the pop-up is blocked", async ({
+  page,
+}) => {
+  await openScreen(page, "Workers");
+  await rename(page, "Minna", "Mina");
+  await expect(popup(page)).toContainText("Minna is now Mina.");
+  await expect(popup(page)).toBeHidden();
+
+  await chooseAction(page, "Actions for Mina", "Change name");
+  await page.getByLabel("New name").fill("Minna");
+  await pauseClock(page);
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(popup(page)).toContainText("Mina is now Minna.");
+  const hit = await page.evaluate<boolean>(`(() => {
+    const box = document.querySelector('[data-testid="saved-popup"] > div').getBoundingClientRect();
+    const at = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return at.closest('[data-testid="saved-popup"]') !== null;
+  })()`);
+  expect(hit).toBe(false);
+  // A click works while it shows.
+  await page.getByLabel("Name", { exact: true }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+  await expect(popup(page)).toBeVisible();
+});
+
+test("a removal takes the place of the message about a new name", async ({ page }) => {
+  await openScreen(page, "Workers");
+  await rename(page, "Minna", "Mina");
+  await expect(renamed(page)).toContainText("Minna is now Mina.");
+  await chooseAction(page, "Actions for Mina", "Remove");
+  await expect(renamed(page)).toBeHidden();
+  await confirmRemove(page).click();
+  await expect(page.getByText(/^Mina is removed\./)).toBeFocused();
+  await expect(popup(page)).toBeHidden();
+});
+
+for (const width of [320, 390]) {
+  test(`a long new name stays inside the pop-up at ${width} px with large, wide text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await openScreen(page, "Workers");
+    await page.addStyleTag({ content: largeWideText });
+    await chooseAction(page, "Actions for Minna", "Change name");
+    // The longest name without a place to break.
+    await page.getByLabel("New name").fill("M".repeat(100));
+    await pauseClock(page);
+    await page.getByRole("button", { name: "Save name" }).click();
+    await expect(popup(page)).toContainText("Minna is now");
+    const outside = await page.evaluate<string[]>(`(() => {
+      const popup = document.querySelector('[data-testid="saved-popup"]');
+      const panel = popup.firstElementChild.getBoundingClientRect();
+      const out = [];
+      // Too tall for the screen, it keeps its top in view, so only the sides must be even.
+      if (panel.left < 16 - 0.5 || Math.abs(panel.left + panel.right - innerWidth) > 1 || panel.top < 0) out.push("the panel");
+      const walker = document.createTreeWalker(popup, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        for (const r of range.getClientRects()) {
+          if (r.left < panel.left - 0.5 || r.right > panel.right + 0.5) out.push(walker.currentNode.textContent);
+        }
+      }
+      return out;
+    })()`);
+    expect(outside).toEqual([]);
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
+  });
+}
 
 async function save(page: Page, path: string, data: object) {
   const response = await page.request.put(`/api/${path}`, { data });
