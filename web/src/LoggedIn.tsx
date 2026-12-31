@@ -204,7 +204,7 @@ export function LoggedIn({
       <div className={cn("min-w-0 lg:max-w-xl", wide && "xl:max-w-none")}>
         {/* Stays at the top of the window, as the profile may be out of sight. The backgrounds keep
             what scrolls under it from showing through. */}
-        <div className="sticky top-2 z-10">
+        <div className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-10">
           {/* A phone has the profile on More only, so other screens say it here. A wide window has
               it in the sidebar. The status stays on the page while empty, or screen readers miss
               it. */}
