@@ -1,5 +1,4 @@
 import { EllipsisVertical } from "lucide-react";
-import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -10,14 +9,12 @@ import {
 
 export interface Action {
   label: string;
-  // False when it did nothing, such as after a question that was answered with no.
-  onSelect: () => boolean | void;
+  onSelect: () => void;
   destructive?: boolean;
-  // It puts the focus somewhere itself. Otherwise the focus goes back to the three dots.
-  movesFocus?: boolean;
 }
 
-// The actions on something, behind three dots. The label says on what.
+// The actions on something, behind three dots. The label says on what. After a choice, the focus
+// goes back to the dots, unless something else has taken it, such as a field, a dialog or a message.
 export function ActionsMenu({
   label,
   disabled = false,
@@ -27,13 +24,8 @@ export function ActionsMenu({
   disabled?: boolean;
   actions: Action[];
 }) {
-  const focusMoves = useRef(false);
   return (
-    <DropdownMenu
-      onOpenChange={(open) => {
-        if (open) focusMoves.current = false;
-      }}
-    >
+    <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={label}
         disabled={disabled}
@@ -47,15 +39,12 @@ export function ActionsMenu({
       >
         <EllipsisVertical aria-hidden="true" className="size-5" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent finalFocus={() => !focusMoves.current}>
+      <DropdownMenuContent>
         {actions.map((action) => (
           <DropdownMenuItem
             key={action.label}
             variant={action.destructive ? "destructive" : "default"}
-            onClick={() => {
-              const did = action.onSelect() !== false;
-              focusMoves.current = did && (action.movesFocus ?? false);
-            }}
+            onClick={action.onSelect}
           >
             {action.label}
           </DropdownMenuItem>

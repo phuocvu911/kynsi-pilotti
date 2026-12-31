@@ -52,8 +52,7 @@ export function WorkerList({
         const { id, name, kind } = worker;
         const isOpen = (form: "percentage" | "name") => open?.id === id && open.form === form;
         const toggle = (form: "percentage" | "name") => {
-          if (!confirmLeaving()) return false;
-          setOpen(isOpen(form) ? null : { id, form });
+          if (confirmLeaving()) setOpen(isOpen(form) ? null : { id, form });
         };
         const percentages = splits.filter(({ workerId }) => workerId === id);
         const actions: Action[] = [];
@@ -65,14 +64,13 @@ export function WorkerList({
         }
         // The open name form has its own Cancel.
         if (!isOpen("name")) {
-          actions.push({ label: "Change name", movesFocus: true, onSelect: () => toggle("name") });
+          actions.push({ label: "Change name", onSelect: () => toggle("name") });
         }
         actions.push({
           label: "Remove",
           destructive: true,
-          movesFocus: true,
           onSelect: () => {
-            if (!confirmLeaving()) return false;
+            if (!confirmLeaving()) return;
             setOpen(null);
             onRemove(worker);
           },
