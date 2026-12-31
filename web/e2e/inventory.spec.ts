@@ -1475,6 +1475,40 @@ test("a count held while logging out fails is in the list that loads meanwhile",
   expect(atLogOut).toEqual(none);
 });
 
+test("a list opened while a log out waits for a count has what is sent when it fails", async ({
+  page,
+}) => {
+  await openInventory(page, { name: "Gel polish", count: 5 });
+  await expect(count(page, "Gel polish")).toHaveText("5");
+  await page.setViewportSize(wideWindow);
+  const release = await holdFirstSave(page);
+  const { sent, atLogOut } = await watchLogOut(page, 2000, (route) => route.abort());
+  // Read at once, and answered late.
+  await page.route("**/api/inventory", async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.fulfill({ response });
+  });
+  page.on("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent.length).toBe(1);
+  // Waits behind the first, and is held by the log out.
+  await more(page, "Gel polish").click();
+  await logOutByKeyboard(page);
+  await tab(page, "Sales").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Loading…")).toBeVisible();
+  release();
+
+  await expect(page.getByText("Could not confirm that you are logged out.")).toBeVisible();
+  await expect(count(page, "Gel polish")).toBeVisible({ timeout: 10_000 });
+  await expect(count(page, "Gel polish")).toHaveText("7");
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 7 });
+  // Nothing but the first count was sent before the log out was answered.
+  expect(atLogOut).toEqual({ asked: 1, answered: 1 });
+});
+
 test("an answer that finds the login ended does not take over another screen", async ({ page }) => {
   await openInventory(page, gel);
   await expect(count(page, "Gel polish")).toHaveText("14");
