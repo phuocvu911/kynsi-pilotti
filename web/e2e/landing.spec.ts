@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { emptyDatabase, largeWideText, logIn, logOut, owner, startFresh } from "./test-app.ts";
+import {
+  emptyDatabase,
+  largeWideText,
+  logIn,
+  logOut,
+  owner,
+  startFresh,
+  chooseTheme,
+} from "./test-app.ts";
 
 const slogan = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Salon sums, done with care." });
@@ -93,7 +101,7 @@ test.describe("with the owner's login", () => {
 
   test("the theme chosen on the front page is kept on the form", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("radio", { name: "Aesthetic" }).check();
+    await chooseTheme(page, "Aesthetic");
     await logInLink(page).click();
     await expect(password(page)).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "aesthetic");
@@ -110,8 +118,8 @@ test.describe("with the owner's login", () => {
       await page.goto("/");
       await expect(slogan(page)).toBeVisible();
       await addStyle(page, css);
-      for (const theme of ["Pinky", "Aesthetic"]) {
-        await page.getByRole("radio", { name: theme }).check();
+      for (const theme of ["Pinky", "Aesthetic"] as const) {
+        await chooseTheme(page, theme);
         expect(await page.evaluate("document.documentElement.scrollWidth"), theme).toBe(width);
       }
     });
@@ -142,8 +150,8 @@ for (const { text, css } of [
     await addStyle(page, css);
     const pills = page.getByRole("link", { name: "Create your login" });
     await expect(pills).toHaveCount(2);
-    for (const theme of ["Pinky", "Aesthetic"]) {
-      await page.getByRole("radio", { name: theme }).check();
+    for (const theme of ["Pinky", "Aesthetic"] as const) {
+      await chooseTheme(page, theme);
       for (const pill of await pills.all()) {
         await expect(pill).toBeVisible();
         const box = (await pill.boundingBox())!;

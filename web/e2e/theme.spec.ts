@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  chooseTheme,
+  expectTheme,
   largeWideText,
   logIn,
   logOut,
@@ -7,6 +9,7 @@ import {
   openScreen,
   owner,
   startFresh,
+  themeButton,
 } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
@@ -19,26 +22,25 @@ const pinky = "rgb(253, 242, 248)";
 const aesthetic = "rgb(252, 244, 240)";
 
 const openMore = (page: Page) => page.getByRole("link", { name: "More", exact: true }).click();
-const theme = (page: Page, name: "Pinky" | "Aesthetic") =>
-  page.getByRole("radio", { name, exact: true });
+const choices = (page: Page) => page.getByRole("menuitemradio");
 // As text, because these files are type-checked without the DOM.
 const background = (page: Page) => page.evaluate("getComputedStyle(document.body).backgroundColor");
 const barColor = (page: Page) => page.locator('meta[name="theme-color"]');
 
 test("Pinky is the theme until another is chosen", async ({ page }) => {
   await openMore(page);
-  await expect(theme(page, "Pinky")).toBeChecked();
+  await expectTheme(page, "Pinky");
   expect(await background(page)).toBe(pinky);
 });
 
 test("the chosen theme applies at once and is kept on the device", async ({ page }) => {
   await openMore(page);
-  await theme(page, "Aesthetic").check();
+  await chooseTheme(page, "Aesthetic");
   await expect.poll(() => background(page)).toBe(aesthetic);
   await expect(barColor(page)).toHaveAttribute("content", "#fcf4f0");
 
   await page.reload();
-  await expect(theme(page, "Aesthetic")).toBeChecked();
+  await expectTheme(page, "Aesthetic");
   expect(await background(page)).toBe(aesthetic);
   await expect(barColor(page)).toHaveAttribute("content", "#fcf4f0");
 
@@ -49,18 +51,18 @@ test("the chosen theme applies at once and is kept on the device", async ({ page
   await page.getByLabel("Email").fill(owner.email);
   await page.getByRole("textbox", { name: "Password" }).fill(owner.password);
   await page.getByRole("button", { name: "Log in" }).click();
-  await theme(page, "Pinky").check();
+  await chooseTheme(page, "Pinky");
   await expect.poll(() => background(page)).toBe(pinky);
   await expect(barColor(page)).toHaveAttribute("content", "#fdf2f8");
   await page.reload();
-  await expect(theme(page, "Pinky")).toBeChecked();
+  await expectTheme(page, "Pinky");
 });
 
 test("an unknown saved theme gives Pinky", async ({ page }) => {
   await page.evaluate('localStorage.setItem("theme", "midnight")');
   await openMore(page);
   await page.reload();
-  await expect(theme(page, "Pinky")).toBeChecked();
+  await expectTheme(page, "Pinky");
   expect(await background(page)).toBe(pinky);
 });
 
@@ -74,7 +76,7 @@ for (const { text, css } of [
     });
     expect(added.status()).toBe(201);
     await openMore(page);
-    await theme(page, "Aesthetic").check();
+    await chooseTheme(page, "Aesthetic");
     await page.setViewportSize({ width: 320, height: 700 });
     await page.addStyleTag({ content: css });
     for (const [hash, name] of [
@@ -100,9 +102,59 @@ for (const { text, css } of [
 
 test("the open tab looks different from the others in Aesthetic", async ({ page }) => {
   await openMore(page);
-  await theme(page, "Aesthetic").check();
+  await chooseTheme(page, "Aesthetic");
   await expect.poll(() => page.evaluate(markedTabs)).toEqual(["More"]);
   await openScreen(page, "VAT");
   await page.getByRole("link", { name: "Sales", exact: true }).click();
   await expect.poll(() => page.evaluate(markedTabs)).toEqual(["Sales"]);
+});
+
+test("the theme's menu has the two names, and no colours beside them", async ({ page }) => {
+  await openMore(page);
+  await expect(themeButton(page)).toHaveText("Pinky");
+  const button = (await themeButton(page).boundingBox())!;
+  expect(button.height).toBeGreaterThanOrEqual(44);
+
+  await themeButton(page).click();
+  await expect(choices(page)).toHaveText(["Pinky", "Aesthetic"]);
+  await expect(choices(page).first()).toBeChecked();
+  await expect(choices(page).last()).not.toBeChecked();
+  for (const choice of await choices(page).all()) {
+    await expect.poll(async () => (await choice.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  // Only the page itself carries a theme, so nothing is drawn in another one's colours.
+  await expect(page.locator("[data-theme]")).toHaveCount(1);
+});
+
+test("the theme is chosen by keyboard", async ({ page }) => {
+  await openMore(page);
+  await themeButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(choices(page).first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(choices(page)).toHaveCount(0);
+  await expect(themeButton(page)).toBeFocused();
+  await expectTheme(page, "Aesthetic");
+  await expect.poll(() => background(page)).toBe(aesthetic);
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(choices(page)).toHaveCount(0);
+  await expect(themeButton(page)).toBeFocused();
+  await expectTheme(page, "Aesthetic");
+});
+
+test("the theme's menu fits 320 px with large, wide text", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openMore(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addStyleTag({ content: largeWideText });
+  await themeButton(page).click();
+  for (const choice of await choices(page).all()) {
+    await choice.scrollIntoViewIfNeeded();
+    await expect(choice).toBeInViewport({ ratio: 1 });
+  }
+  await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
 });

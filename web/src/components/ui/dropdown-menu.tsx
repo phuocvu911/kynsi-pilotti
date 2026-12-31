@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { cn } from "cn";
+import { Check } from "lucide-react";
 
 const DropdownMenu = Menu.Root;
 
@@ -43,4 +44,33 @@ function DropdownMenuItem({
   );
 }
 
-export { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger };
+const DropdownMenuRadioGroup = Menu.RadioGroup;
+
+// One of several choices, with a check mark on the chosen one. Choosing closes the menu.
+function DropdownMenuRadioItem({ className, children, ...props }: Menu.RadioItem.Props) {
+  return (
+    <Menu.RadioItem
+      data-slot="dropdown-menu-radio-item"
+      closeOnClick
+      className={cn(
+        "flex min-h-11 cursor-default items-center justify-between gap-3 rounded-lg px-3 py-2 text-base wrap-anywhere outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/80 focus-visible:ring-inset data-highlighted:bg-muted",
+        className,
+      )}
+      {...props}
+    >
+      <span className="min-w-0">{children}</span>
+      <Menu.RadioItemIndicator>
+        <Check aria-hidden="true" className="size-5 shrink-0" />
+      </Menu.RadioItemIndicator>
+    </Menu.RadioItem>
+  );
+}
+
+export {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+};

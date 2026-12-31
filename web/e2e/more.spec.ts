@@ -9,6 +9,7 @@ import {
   openScreen,
   owner,
   startFresh,
+  themeButton,
 } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
@@ -123,7 +124,7 @@ test("Log out is only in the profile on More", async ({ page }) => {
   await tab(page, "More").click();
   await expect(email(page)).toBeVisible();
   const title = page.getByRole("heading", { name: "Profile", exact: true });
-  const theme = await page.getByRole("radio", { name: "Aesthetic" }).boundingBox();
+  const theme = await themeButton(page).boundingBox();
   expect((await title.boundingBox())!.y).toBeGreaterThan(theme!.y + theme!.height);
   await profile(page).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Log out"]);

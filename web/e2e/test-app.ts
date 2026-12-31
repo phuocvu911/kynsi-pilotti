@@ -92,6 +92,20 @@ export const largeWideText =
 
 export const themes = ["pinky", "aesthetic"];
 
+export type ThemeName = "Pinky" | "Aesthetic";
+
+// The theme is a menu behind a button that names the chosen one.
+export const themeButton = (page: Page) => page.getByRole("button", { name: /^Theme / });
+
+export async function chooseTheme(page: Page, name: ThemeName) {
+  await themeButton(page).click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+}
+
+export async function expectTheme(page: Page, name: ThemeName) {
+  await expect(themeButton(page)).toHaveAccessibleName(`Theme ${name}`);
+}
+
 export const narrowPhoneTexts = [
   { text: "usual", css: "html {}" },
   { text: "large, wide", css: largeWideText },

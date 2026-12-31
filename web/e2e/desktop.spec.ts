@@ -1,5 +1,13 @@
 import { devices, expect, test, type Locator, type Page } from "@playwright/test";
-import { logIn, logOut, owner, startFresh } from "./test-app.ts";
+import {
+  chooseTheme,
+  expectTheme,
+  logIn,
+  logOut,
+  owner,
+  startFresh,
+  themeButton,
+} from "./test-app.ts";
 
 test.use({ ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } });
 
@@ -26,8 +34,6 @@ const sidebar = (page: Page) => page.getByRole("navigation", { name: "Screens" }
 const sidebarLink = (page: Page, name: string) =>
   sidebar(page).getByRole("link", { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
-const theme = (page: Page, name: "Pinky" | "Aesthetic") =>
-  page.getByRole("radio", { name, exact: true });
 // As text, because these files are type-checked without the DOM.
 const background = (page: Page) => page.evaluate("getComputedStyle(document.body).backgroundColor");
 const aesthetic = "rgb(252, 244, 240)";
@@ -102,7 +108,7 @@ test("the sidebar lists every screen and opens each one", async ({ page }) => {
 
 for (const name of ["Pinky", "Aesthetic"] as const) {
   test(`only the open screen's link looks open in ${name}`, async ({ page }) => {
-    await theme(page, name).check();
+    await chooseTheme(page, name);
     await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Sales"]);
     await sidebarLink(page, "Workers").click();
     await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Workers"]);
@@ -110,34 +116,35 @@ for (const name of ["Pinky", "Aesthetic"] as const) {
 }
 
 test("the owner changes the theme from the sidebar", async ({ page }) => {
-  const radio = await box(theme(page, "Aesthetic"));
+  const button = await box(themeButton(page));
   const last = await box(sidebarLink(page, "Archive"));
-  expect(radio.y).toBeGreaterThan(last.y + last.height);
-  expect(radio.x + radio.width).toBeLessThan((await box(title(page, "Sales"))).x);
+  expect(button.y).toBeGreaterThan(last.y + last.height);
+  expect(button.x + button.width).toBeLessThan((await box(title(page, "Sales"))).x);
 
-  await theme(page, "Aesthetic").check();
+  await chooseTheme(page, "Aesthetic");
   await expect.poll(() => background(page)).toBe(aesthetic);
   await page.reload();
-  await expect(theme(page, "Aesthetic")).toBeChecked();
+  await expectTheme(page, "Aesthetic");
   expect(await background(page)).toBe(aesthetic);
   await sidebarLink(page, "Workers").click();
   await expect(title(page, "Workers")).toBeVisible();
-  await expect(theme(page, "Aesthetic")).toBeChecked();
+  await expectTheme(page, "Aesthetic");
   expect(await background(page)).toBe(aesthetic);
 
   // More has a chooser of its own, and two on one page would undo each other's choice.
   await page.goto("/#more");
   await expect(title(page, "More")).toBeVisible();
-  await expect(theme(page, "Aesthetic")).toHaveCount(1);
-  await expect(theme(page, "Aesthetic")).toBeChecked();
-  await theme(page, "Pinky").check();
+  // Also counts what is hidden.
+  await expect(page.getByRole("button", { name: /^Theme /, includeHidden: true })).toHaveCount(1);
+  await expectTheme(page, "Aesthetic");
+  await chooseTheme(page, "Pinky");
   await sidebarLink(page, "Sales").click();
   await expect(title(page, "Sales")).toBeVisible();
-  await expect(theme(page, "Pinky")).toBeChecked();
+  await expectTheme(page, "Pinky");
 
   // A phone keeps the chooser on More only.
   await page.setViewportSize({ width: 1023, height: 768 });
-  await expect(theme(page, "Pinky")).toHaveCount(0);
+  await expect(themeButton(page)).toHaveCount(0);
 });
 
 test("the sidebar is beside the screen, and stays while the page scrolls", async ({ page }) => {
@@ -225,9 +232,9 @@ const profile = (page: Page) => page.getByRole("button", { name: "Actions for yo
 const email = (page: Page) => page.getByText(`Logged in as ${owner.email}`);
 
 test("the profile is below the theme in the sidebar, and once on More", async ({ page }) => {
-  const radio = await box(theme(page, "Aesthetic"));
+  const button = await box(themeButton(page));
   const dots = await box(profile(page));
-  expect(dots.y).toBeGreaterThan(radio.y + radio.height);
+  expect(dots.y).toBeGreaterThan(button.y + button.height);
   const name = await box(email(page));
   expect(name.x + name.width).toBeLessThan((await box(title(page, "Sales"))).x);
   await sidebarLink(page, "Workers").click();
