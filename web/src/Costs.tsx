@@ -223,10 +223,14 @@ export function Costs({
           busy={sending}
           onClose={() => toggle(changing)}
           // The dots are gone if the list has lost the cost. Then a message has the focus.
-          returnFocus={() =>
-            document.getElementById(dotsId("cost", changing.id)) ??
-            (savedIdRef.current === changing.id ? savedRef.current : statusRef.current)
-          }
+          returnFocus={() => {
+            const dots = document.getElementById(dotsId("cost", changing.id));
+            if (dots) return dots;
+            if (savedIdRef.current !== changing.id) return statusRef.current;
+            // The message is out of sight, so the page must not scroll to it.
+            savedRef.current?.focus({ preventScroll: true });
+            return null;
+          }}
         >
           {/* Stays while empty, or screen readers miss it. The margin undoes the gap. */}
           <div aria-live="polite" className="empty:-mt-4">
