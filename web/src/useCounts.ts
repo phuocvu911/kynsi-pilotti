@@ -31,7 +31,7 @@ interface Unconfirmed {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-export type CountState = { count: number; failed: boolean };
+export type CountState = { count: number; failed: boolean; sending: boolean };
 
 // What the screen does about an answer.
 interface Screen {
@@ -52,7 +52,11 @@ let shown: ReadonlyMap<string, CountState> = new Map();
 let redraw: (() => void) | undefined;
 
 function publish() {
-  shown = new Map([...entries].map(([id, { count, failed }]) => [id, { count, failed }] as const));
+  shown = new Map(
+    [...entries].map(
+      ([id, { count, failed, sending }]) => [id, { count, failed, sending }] as const,
+    ),
+  );
   redraw?.();
 }
 
@@ -94,7 +98,11 @@ async function send(id: string) {
   if (result === "ok") screen?.onSaved(item, count);
   // Still waiting for more taps.
   if (entry.timer !== undefined) return publish();
-  if (entry.count !== count) return send(id);
+  if (entry.count !== count) {
+    // Nothing is sent while logging out, so the sending ends here.
+    if (held) publish();
+    return send(id);
+  }
   if (result === "ok") entries.delete(id);
   else {
     entry.failed = true;

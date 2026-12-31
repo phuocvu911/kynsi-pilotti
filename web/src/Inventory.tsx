@@ -325,6 +325,19 @@ export function Inventory({
   );
 }
 
+// A save is usually answered at once, so it is said only when it takes long. Until then the rows
+// below don't move.
+const slowSave = 2000;
+
+function SlowSave() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), slowSave);
+    return () => clearTimeout(timer);
+  }, []);
+  return slow && <p className="text-right text-sm">Saving…</p>;
+}
+
 const stepClass = "size-[48px] shrink-0 rounded-xl border-input bg-card aria-disabled:opacity-50";
 
 function ItemRow({
@@ -425,7 +438,7 @@ function ItemRow({
           </Button>
         </div>
       </div>
-      {state && !state.failed && <p className="text-right text-sm">Saving…</p>}
+      {state?.sending && !state.failed && <SlowSave />}
       {state?.failed && (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
           <p className="flex items-center gap-1.5 font-medium text-destructive">
