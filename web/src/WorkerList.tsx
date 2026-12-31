@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { ActionsMenu, type Action } from "@/ActionsMenu";
 import { removeSplit, saveSplit, type Split, type Worker, type WorkerKind } from "@/api";
-import { Button } from "@/components/ui/button";
 import { kindNames } from "@/lib/kind";
+import { percentageAction } from "@/lib/percent";
 import { PercentageSetting } from "@/PercentageSetting";
 import { RenameForm } from "@/RenameForm";
 import { Nail } from "@/Nail";
@@ -51,35 +52,60 @@ export function WorkerList({
         const { id, name, kind } = worker;
         const isOpen = (form: "percentage" | "name") => open?.id === id && open.form === form;
         const toggle = (form: "percentage" | "name") => {
-          if (confirmLeaving()) setOpen(isOpen(form) ? null : { id, form });
+          if (!confirmLeaving()) return false;
+          setOpen(isOpen(form) ? null : { id, form });
         };
+        const percentages = splits.filter(({ workerId }) => workerId === id);
+        const actions: Action[] = [];
+        if (kind === "employee") {
+          actions.push({
+            label: `${percentageAction(isOpen("percentage"), percentages)} percentage`,
+            onSelect: () => toggle("percentage"),
+          });
+        }
+        // The open name form has its own Cancel.
+        if (!isOpen("name")) {
+          actions.push({ label: "Change name", movesFocus: true, onSelect: () => toggle("name") });
+        }
+        actions.push({
+          label: "Remove",
+          destructive: true,
+          movesFocus: true,
+          onSelect: () => {
+            if (!confirmLeaving()) return false;
+            setOpen(null);
+            onRemove(worker);
+          },
+        });
         return (
           <li key={id} className="py-3">
-            <div className="flex flex-wrap items-center gap-3.5">
-              <svg viewBox="0 0 32 72" aria-hidden="true" className="h-9 shrink-0">
-                <Nail color={kinds[kind].color} />
-              </svg>
-              <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
-              <span className="ml-auto shrink-0 text-sm text-muted-foreground">
-                {kinds[kind].label}
-              </span>
+            <div className="flex items-center gap-2">
+              <div className="flex min-w-0 grow flex-wrap items-center gap-3.5">
+                <svg viewBox="0 0 32 72" aria-hidden="true" className="h-9 shrink-0">
+                  <Nail color={kinds[kind].color} />
+                </svg>
+                <span className="grow basis-16 text-lg font-medium wrap-anywhere">{name}</span>{" "}
+                <span className="ml-auto text-sm wrap-anywhere text-muted-foreground">
+                  {kinds[kind].label}
+                </span>
+              </div>
+              <ActionsMenu label={`Actions for ${name}`} disabled={sending} actions={actions} />
             </div>{" "}
             {kind === "employee" && (
               <PercentageSetting
                 of={{ employee: name }}
-                list={splits.filter(({ workerId }) => workerId === id)}
+                list={percentages}
                 onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
                 onRemove={(percentage) => removeSplit({ workerId: id, ...percentage })}
                 open={isOpen("percentage")}
                 sending={sending}
-                onToggle={() => toggle("percentage")}
                 onSendingChange={setSending}
                 onUnsavedChange={onUnsavedChange}
                 onSent={onSplitSent}
                 onLoginEnded={onLoginEnded}
               />
             )}
-            {isOpen("name") ? (
+            {isOpen("name") && (
               <div className="pt-3">
                 <RenameForm
                   worker={worker}
@@ -92,27 +118,6 @@ export function WorkerList({
                   onUnsavedChange={onUnsavedChange}
                   onLoginEnded={onLoginEnded}
                 />
-              </div>
-            ) : (
-              <div className="flex flex-wrap justify-end gap-2 pt-3">
-                <Button
-                  variant="outline"
-                  className="h-11 rounded-xl border-input bg-card px-4 text-base"
-                  onClick={() => toggle("name")}
-                >
-                  Change name<span className="sr-only"> of {name}</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="h-11 rounded-xl px-4 text-base text-destructive"
-                  onClick={() => {
-                    if (!confirmLeaving()) return;
-                    setOpen(null);
-                    onRemove(worker);
-                  }}
-                >
-                  Remove<span className="sr-only"> {name}</span>
-                </Button>
               </div>
             )}
           </li>

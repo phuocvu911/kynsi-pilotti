@@ -10,7 +10,8 @@ import {
 
 export interface Action {
   label: string;
-  onSelect: () => void;
+  // False when it did nothing, such as after a question that was answered with no.
+  onSelect: () => boolean | void;
   destructive?: boolean;
   // It puts the focus somewhere itself. Otherwise the focus goes back to the three dots.
   movesFocus?: boolean;
@@ -52,8 +53,8 @@ export function ActionsMenu({
             key={action.label}
             variant={action.destructive ? "destructive" : "default"}
             onClick={() => {
-              focusMoves.current = action.movesFocus ?? false;
-              action.onSelect();
+              const did = action.onSelect() !== false;
+              focusMoves.current = did && (action.movesFocus ?? false);
             }}
           >
             {action.label}
