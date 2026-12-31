@@ -16,10 +16,13 @@ export interface Action {
 // The actions on something, behind three dots. The label says on what. After a choice, the focus
 // goes back to the dots, unless something else has taken it, such as a field, a dialog or a message.
 export function ActionsMenu({
+  id,
   label,
   disabled = false,
   actions,
 }: {
+  // To find the three dots again.
+  id?: string;
   label: string;
   disabled?: boolean;
   actions: Action[];
@@ -27,6 +30,7 @@ export function ActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        id={id}
         aria-label={label}
         disabled={disabled}
         render={

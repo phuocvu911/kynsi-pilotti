@@ -18,7 +18,8 @@ const errorMessages = {
 export function RenameForm({
   worker: { id, name },
   onRenamed,
-  onCancel,
+  onUnchanged,
+  onSendingChange,
   onSent,
   onUnsavedChange,
   onLoginEnded,
@@ -26,7 +27,9 @@ export function RenameForm({
   worker: Worker;
   // Also when the list shows that a try without an answer arrived.
   onRenamed: (before: string, name: string) => void;
-  onCancel: () => void;
+  // The name was sent as it already is.
+  onUnchanged: () => void;
+  onSendingChange: (sending: boolean) => void;
   // The server may have changed the name, also when its answer got lost.
   onSent: () => void;
   onUnsavedChange: (unsaved: boolean) => void;
@@ -48,7 +51,10 @@ export function RenameForm({
     return () => onUnsavedChange(false);
   }, [unsaved, onUnsavedChange]);
 
-  useEffect(() => inputRef.current?.focus(), []);
+  useEffect(() => {
+    onSendingChange(sending);
+    return () => onSendingChange(false);
+  }, [sending, onSendingChange]);
 
   // The answer got lost, but the list shows that the new name arrived.
   const arrived = !sending && sent !== null && sent !== before && name === sent;
@@ -61,7 +67,7 @@ export function RenameForm({
     if (sending) return;
     const next = cleanName(typed);
     if (next === name) {
-      onCancel();
+      onUnchanged();
       return;
     }
     const form = event.currentTarget;
@@ -107,26 +113,14 @@ export function RenameForm({
         />
       </div>
       {error && <ErrorMessage id={errorId}>{errorMessages[error.reason](error.name)}</ErrorMessage>}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={sending}
-          focusableWhenDisabled
-          className="h-12 flex-1 rounded-xl border-input bg-card text-base aria-disabled:opacity-50"
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={sending}
-          focusableWhenDisabled
-          className="h-12 flex-1 rounded-xl text-base aria-disabled:opacity-50"
-        >
-          {sending ? "Saving…" : "Save name"}
-        </Button>
-      </div>
+      <Button
+        type="submit"
+        disabled={sending}
+        focusableWhenDisabled
+        className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
+      >
+        {sending ? "Saving…" : "Save name"}
+      </Button>
     </form>
   );
 }

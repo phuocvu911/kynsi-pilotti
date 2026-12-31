@@ -491,12 +491,12 @@ test("a removal without an answer is settled by the list", async ({ page }) => {
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
 });
 
-test("a removal that turns out to have worked closes the form of the removed cost", async ({
+test("a removal that turns out to have worked is said when the list is loaded again", async ({
   page,
 }) => {
   await putGel(page);
   await openCosts(page);
-  await change(page);
+  await expect(costs(page)).toHaveCount(1);
   await page.route("**/api/costs/**", (route) =>
     route.request().method() === "DELETE" ? loseAnswer(route) : route.abort(),
   );
@@ -506,13 +506,14 @@ test("a removal that turns out to have worked closes the form of the removed cos
   await page.unroute("**/api/costs/**");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeVisible();
-  await expect(page.getByLabel("Name")).toBeHidden();
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
   await expect(card(page)).not.toContainText("Gel");
 });
 
 // Removes Gel without an answer. The list after it comes only when let go.
 async function removeGelUnanswered(page: Page) {
+  // The first list is in, so that only the one after the removal is held.
+  await expect(costs(page).first()).toBeVisible();
   const sendList = await hold(page, "**/api/costs/2027-02");
   await page.route("**/api/costs/*-*-*-*-*", (route) =>
     route.request().method() === "DELETE" ? loseAnswer(route) : route.fallback(),
@@ -528,18 +529,60 @@ const removed = (page: Page) => page.getByRole("status").filter({ hasText: "Remo
 test("a save of a cost whose removal got no answer is not lost from sight", async ({ page }) => {
   await putGel(page);
   await openCosts(page);
-  await change(page);
   const sendList = await removeGelUnanswered(page);
+  await change(page);
   await fill(page, { amount: "130" });
   const answerSave = await hold(page, "**/api/costs/*-*-*-*-*");
   await save(page);
   await expect(submit(page)).toHaveText("Sending…");
   sendList();
-  await expect(card(page)).toContainText("Not in this month’s list now.");
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(amountField(page)).toHaveValue("130");
   await expect(removed(page)).toBeHidden();
   answerSave();
   await expect(saved(page)).toContainText("Saved, looking good!");
   await expect(costs(page)).toHaveText([/Gel.*130,00/]);
+});
+
+test("an unanswered removal is not said to have worked while a new cost is sent", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  await addCost(page);
+  await fill(page, { name: "Phone bill", amount: "29,90" });
+  const sendList = await removeGelUnanswered(page);
+  const answerSave = await hold(page, "**/api/costs/*-*-*-*-*");
+  await save(page);
+  await expect(submit(page)).toHaveText("Sending…");
+  sendList();
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(removed(page)).toBeHidden();
+  answerSave();
+  await expect(saved(page)).toContainText("All done, it’s in!");
+});
+
+test("the window says when the list no longer has its cost, which can still be saved", async ({
+  page,
+}) => {
+  await putGel(page);
+  await openCosts(page);
+  const sendList = await removeGelUnanswered(page);
+  await change(page);
+  const dialog = page.getByRole("dialog");
+  const gone = dialog.getByText("Not in this month’s list now.");
+  // There before the words, or a screen reader misses them.
+  const live = dialog.locator("[aria-live=polite]");
+  await expect(live).toHaveCount(1);
+  await expect(live).toBeEmpty();
+  sendList();
+  await expect(live).toHaveText("Not in this month’s list now.");
+  await expect(gone).toBeVisible();
+  const above = (await gone.boundingBox())!.y;
+  expect(above).toBeLessThan((await page.getByLabel("Name").boundingBox())!.y);
+  await submit(page).click();
+  await expect(saved(page)).toContainText("Saved, looking good!");
+  await expect(costs(page)).toHaveText([/Gel/]);
 });
 
 test("a removal without an answer does not replace the message of a later save", async ({
@@ -565,23 +608,24 @@ test("a removal that turns out to have worked leaves the form of another cost op
   await openCosts(page);
   await addCost(page);
   await fill(page, { name: "Phone bill", amount: "29,90" });
-  await save(page);
-  await change(page, /^Actions for Phone bill/);
   const sendList = await removeGelUnanswered(page);
   sendList();
   await expect(removed(page)).toBeVisible();
   await expect(page.getByLabel("Name")).toHaveValue("Phone bill");
 });
 
-test("the focus does not get lost when a form closes by itself", async ({ page }) => {
+test("the focus does not get lost when the changed cost is gone from the list", async ({
+  page,
+}) => {
   await putGel(page);
   await openCosts(page);
-  await change(page);
   const sendList = await removeGelUnanswered(page);
-  await page.getByLabel("Name").focus();
+  await change(page);
   sendList();
-  await expect(page.getByLabel("Name")).toBeHidden();
-  await expect(removed(page)).toBeFocused();
+  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(card(page).getByRole("status").last()).toBeFocused();
 });
 
 test("removing again what is already gone counts as removed", async ({ page }) => {
@@ -640,6 +684,7 @@ test("leaving asks before typed text is lost", async ({ page }) => {
   await change(page);
   await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
   // Nothing was changed, so nothing is asked.
+  await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Previous month" }).click();
   await expect(card(page)).toContainText("No costs in January 2027 yet.");
 });
@@ -835,13 +880,9 @@ test("a cost's menu works by keyboard", async ({ page }) => {
   await expect(menu(page).getByRole("menuitem", { name: "Change" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
-  await expect(trigger(page)).toBeFocused();
+  await expect(page.getByLabel("Name")).toBeFocused();
 
-  // While its form is open, the same item closes it.
-  await page.keyboard.press("Enter");
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Close the form", "Remove"]);
-  await expect(menu(page).getByRole("menuitem", { name: "Close the form" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByLabel("Name")).toBeHidden();
   await expect(trigger(page)).toBeFocused();
 
