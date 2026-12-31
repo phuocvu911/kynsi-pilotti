@@ -9,6 +9,7 @@ import {
   openScreen,
   owner,
   startFresh,
+  themeButton,
 } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
