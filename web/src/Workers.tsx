@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/day";
 import { cardClass, columnsClass } from "@/lib/styles";
 import { OutdatedWarning } from "@/OutdatedWarning";
 import { RemoveDialog } from "@/RemoveDialog";
+import { SavedPopup, type Saved } from "@/SavedPopup";
 import { ScreenHeading } from "@/ScreenHeading";
 import { WorkerList } from "@/WorkerList";
 
@@ -27,8 +28,9 @@ export function Workers({
   const [outdated, setOutdated] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [removingId, setRemovingId] = useState<number | null>(null);
-  // What was last done to a worker.
-  const [done, setDone] = useState<string | null>(null);
+  // What was last done to a worker: a removal, or what the pop-up says about a new name.
+  const [done, setDone] = useState<string | Saved | null>(null);
+  const removal = typeof done === "string" ? done : null;
   const doneRef = useRef<HTMLParagraphElement>(null);
   // Two forms can hold something unsaved here: the new worker's and one percentage.
   const unsaved = useRef({ name: false, percentage: false });
@@ -79,10 +81,10 @@ export function Workers({
     });
   }
 
-  // The button that had the focus is gone.
+  // The button that had the focus is gone. A new name keeps its row, so its dots have the focus.
   useEffect(() => {
-    if (done) doneRef.current?.focus();
-  }, [done]);
+    if (removal) doneRef.current?.focus();
+  }, [removal]);
 
   const workers = typeof loaded === "object" ? loaded.workers : [];
   const removing = workers.find(({ id }) => id === removingId);
@@ -126,7 +128,7 @@ export function Workers({
               warning={outdated && <OutdatedWarning onRetry={load} />}
               onRenamed={(id, before, name) => {
                 change(id, { name });
-                setDone(`${before} is now ${name}.`);
+                setDone({ title: "Saved, looking good!", text: `${before} is now ${name}.` });
                 load();
               }}
               onRemove={({ id }) => {
@@ -148,7 +150,7 @@ export function Workers({
             tabIndex={-1}
             className="text-center font-medium wrap-anywhere outline-none empty:-mt-5"
           >
-            {done}
+            {removal}
           </p>
         </section>
         {removing && !removing.lastDay && (
@@ -166,6 +168,7 @@ export function Workers({
           onLoginEnded={onLoginEnded}
         />
       </div>
+      <SavedPopup message={typeof done === "object" ? done : null} />
     </>
   );
 }

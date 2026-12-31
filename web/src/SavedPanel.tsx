@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-// Says in a cheerful way that something was saved. Put it in an element with the status role.
+// Says in a cheerful way that something was saved. SavedPopup shows it.
 export function SavedPanel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-1 rounded-2xl bg-secondary px-[16px] py-4 text-secondary-foreground motion-safe:animate-pop-in">
+    <div className="flex h-fit w-[min(24rem,100%)] flex-col items-center gap-1 rounded-2xl border bg-secondary px-[16px] py-4 text-center font-medium text-secondary-foreground shadow-xl motion-safe:animate-pop-in">
       <PolishBottle />
       <p className="font-heading text-[length:min(1.25rem,7vw)] font-semibold text-balance text-foreground">
         {title}
