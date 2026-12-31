@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -178,6 +179,12 @@ func writeError(w http.ResponseWriter, status int, message string) {
 }
 
 func internalError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	// The app gives up a load when its screen closes or loads again, so nobody
+	// waits for the answer. A change it gives up on may be lost, so that is logged.
+	abandonedLoad := r.Method == http.MethodGet &&
+		errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled)
+	if !abandonedLoad {
+		slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	}
 	writeError(w, http.StatusInternalServerError, "something went wrong")
 }
