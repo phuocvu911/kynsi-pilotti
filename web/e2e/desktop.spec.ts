@@ -277,3 +277,23 @@ test("Inventory shows its two groups side by side", async ({ page }) => {
       .last(),
   );
 });
+
+test("a failed log out is in view when a long page is scrolled down", async ({ page }) => {
+  await addManyWorkers(page);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await sidebarLink(page, "Workers").click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Worker 29" })).toBeVisible();
+  await title(page, "Workers").hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(title(page, "Workers")).not.toBeInViewport();
+
+  await page.route("**/api/logout", (route) => route.abort());
+  await logOut(page);
+  const message = page.getByRole("alert").filter({ hasText: "that you are logged out" });
+  await expect(message).toBeInViewport({ ratio: 1 });
+  await expect(title(page, "Workers")).not.toBeInViewport();
+
+  await sidebarLink(page, "Sales").click();
+  await expect(title(page, "Sales")).toBeVisible();
+  await expect(message).toHaveCount(0);
+});

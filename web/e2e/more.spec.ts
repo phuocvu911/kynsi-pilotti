@@ -163,6 +163,31 @@ test("a log out that fails is said, also after leaving More", async ({ page }) =
   await expect(heading(page, "Sales")).toBeVisible();
   fail();
   await expect(notLoggedOut(page)).toBeVisible();
+
+  // Gone once the owner moves on.
+  await tab(page, "Costs").click();
+  await expect(heading(page, "Costs")).toBeVisible();
+  await expect(notLoggedOut(page)).toHaveCount(0);
+});
+
+test("a log out that fails is in view when the screen is scrolled down", async ({ page }) => {
+  for (let number = 10; number < 30; number++) {
+    const data = { name: `Worker ${number}`, kind: "employee" };
+    expect((await page.request.post("/api/workers", { data })).ok()).toBe(true);
+  }
+  let fail = () => {};
+  const failed = new Promise<void>((resolve) => (fail = resolve));
+  await page.route("**/api/logout", async (route) => {
+    await failed;
+    await route.abort();
+  });
+  await logOut(page);
+  await screenLink(page, "Workers").click();
+  const last = page.getByRole("listitem").filter({ hasText: "Worker 29" });
+  await last.scrollIntoViewIfNeeded();
+  await expect(heading(page, "Workers")).not.toBeInViewport();
+  fail();
+  await expect(notLoggedOut(page)).toBeInViewport({ ratio: 1 });
 });
 
 for (const { text, css } of narrowPhoneTexts) {
