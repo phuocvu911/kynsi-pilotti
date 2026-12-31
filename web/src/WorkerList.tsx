@@ -118,7 +118,7 @@ export function WorkerList({
       {renamed && (
         <FormDialog
           key={renamed.id}
-          title={`Change ${renamed.name}`}
+          title={`Change name of ${renamed.name}`}
           busy={renaming}
           onClose={() => {
             if (confirmLeaving()) setOpen(null);
