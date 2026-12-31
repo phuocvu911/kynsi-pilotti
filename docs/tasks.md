@@ -103,4 +103,4 @@ On 29 December Hoang decided to test locally first and deploy later. Divide this
 ## Actions behind three dots
 
 - [x] `feat(web)`: the actions on a cost and on a worker are in a menu behind three dots
-- [ ] `feat(web)`: the owner's profile, with Log out behind three dots
+- [x] `feat(web)`: the owner's profile, with Log out behind three dots
