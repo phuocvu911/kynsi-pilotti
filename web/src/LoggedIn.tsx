@@ -126,6 +126,12 @@ export function LoggedIn({
   const wide = "wide" in screens[screen];
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
+  // A failed log out has been said once the owner opens another screen.
+  const [openScreen, setOpenScreen] = useState(current);
+  if (openScreen !== current) {
+    setOpenScreen(current);
+    setFailed(false);
+  }
 
   async function handleLogOut() {
     if (!confirmLeaving()) return;
@@ -196,8 +202,10 @@ export function LoggedIn({
         )}
       </div>
       <div className={cn("min-w-0 lg:max-w-xl", wide && "xl:max-w-none")}>
+        {/* Stays at the top of the window, as the profile may be out of sight. The background keeps
+            what scrolls under it from showing through. */}
         {failed && (
-          <div className="mb-4">
+          <div className="sticky top-2 z-10 mb-4 rounded-xl bg-background">
             <ErrorMessage>Could not confirm that you are logged out. Try again.</ErrorMessage>
           </div>
         )}
