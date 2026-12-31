@@ -287,8 +287,9 @@ test("the page is dimmed by half while the pop-up shows", async ({ page }) => {
   const view = page.viewportSize()!;
   expect(await popup(page).boundingBox()).toEqual({ x: 0, y: 0, ...view });
   const [red, green, blue, alpha] = await page.evaluate<number[]>(dimColour);
-  expect([red, green, blue]).toEqual([0, 0, 0]);
-  expect(Math.abs(alpha - 128)).toBeLessThanOrEqual(1);
+  // Black at half. Some browsers, such as Brave, add a little noise to what is read back.
+  expect(Math.max(red, green, blue)).toBeLessThanOrEqual(2);
+  expect(Math.abs(alpha - 128)).toBeLessThanOrEqual(2);
   await page.clock.runFor(1100);
   await expect(popup(page)).toHaveCount(0);
 });
