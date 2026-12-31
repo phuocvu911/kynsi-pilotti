@@ -73,7 +73,7 @@ const popups: Popup[] = [
     url: "**/api/workers/*",
   },
   {
-    of: "inventory item",
+    of: "stocked item",
     title: "Change Gel polish",
     visit: async (page) => {
       await put(page, `inventory/${gelId}`, {
