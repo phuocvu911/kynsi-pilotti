@@ -64,7 +64,7 @@ export function WorkerList({
           const actions: Action[] = [];
           if (kind === "employee") {
             actions.push({
-              label: `${percentageAction(isOpen("percentage"), percentages)} percentage`,
+              label: `${percentageAction(percentages)} percentage`,
               onSelect: () => toggle("percentage"),
             });
           }
@@ -104,6 +104,8 @@ export function WorkerList({
                   onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
                   onRemove={(percentage) => removeSplit({ workerId: id, ...percentage })}
                   open={isOpen("percentage")}
+                  onClose={() => toggle("percentage")}
+                  returnFocus={() => document.getElementById(dotsId("worker", id))}
                   sending={sending}
                   onSendingChange={setSending}
                   onUnsavedChange={onUnsavedChange}

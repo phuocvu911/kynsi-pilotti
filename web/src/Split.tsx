@@ -400,6 +400,9 @@ function RemovedPercentage({
 }) {
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const toggle = () => {
+    if (confirmLeaving()) setOpen(!open);
+  };
   return (
     <PercentageSetting
       of={{ employee: name }}
@@ -409,9 +412,8 @@ function RemovedPercentage({
       onSave={(percentage) => saveSplit({ workerId: id, ...percentage })}
       open={open}
       sending={sending}
-      onToggle={() => {
-        if (confirmLeaving()) setOpen(!open);
-      }}
+      onToggle={toggle}
+      onClose={toggle}
       onSendingChange={setSending}
       onUnsavedChange={(isUnsaved) => onUnsavedChange(`percentage-${id}`, isUnsaved)}
       onSent={onSent}

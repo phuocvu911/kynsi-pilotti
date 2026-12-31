@@ -2,6 +2,7 @@ import { Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
 import type { Percentage } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
+import { FormDialog } from "@/FormDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,11 +29,13 @@ export type PercentageOf = { employee: string } | "employerCosts";
 const words = {
   employee: {
     one: "percentage",
+    title: (name: string) => `Percentage for ${name}`,
     list: "Percentages",
     removing: "Sales since then will use the percentage before it, if there is one.",
   },
   employerCosts: {
     one: "employer cost rate",
+    title: () => "Employer cost rate",
     list: "Employer cost rates",
     removing: "Months from then on will use the rate before it, if there is one.",
   },
@@ -83,17 +86,24 @@ function earlierPay(
   return `This changes pay from ${formatDate(from)}, including ${months}.`;
 }
 
-// The percentage that applies today, and a form that opens below it to change it.
+// The percentage that applies today, and a form in a pop-up window to change it.
 export function PercentageSetting({
   open,
   onToggle,
+  onClose,
+  returnFocus,
   ...formProps
 }: FormProps & {
   open: boolean;
   // Left out where the screen opens the form from its own menu, so no button is drawn.
   onToggle?: () => void;
+  // It may ask first, and keep the window.
+  onClose: () => void;
+  // What opened the window, where it was not the button here.
+  returnFocus?: () => HTMLElement | null;
 }) {
   const formId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const { of, list, sending } = formProps;
   const { one } = wordsFor(of);
   const current = list.findLast(({ from }) => from <= today());
@@ -114,15 +124,15 @@ export function PercentageSetting({
         <span className="grow basis-16 text-muted-foreground">{summary}</span>
         {onToggle && (
           <Button
+            ref={buttonRef}
             variant="outline"
-            aria-expanded={open}
-            aria-controls={open ? formId : undefined}
+            aria-haspopup="dialog"
             disabled={sending}
             focusableWhenDisabled
             className="ml-auto h-11 shrink-0 rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
             onClick={onToggle}
           >
-            {percentageAction(open, list)}
+            {percentageAction(list)}
             <span className="sr-only">
               {" "}
               {typeof of === "string" ? one : `${one} for ${of.employee}`}
@@ -130,7 +140,17 @@ export function PercentageSetting({
           </Button>
         )}
       </div>
-      {open && <PercentageForm id={formId} {...formProps} />}
+      {open && (
+        <FormDialog
+          title={wordsFor(of).title(typeof of === "string" ? "" : of.employee)}
+          busy={sending}
+          onClose={onClose}
+          returnFocus={returnFocus ?? (() => buttonRef.current)}
+          closeLabel="Close"
+        >
+          <PercentageForm id={formId} {...formProps} />
+        </FormDialog>
+      )}
     </div>
   );
 }
@@ -169,6 +189,9 @@ function PercentageForm({
     onUnsavedChange(unsaved);
     return () => onUnsavedChange(false);
   }, [unsaved, onUnsavedChange]);
+
+  // The answer of a form that is gone is not waited for.
+  useEffect(() => () => onSendingChange(false), [onSendingChange]);
 
   async function send(change: () => Sent) {
     onSendingChange(true);
