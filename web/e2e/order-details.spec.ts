@@ -427,7 +427,7 @@ test("a save with no answer is locked, and can be tried again", async ({ page })
     await expect(field(page, label)).toHaveAttribute("readonly", "");
   }
   // A select and a checkbox can't be read-only, so a change is ignored.
-  await supplierSelect(page).selectOption("Aalto Nails");
+  await supplierSelect(page).press("a");
   await expect(supplierSelect(page)).toHaveValue(supplierId(1));
   await field(page, "Flammable").click({ force: true });
   await expect(field(page, "Flammable")).not.toBeChecked();
