@@ -1,4 +1,13 @@
-import { Archive, Boxes, ChevronRight, Percent, ReceiptText, Truck, Users } from "lucide-react";
+import {
+  Archive,
+  Boxes,
+  ChevronRight,
+  PackageMinus,
+  Percent,
+  ReceiptText,
+  Truck,
+  Users,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -27,6 +36,12 @@ const links = [
     Icon: Boxes,
   },
   {
+    href: "#low-stock",
+    label: "Low stock",
+    line: "What is running low, shop by shop",
+    Icon: PackageMinus,
+  },
+  {
     href: "#suppliers",
     label: "Suppliers",
     line: "Where you order, delivery days and shipping",
@@ -45,8 +60,8 @@ export function More({ focusOnOpen, profile }: { focusOnOpen: boolean; profile: 
             {/* The label alone names the link, and the line describes it. */}
             <a
               href={href}
-              aria-labelledby={`${label}-label`}
-              aria-describedby={`${label}-line`}
+              aria-labelledby={`${href}-label`}
+              aria-describedby={`${href}-line`}
               className="flex min-h-16 items-center gap-3 rounded-xl py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/80"
             >
               {/* With large text the words need the room of the icons. */}
@@ -55,10 +70,10 @@ export function More({ focusOnOpen, profile }: { focusOnOpen: boolean; profile: 
                 className="size-6 shrink-0 text-primary @max-[12rem]:hidden"
               />
               <span className="min-w-0 flex-1 wrap-anywhere">
-                <span id={`${label}-label`} className="block text-lg font-medium">
+                <span id={`${href}-label`} className="block text-lg font-medium">
                   {label}
                 </span>
-                <span id={`${label}-line`} className="block text-sm text-muted-foreground">
+                <span id={`${href}-line`} className="block text-sm text-muted-foreground">
                   {line}
                 </span>
               </span>

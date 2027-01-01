@@ -3,6 +3,7 @@ import {
   Boxes,
   ChartPie,
   Euro,
+  PackageMinus,
   Percent,
   ReceiptText,
   TrendingUp,
@@ -15,6 +16,7 @@ import { logOut } from "@/api";
 import { Costs } from "@/Costs";
 import { ErrorMessage } from "@/ErrorMessage";
 import { Inventory } from "@/Inventory";
+import { LowStock } from "@/LowStock";
 import { Archive } from "@/Archive";
 import { cn } from "@/lib/utils";
 import { More } from "@/More";
@@ -42,6 +44,7 @@ const screens = {
   "#vat": { tab: "#more", Screen: Vat },
   "#workers": { tab: "#more", Screen: Workers, wide: true },
   "#inventory": { tab: "#more", Screen: Inventory, wide: true },
+  "#low-stock": { tab: "#more", Screen: LowStock, wide: true },
   "#suppliers": { tab: "#more", Screen: Suppliers, wide: true },
   "#archive": { tab: "#more", Screen: Archive },
 };
@@ -58,6 +61,7 @@ const links = [
   { hash: "#vat", label: "VAT", Icon: Percent, only: "wide" },
   { hash: "#workers", label: "Workers", Icon: Users, only: "wide" },
   { hash: "#inventory", label: "Inventory", Icon: Boxes, only: "wide" },
+  { hash: "#low-stock", label: "Low stock", Icon: PackageMinus, only: "wide" },
   { hash: "#suppliers", label: "Suppliers", Icon: Truck, only: "wide" },
   { hash: "#archive", label: "Archive", Icon: ArchiveIcon, only: "wide" },
 ];
