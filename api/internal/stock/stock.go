@@ -18,3 +18,8 @@ func (l Levels) Position() int {
 func (l Levels) AlertPoint() int {
 	return max(l.ReorderPoint, l.BookedUse+l.SafetyStock)
 }
+
+// Low reports whether the position is at or below the alert point.
+func (l Levels) Low() bool {
+	return l.Position() <= l.AlertPoint()
+}
