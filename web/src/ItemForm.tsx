@@ -28,6 +28,7 @@ export function ItemForm({
   onSendingChange,
   onStateChange,
   onSaved,
+  onGone,
   onLoginEnded,
 }: {
   formId: string;
@@ -37,6 +38,8 @@ export function ItemForm({
   onSendingChange: (sending: boolean) => void;
   onStateChange: (state: FormState) => void;
   onSaved: (item: Item) => void;
+  // It has been removed elsewhere.
+  onGone: (item: { id: string; name: string }) => void;
   onLoginEnded: () => void;
 }) {
   // A new item keeps its id until it is saved, so that sending it again can't add it twice.
@@ -116,6 +119,7 @@ export function ItemForm({
     setSaving(false);
     onSendingChange(false);
     if (result === "loggedOut") onLoginEnded();
+    else if (result === "gone") onGone({ id, name: item?.name ?? values.name });
     else if (typeof result === "object")
       onSaved({ id, unit: item?.unit ?? "pieces", ...values, ...result });
     else if (result === "failed") {

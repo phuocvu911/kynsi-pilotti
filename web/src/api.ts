@@ -846,7 +846,8 @@ export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedO
 export async function saveItem(
   id: string,
   values: ItemValues,
-): Promise<Pick<Item, "alertPoint"> | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+  // "gone" means that the item has been removed elsewhere.
+): Promise<Pick<Item, "alertPoint"> | "invalid" | "nameTaken" | "gone" | "loggedOut" | "failed"> {
   try {
     const response = await sendWithTimeout(`/api/inventory/${id}`, {
       method: "PUT",
@@ -860,6 +861,7 @@ export async function saveItem(
     }
     if (response.status === 400) return "invalid";
     if (response.status === 401) return "loggedOut";
+    if (response.status === 404) return "gone";
     return response.status === 409 ? "nameTaken" : "failed";
   } catch {
     return "failed";
@@ -884,7 +886,7 @@ export async function recountItem(
   // A UUID made here.
   key: string,
   counted: number,
-): Promise<"ok" | "loggedOut" | "failed"> {
+): Promise<"ok" | "gone" | "loggedOut" | "failed"> {
   try {
     const response = await sendWithTimeout(`/api/inventory/${id}/movements/${key}`, {
       method: "PUT",
@@ -892,6 +894,7 @@ export async function recountItem(
       body: JSON.stringify({ reason: "stocktake", counted }),
     });
     if (response.status === 204) return "ok";
+    if (response.status === 404) return "gone";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
     return "failed";

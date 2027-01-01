@@ -84,6 +84,8 @@ export type CountState = { count: number; failed: boolean; sending: boolean };
 interface Screen {
   onSaved: (item: Item, count: number, alertPoint: number | null) => void;
   onFailed: (item: Item) => void;
+  // It has been removed elsewhere, so its count is dropped.
+  onGone: (item: Item) => void;
   onLoginEnded: () => void;
 }
 
@@ -142,6 +144,13 @@ async function send(id: string) {
     screen?.onLoginEnded();
     return;
   }
+  if (result === "gone") {
+    clearTimeout(entry.timer);
+    entries.delete(id);
+    publish();
+    screen?.onGone(item);
+    return;
+  }
   const saved = typeof result === "object";
   if (saved) screen?.onSaved(item, count, result.alertPoint);
   // Still waiting for more taps.
@@ -183,12 +192,12 @@ export function clearCounts() {
 }
 
 // The counts changed by tapping.
-export function useCounts({ onSaved, onFailed, onLoginEnded }: Screen) {
+export function useCounts({ onSaved, onFailed, onGone, onLoginEnded }: Screen) {
   const counts = useSyncExternalStore(subscribe, getShown);
 
   // With the newest of what the screen does.
   useEffect(() => {
-    screen = { onSaved, onFailed, onLoginEnded };
+    screen = { onSaved, onFailed, onGone, onLoginEnded };
   });
 
   useEffect(() => {

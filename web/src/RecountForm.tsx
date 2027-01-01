@@ -19,7 +19,13 @@ interface Sent {
   id: string;
   key: string;
   count: number;
-  saved: boolean;
+  // Nothing until there is an answer.
+  answer?: "saved" | "gone";
+}
+
+// An item that another phone or tab has removed.
+export function RemovedNotice({ name }: { name: string }) {
+  return <ErrorMessage>{name} was removed elsewhere, so nothing was saved for it.</ErrorMessage>;
 }
 
 // Several items counted in one go. What is left empty is not sent.
@@ -30,7 +36,9 @@ export function RecountForm({
   onSendingChange,
   onStateChange,
   onSending,
+  removed,
   onCounted,
+  onGone,
   onDone,
   onLoginEnded,
 }: {
@@ -43,12 +51,18 @@ export function RecountForm({
   onStateChange: (state: FormState) => void;
   // The items whose counts are on their way.
   onSending: (ids: string[]) => void;
+  // The names of the items found to be removed elsewhere.
+  removed: string[];
   onCounted: (id: string, count: number) => void;
-  // Every count is saved.
-  onDone: (saved: number) => void;
+  onGone: (item: { id: string; name: string }) => void;
+  // Every count is answered: how many are saved, and whether an item was removed.
+  onDone: (saved: number, someGone: boolean) => void;
   onLoginEnded: () => void;
 }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // The rows keep their places while the window is open, also when the list is loaded again.
+  const [order] = useState(() => items.map(({ id }) => id));
+  const rows = order.flatMap((id) => items.find((item) => item.id === id) ?? []);
   // Without an id it is about the whole form.
   const [error, setError] = useState<{ text: string; id?: string } | null>(null);
   // Until every one of these is answered, only the same may be sent again.
@@ -58,7 +72,7 @@ export function RecountForm({
   const formRef = useRef<HTMLFormElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const locked = sent !== null;
-  const hasTyped = Object.values(typed).some((value) => value !== "");
+  const hasTyped = rows.some(({ id }) => (typed[id] ?? "") !== "");
   const state: FormState = locked ? "unconfirmed" : hasTyped ? "typed" : null;
 
   // After the window has focused its first field.
@@ -74,14 +88,14 @@ export function RecountForm({
 
   // What was typed, or nothing when there is none or one of them can't be saved.
   function read() {
-    const filled = items.filter(({ id }) => (typed[id] ?? "").trim() !== "");
+    const filled = rows.filter(({ id }) => (typed[id] ?? "").trim() !== "");
     const wrong = filled.find(({ id }) => inputToCount(typed[id]!) === null);
     if (wrong) {
       setError({ id: wrong.id, text: notWhole });
       inputs.current.get(wrong.id)?.focus();
     } else if (filled.length === 0) {
       setError({ text: "Nothing to save. Type a count first." });
-      inputs.current.get(items[0]!.id)?.focus();
+      inputs.current.get(rows[0]?.id ?? "")?.focus();
     } else {
       setError(null);
       return filled.map(({ id }) => ({ id, count: inputToCount(typed[id]!)! }));
@@ -91,10 +105,10 @@ export function RecountForm({
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    const batch =
-      sent ?? read()?.map((count) => ({ ...count, key: crypto.randomUUID(), saved: false }));
+    const batch: Sent[] | undefined =
+      sent ?? read()?.map((count) => ({ ...count, key: crypto.randomUUID() }));
     if (!batch) return;
-    const rest = batch.filter(({ saved }) => !saved);
+    const rest = batch.filter(({ answer }) => !answer);
     setSent(batch);
     setUnanswered(false);
     onSendingChange(true);
@@ -113,17 +127,25 @@ export function RecountForm({
     // The owner has left the screen meanwhile.
     if (!formRef.current) return;
     onSendingChange(false);
-    const saved = new Set<string>();
+    const answers = new Map<string, Sent["answer"]>();
     for (const { id, count, result } of results) {
-      if (result !== "ok") continue;
-      saved.add(id);
-      onCounted(id, count);
+      if (result === "ok") {
+        answers.set(id, "saved");
+        onCounted(id, count);
+      } else if (result === "gone") {
+        answers.set(id, "gone");
+        onGone({ id, name: items.find((item) => item.id === id)!.name });
+      }
     }
-    const next = batch.map((one) => (saved.has(one.id) ? { ...one, saved: true } : one));
+    const next = batch.map((one) => ({ ...one, answer: one.answer ?? answers.get(one.id) }));
     setSent(next);
     if (results.some(({ result }) => result === "loggedOut")) onLoginEnded();
-    else if (next.every((one) => one.saved)) onDone(next.length);
-    else {
+    else if (next.every(({ answer }) => answer)) {
+      onDone(
+        next.filter(({ answer }) => answer === "saved").length,
+        next.some(({ answer }) => answer === "gone"),
+      );
+    } else {
       setUnanswered(true);
       submitRef.current?.focus();
     }
@@ -132,12 +154,12 @@ export function RecountForm({
   // Said at an item once it is known what became of its count.
   function status(id: string) {
     const one = sent?.find((other) => other.id === id);
-    if (one?.saved) return "saved";
+    if (one?.answer === "saved") return "saved";
     return one && unanswered ? "notSaved" : undefined;
   }
 
   const groups = (Object.keys(kindTitles) as ItemKind[])
-    .map((kind) => ({ kind, list: items.filter((item) => item.kind === kind) }))
+    .map((kind) => ({ kind, list: rows.filter((item) => item.kind === kind) }))
     .filter(({ list }) => list.length > 0);
 
   return (
@@ -148,6 +170,9 @@ export function RecountForm({
       className="flex flex-col gap-4"
       onSubmit={(event) => void handleSubmit(event)}
     >
+      {removed.map((name) => (
+        <RemovedNotice key={name} name={name} />
+      ))}
       <p className="text-muted-foreground">
         Type what you count. What you leave empty stays as it is.
       </p>
@@ -179,7 +204,7 @@ export function RecountForm({
                     `recount-now-${id}`,
                     status(id) && `recount-status-${id}`,
                     // The error about the whole form is read at the first field, which has the focus.
-                    error && (error.id ?? items[0]!.id) === id && "recount-error",
+                    error && (error.id ?? rows[0]?.id) === id && "recount-error",
                   )}
                   value={typed[id] ?? ""}
                   onChange={(event) => setTyped({ ...typed, [id]: event.target.value })}
