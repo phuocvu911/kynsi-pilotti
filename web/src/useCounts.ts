@@ -11,6 +11,10 @@ export const notWhole = "Not saved. Enter a whole number from 0 to 100 000.";
 const numbers = new Intl.NumberFormat("fi-FI");
 export const formatCount = (count: number) => numbers.format(count);
 
+// Only what is used up has an alert point. Checked here too, as the count changes with each tap.
+// The count is compared, as nothing can be on order yet.
+export const isLow = ({ count, alertPoint }: Item) => alertPoint !== null && count <= alertPoint;
+
 // Reads 1310 or 1 310. Anything else is null, such as 1,5.
 export function inputToCount(text: string): number | null {
   const digits = text.replaceAll(/\s/g, "");
