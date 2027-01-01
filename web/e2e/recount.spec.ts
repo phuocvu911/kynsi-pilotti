@@ -491,3 +491,33 @@ test("a recount that finds the login ended leads to the login screen", async ({ 
   await saveCounts(page).click();
   await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
 });
+
+test("a count saved after an item is found removed stays on the screen", async ({ page }) => {
+  await openInventory(page, gel, scissors);
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  // A list asked for from here on is answered only at the end, as on a slow connection.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let lists = 0;
+  await page.route("**/api/inventory", async (route) => {
+    const response = await route.fetch();
+    lists++;
+    await released;
+    await route.fulfill({ response });
+  });
+  expect((await page.request.delete(`/api/inventory/${itemId(1)}`)).status()).toBe(204);
+  await row(page, "Gel polish").getByRole("button", { name: "One more Gel polish" }).click();
+  await expect(page.getByRole("alert")).toHaveText(removedNotice("Gel polish"));
+
+  await recount(page).click();
+  await typed(page, "Scissors").fill("20");
+  await saveCounts(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  release();
+  // Long enough for a list that was held back to arrive.
+  await page.waitForTimeout(500);
+  await expect(count(page, "Scissors")).toHaveText("20");
+  await row(page, "Scissors").getByRole("button", { name: "One more Scissors" }).click();
+  await expect.poll(() => savedCounts(page)).toEqual({ Scissors: 21 });
+  expect(lists).toBe(0);
+});
