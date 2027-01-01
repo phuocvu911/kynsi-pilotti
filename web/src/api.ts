@@ -902,8 +902,7 @@ export async function removeItem(id: string): Promise<"ok" | "loggedOut" | "fail
 export async function saveOrderDetails(
   id: string,
   details: OrderDetails,
-  // "invalid" is also the answer when the supplier has been removed.
-): Promise<"ok" | "invalid" | "gone" | "loggedOut" | "failed"> {
+): Promise<"ok" | "invalid" | "noSupplier" | "gone" | "loggedOut" | "failed"> {
   try {
     const response = await sendWithTimeout(`/api/inventory/${id}/order-details`, {
       method: "PUT",
@@ -911,7 +910,11 @@ export async function saveOrderDetails(
       body: JSON.stringify(details),
     });
     if (response.status === 204) return "ok";
-    if (response.status === 400) return "invalid";
+    if (response.status === 400) {
+      // Only an answer about the supplier makes it certain that it is the supplier.
+      const { error } = (await response.json()) as { error: string };
+      return error === "there is no such supplier" ? "noSupplier" : "invalid";
+    }
     if (response.status === 404) return "gone";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {

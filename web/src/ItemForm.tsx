@@ -154,11 +154,11 @@ export function ItemForm({
   const typedReorderPoint = inputToCount(typed.reorderPoint);
   const safetyIsHigher = typedReorderPoint !== null && safetyStock > typedReorderPoint;
 
-  // A field is described by its hints, and by what is wrong with it.
+  // A field is described by what is wrong with it, and by its hints.
   const described = (key: Field, ...hints: (string | false)[]) => ({
     "aria-invalid": error?.field === key,
     "aria-describedby":
-      [...hints, error?.field === key && `${formId}-error`].filter(Boolean).join(" ") || undefined,
+      [error?.field === key && `${formId}-error`, ...hints].filter(Boolean).join(" ") || undefined,
   });
   const field = (key: Exclude<Field, "kind">) => ({
     ref: refs[key],

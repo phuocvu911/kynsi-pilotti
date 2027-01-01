@@ -78,6 +78,8 @@ export function OrderDetailsForm({
   const [unconfirmed, setUnconfirmed] = useState<OrderDetails | "remove" | null>(null);
   const locked = sending || unconfirmed !== null;
   const submitRef = useRef<HTMLButtonElement>(null);
+  // A try has got no answer. Whether it arrived stays unknown, also when a later one is refused.
+  const [doubted, setDoubted] = useState(false);
   const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const supplierRef = useRef<HTMLSelectElement>(null);
@@ -93,7 +95,7 @@ export function OrderDetailsForm({
   const changed = Object.entries(typed).some(
     ([key, value]) => value !== initial[key as keyof typeof initial],
   );
-  const state: FormState = saving || unconfirmed ? "unconfirmed" : changed ? "typed" : null;
+  const state: FormState = saving || doubted ? "unconfirmed" : changed ? "typed" : null;
 
   // Not after the next paint: a window closed before that would close without asking.
   useLayoutEffect(() => {
@@ -194,25 +196,31 @@ export function OrderDetailsForm({
     else if (result === "ok") onSaved(what === "remove");
     else if (result === "failed") {
       setUnconfirmed(what);
+      setDoubted(true);
       submitRef.current?.focus();
     } else {
       // The server has answered that it did not save it.
       setUnconfirmed(null);
-      if (what !== "remove") void explain(what.supplierId);
+      if (result === "noSupplier" && what !== "remove") void explain(what.supplierId);
+      else {
+        setError({
+          text: "Not saved. Reload the page, as this item may have been changed elsewhere.",
+        });
+      }
     }
   }
 
-  // The app has checked the fields, so a refusal is most likely about the supplier.
   async function explain(supplierId: string) {
     const list = await fetchSuppliers(new AbortController().signal);
     if (!formRef.current) return;
     if (list === "loggedOut") return onLoginEnded();
-    if (list !== "failed" && !list.some(({ id }) => id === supplierId)) {
-      setSuppliers(list);
-      setTyped((previous) => ({ ...previous, supplierId: "" }));
-      return refuse("supplierId", "That supplier was removed elsewhere. Choose another.");
-    }
-    setError({ text: "Not saved. Reload the page, as this item may have been changed elsewhere." });
+    // Without it, also when the list can't be loaded.
+    setSuppliers((previous) => {
+      const known = list === "failed" ? previous : list;
+      return typeof known === "object" ? known.filter(({ id }) => id !== supplierId) : known;
+    });
+    setTyped((previous) => ({ ...previous, supplierId: "" }));
+    refuse("supplierId", "That supplier was removed elsewhere. Choose another.");
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -238,7 +246,7 @@ export function OrderDetailsForm({
   // A field is described by its hint, and by what is wrong with it.
   const described = (key: Field) => ({
     "aria-invalid": error?.field === key,
-    "aria-describedby": error?.field === key ? `${hintId(key)} ${formId}-error` : hintId(key),
+    "aria-describedby": error?.field === key ? `${formId}-error ${hintId(key)}` : hintId(key),
   });
   const errorFor = (key: Field) =>
     error?.field === key && <ErrorMessage id={`${formId}-error`}>{error.text}</ErrorMessage>;
@@ -345,7 +353,11 @@ export function OrderDetailsForm({
       {numberField("targetLevel", "Fill up to", "How many you want to have after an order.")}
       {numberField("packSize", "In one pack", "How many come in one pack.")}
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${formId}-price`}>Pack price</Label>
+        <Label htmlFor={`${formId}-price`}>
+          Pack price
+          {/* The sign in the field is not read out. */}
+          <span className="sr-only"> in euros</span>
+        </Label>
         <div className="relative">
           <Input {...field("price")} inputMode="decimal" className={cn(numberClass, "pr-9")} />
           <span
