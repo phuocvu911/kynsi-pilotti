@@ -206,3 +206,19 @@ func TestOneNewSupplierSentManyTimesAtOnceIsStored(t *testing.T) {
 		}
 	}
 }
+
+func TestSupplierIsDeleted(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, supplierNow))
+	api.saveSupplier(supplier1, supplierBody("Tukku"))
+	api.saveSupplier(supplier2, supplierBody("Brush"))
+
+	api.wantAnswer(http.MethodDelete, supplier1, "", http.StatusNoContent, "")
+	const noSupplier = `{"error":"there is no such supplier"}`
+	api.wantAnswer(http.MethodDelete, supplier1, "", http.StatusNotFound, noSupplier)
+	api.wantAnswer(http.MethodDelete, "/api/suppliers/1", "", http.StatusNotFound, noSupplier)
+	api.wantSuppliers(`{"suppliers":[` + listed(supplier2ID, "Brush") + `]}`)
+
+	// Its name is free again.
+	api.saveSupplier(supplier3, supplierBody("tukku"))
+}
