@@ -161,3 +161,69 @@ test("with nothing low, the screen says so", async ({ page }) => {
   await expect(page.getByText("Nothing is running low.")).toBeVisible();
   await expect(groupTitles(page)).toHaveCount(0);
 });
+
+const cantShow = "The suppliers can’t be shown right now";
+
+test("a load is said while it is on its way", async ({ page }) => {
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/inventory", async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  await openScreen(page, "Low stock");
+  await expect(page.getByRole("status").filter({ hasText: "Loading…" })).toBeVisible();
+  answer();
+  await expect(page.getByText("Nothing is running low.")).toBeVisible();
+});
+
+test("items that can't be loaded are said, and can be tried again", async ({ page }) => {
+  await page.route("**/api/inventory", (route) => route.abort());
+  await openScreen(page, "Low stock");
+  await expect(page.getByRole("alert")).toContainText("What is running low can’t be shown");
+  await expect(page.getByText("Nothing is running low.")).toHaveCount(0);
+
+  await page.unroute("**/api/inventory");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Nothing is running low.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Low stock" })).toBeFocused();
+});
+
+test("without the suppliers, what is low is still listed, in one group", async ({ page }) => {
+  await addSupplier(page, 1, "Tukku", 3);
+  await addItem(page, 1, { name: "Acetone", count: 1, reorderPoint: 5 });
+  await addItem(page, 2, { name: "Gel polish", count: 4, reorderPoint: 5, from: 1 });
+  await page.route("**/api/suppliers", (route) => route.abort());
+  await openScreen(page, "Low stock");
+
+  await expect(page.getByRole("alert")).toContainText(cantShow);
+  await expect(groupTitles(page)).toHaveText(["Running low"]);
+  await expect(names(page, "Running low")).toHaveText(["Acetone", "Gel polish"]);
+  // It would not be true of the gel.
+  await expect(page.getByText("No supplier yet")).toHaveCount(0);
+
+  await page.unroute("**/api/suppliers");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(groupTitles(page)).toHaveText(["Tukku", "No supplier yet"]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+// As when a supplier is added between the two answers.
+test("what is ordered from a shop that isn't in the list is not lost", async ({ page }) => {
+  await addSupplier(page, 1, "Tukku", 3);
+  await addItem(page, 1, { name: "Gel polish", count: 4, reorderPoint: 5, from: 1 });
+  await page.route("**/api/suppliers", (route) => route.fulfill({ json: { suppliers: [] } }));
+  await openScreen(page, "Low stock");
+
+  await expect(names(page, "Running low")).toHaveText(["Gel polish"]);
+  await expect(page.getByRole("alert")).toContainText(cantShow);
+});
+
+test("an ended login leads to the login screen", async ({ page }) => {
+  // Nothing on More needs the login, so the list is the first to find out.
+  await page.getByRole("link", { name: "More", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "More" })).toBeVisible();
+  await page.context().clearCookies();
+  await page.getByRole("link", { name: "Low stock", exact: true }).click();
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+});
