@@ -108,6 +108,36 @@ test("what is low is listed by the shop it is ordered from", async ({ page }) =>
   await expect(names(page, "Tukku")).toHaveText(["Acetone", "Gel polish"]);
 });
 
+// Another device throws some away.
+async function waste(page: Page, number: number, quantity: number) {
+  const response = await page.request.put(
+    `/api/inventory/${itemId(number)}/movements/${crypto.randomUUID()}`,
+    { data: { reason: "waste", quantity } },
+  );
+  expect(response.status()).toBe(204);
+}
+
+test("a row says how much is left, with one of a unit in the singular", async ({ page }) => {
+  const low = { reorderPoint: 5 };
+  await addItem(page, 1, { ...low, name: "A", count: 1, unit: "pieces" });
+  await addItem(page, 2, { ...low, name: "B", count: 1, unit: "bottles" });
+  await addItem(page, 3, { ...low, name: "C", count: 1, unit: "ml" });
+  await addItem(page, 4, { ...low, name: "D", count: 2, unit: "bottles" });
+  await addItem(page, 5, { ...low, name: "E", count: 0 });
+  await addItem(page, 6, { ...low, name: "F", count: 2 });
+  await waste(page, 6, 5);
+  await openScreen(page, "Low stock");
+
+  await expect(row(page, "A").getByRole("paragraph")).toHaveText(["1 piece left", "Warns at 5"]);
+  await expect(row(page, "B")).toContainText("1 bottle left");
+  await expect(row(page, "C")).toContainText("1 ml left");
+  await expect(row(page, "D")).toContainText("2 bottles left");
+  await expect(row(page, "E").getByRole("paragraph")).toHaveText(["None left", "Warns at 5"]);
+  // Below zero: the count is wrong, so no amount is said to be left.
+  await expect(row(page, "F").getByRole("paragraph")).toHaveText(["Recount needed", "Warns at 5"]);
+  await expect(row(page, "F").locator("svg.lucide-circle-alert")).toBeVisible();
+});
+
 test("what has no supplier comes last, with a way to choose one", async ({ page }) => {
   await addSupplier(page, 1, "Tukku", 3);
   await addItem(page, 1, { name: "Acetone", count: 1, reorderPoint: 5 });
