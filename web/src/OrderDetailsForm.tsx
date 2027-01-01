@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type SubmitEvent,
+} from "react";
 import {
   fetchSuppliers,
   removeOrderDetails,
@@ -108,7 +115,8 @@ export function OrderDetailsForm({
   }, [attempt]);
 
   const loaded = typeof suppliers === "object";
-  useEffect(() => {
+  // As soon as it is there. Later would take the focus from a field that is typed in by then.
+  useLayoutEffect(() => {
     if (loaded) supplierRef.current?.focus();
   }, [loaded]);
 
