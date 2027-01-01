@@ -113,10 +113,14 @@ var stock = []inventory.Item{
 
 // shops are invented suppliers.
 var shops = []suppliers.Supplier{
-	{ID: "5a3b1e00-0000-4000-8000-000000000301", Name: "Example Nail Wholesale", LeadTimeDays: 3,
-		FreeShippingCents: new(int64(150_00)), ShippingFeeCents: 9_90},
-	{ID: "5a3b1e00-0000-4000-8000-000000000302", Name: "Example Salon Supplies", LeadTimeDays: 7,
-		ShippingFeeCents: 14_50},
+	{
+		ID: "5a3b1e00-0000-4000-8000-000000000301", Name: "Example Nail Wholesale", LeadTimeDays: 3,
+		FreeShippingCents: new(int64(150_00)), ShippingFeeCents: 9_90,
+	},
+	{
+		ID: "5a3b1e00-0000-4000-8000-000000000302", Name: "Example Salon Supplies", LeadTimeDays: 7,
+		ShippingFeeCents: 14_50,
+	},
 }
 
 // orders are the order details of some items in stock, by name. Their supplier is an index in shops.

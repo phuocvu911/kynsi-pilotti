@@ -88,9 +88,7 @@ func (a *testAPI) wantSupplierRefused(message string, bodies ...string) {
 // with is a supplier's body with one field written as given, or left out when it is empty.
 func with(field, value string) string {
 	fields := []string{`"name":"Tukku"`}
-	for _, f := range strings.Split(terms, ",") {
-		fields = append(fields, f)
-	}
+	fields = append(fields, strings.Split(terms, ",")...)
 	for i, f := range fields {
 		if strings.HasPrefix(f, `"`+field+`":`) {
 			if value == "" {
