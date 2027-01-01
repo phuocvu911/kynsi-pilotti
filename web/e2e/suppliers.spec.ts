@@ -57,3 +57,88 @@ test("a supplier is added, listed with its terms, and still there after a reload
   await page.reload();
   await expect(row(page, "Tukku")).toContainText("Arrives in 3 days");
 });
+
+const saved = async (page: Page) =>
+  ((await (await page.request.get("/api/suppliers")).json()) as { suppliers: unknown[] }).suppliers;
+
+const supplierId = (number: number) => `7c1d2a40-1111-4c8e-9a51-${String(number).padStart(12, "0")}`;
+
+// Stores suppliers straight through the API, with the ids 1, 2 and so on, and opens the screen.
+async function openSuppliers(page: Page, ...suppliers: Record<string, unknown>[]) {
+  for (const [index, supplier] of suppliers.entries()) {
+    const response = await page.request.put(`/api/suppliers/${supplierId(index + 1)}`, {
+      data: {
+        name: "Tukku",
+        leadTimeDays: 3,
+        shippingFeeCents: 990,
+        freeShippingCents: 15000,
+        termsCheckedOn: "2026-12-15",
+        ...supplier,
+      },
+    });
+    expect(response.status()).toBe(204);
+  }
+  await openScreen(page, "Suppliers");
+}
+
+const changeButton = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Change ${name}`, exact: true });
+const deleteButton = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Delete ${name}`, exact: true });
+
+test("the owner changes a supplier in a window", async ({ page }) => {
+  await openSuppliers(page, {});
+  await changeButton(page, "Tukku").click();
+  const dialog = page.getByRole("dialog", { name: "Change Tukku" });
+  await expect(dialog.getByLabel("Name")).toHaveValue("Tukku");
+  await expect(dialog.getByLabel("Delivery time in days")).toHaveValue("3");
+  await expect(dialog.getByLabel("Shipping fee")).toHaveValue("9,90");
+  await expect(dialog.getByLabel("Free shipping from")).toHaveValue("150,00");
+  // The day the terms were checked stays until the owner says otherwise.
+  await expect(dialog.getByLabel("Terms checked on")).toHaveValue("2026-12-15");
+
+  await fill(page, { name: "Iso Tukku", days: "5" });
+  await save(page);
+  await expect(dialog).toHaveCount(0);
+  await expect(row(page, "Iso Tukku")).toContainText("Arrives in 5 days");
+  await expect(row(page, "Iso Tukku")).toContainText("Terms checked 15 Dec 2026");
+  await expect(changeButton(page, "Iso Tukku")).toBeFocused();
+  await expect(list(page).getByRole("listitem")).toHaveCount(1);
+  expect(await saved(page)).toHaveLength(1);
+});
+
+test("the terms can be marked as checked today", async ({ page }) => {
+  await openSuppliers(page, {});
+  await changeButton(page, "Tukku").click();
+  await page.getByRole("button", { name: "Checked today" }).click();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format();
+  await expect(page.getByLabel("Terms checked on")).toHaveValue(today);
+});
+
+test("a supplier is deleted only after a question", async ({ page }) => {
+  await openSuppliers(page, {});
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.dismiss();
+  });
+  await deleteButton(page, "Tukku").click();
+  expect(question).toBe("Delete Tukku?");
+  await expect(row(page, "Tukku")).toBeVisible();
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await deleteButton(page, "Tukku").click();
+  await expect(list(page)).toHaveCount(0);
+  await expect(page.getByTestId("saved-popup")).toContainText("Deleted");
+  expect(await saved(page)).toHaveLength(0);
+});
+
+test("a supplier deleted elsewhere is gone without an error", async ({ page }) => {
+  await openSuppliers(page, {});
+  await expect(row(page, "Tukku")).toBeVisible();
+  expect((await page.request.delete(`/api/suppliers/${supplierId(1)}`)).status()).toBe(204);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await deleteButton(page, "Tukku").click();
+  await expect(list(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
