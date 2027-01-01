@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { changesAnswered, inputToCount, track } from "@/useCounts";
+import { changesAnswered, inputToCount, notWhole, track } from "@/useCounts";
 
 const maxNameLength = 100;
 
@@ -14,8 +14,6 @@ const kindOptions: { kind: ItemKind; label: string }[] = [
   { kind: "usedUp", label: "Used up, such as gel" },
   { kind: "lasts", label: "Lasts, such as scissors" },
 ];
-
-const notWhole = "Not saved. Enter a whole number from 0 to 100 000.";
 
 type Field = "name" | "kind" | "count" | "warnAt";
 

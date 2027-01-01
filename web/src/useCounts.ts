@@ -6,6 +6,8 @@ const tapPause = 500;
 
 export const maxCount = 100_000;
 
+export const notWhole = "Not saved. Enter a whole number from 0 to 100 000.";
+
 const numbers = new Intl.NumberFormat("fi-FI");
 export const formatCount = (count: number) => numbers.format(count);
 

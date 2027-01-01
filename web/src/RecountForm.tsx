@@ -1,11 +1,12 @@
 import { useRef, useState, type SubmitEvent } from "react";
 import { recountItem, type Item, type ItemKind } from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { formatCount, inputToCount, track } from "@/useCounts";
+import { formatCount, inputToCount, notWhole, track } from "@/useCounts";
 
 const kindTitles: Record<ItemKind, string> = { usedUp: "Used up", lasts: "Lasts" };
 
@@ -30,15 +31,32 @@ export function RecountForm({
   onLoginEnded: () => void;
 }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // Without an id it is about the whole form.
+  const [error, setError] = useState<{ text: string; id?: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const inputs = useRef(new Map<string, HTMLInputElement>());
+
+  // What was typed, or nothing when there is none or one of them can't be saved.
+  function read() {
+    const filled = items.filter(({ id }) => (typed[id] ?? "").trim() !== "");
+    const wrong = filled.find(({ id }) => inputToCount(typed[id]!) === null);
+    if (wrong) {
+      setError({ id: wrong.id, text: notWhole });
+      inputs.current.get(wrong.id)?.focus();
+    } else if (filled.length === 0) {
+      setError({ text: "Nothing to save. Type a count first." });
+      inputs.current.get(items[0]!.id)?.focus();
+    } else {
+      setError(null);
+      return filled.map(({ id }) => ({ id, count: inputToCount(typed[id]!)! }));
+    }
+  }
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    const counted = items.flatMap(({ id }) => {
-      const count = inputToCount(typed[id] ?? "");
-      return count === null ? [] : [{ id, count }];
-    });
+    const counted = read();
+    if (!counted) return;
     onSendingChange(true);
     const results = await Promise.all(
       counted.map(async ({ id, count }) => ({
@@ -89,18 +107,33 @@ export function RecountForm({
                 </div>
                 <Input
                   id={`recount-count-${id}`}
-                  aria-describedby={`recount-now-${id}`}
+                  ref={(input) => {
+                    if (input) inputs.current.set(id, input);
+                    else inputs.current.delete(id);
+                  }}
+                  aria-invalid={error?.id === id}
+                  aria-describedby={cn(
+                    `recount-now-${id}`,
+                    // The error about the whole form is read at the first field, which has the focus.
+                    error && (error.id ?? items[0]!.id) === id && "recount-error",
+                  )}
                   value={typed[id] ?? ""}
                   onChange={(event) => setTyped({ ...typed, [id]: event.target.value })}
                   inputMode="numeric"
                   autoComplete="off"
                   className={cn(inputClass, "ml-auto w-[7rem] max-w-full text-right tabular-nums")}
                 />
+                {error?.id === id && (
+                  <div className="basis-full">
+                    <ErrorMessage id="recount-error">{error.text}</ErrorMessage>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         </div>
       ))}
+      {error && !error.id && <ErrorMessage id="recount-error">{error.text}</ErrorMessage>}
       <Button
         type="submit"
         disabled={sending}
