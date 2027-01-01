@@ -132,3 +132,5 @@ The decisions are in [the plan](plan.md#low-stock-and-restock-bundles). Each lat
 - [x] `feat(inventory)`: order details for each item
   - The API's `warnAt` is the reorder point. Rename it in the API's JSON and the web app together.
 - [ ] `feat(inventory)`: the low-stock list
+- [x] `feat(inventory)`: the API suggests what to order from each supplier
+- [ ] `feat(inventory)`: the low-stock list shows the suggested orders
