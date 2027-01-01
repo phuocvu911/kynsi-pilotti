@@ -3,8 +3,10 @@ package inventory
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -66,8 +68,9 @@ var (
 	ErrNoItem        = errors.New("there is no such item")
 )
 
-// Save stores an item, replacing the one with the same id.
-func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
+// Save stores an item, replacing the one with the same id. A count that differs from what is on
+// hand is recorded as counted at now.
+func Save(ctx context.Context, pool *pgxpool.Pool, item Item, now time.Time) error {
 	item.Name = strings.TrimSpace(item.Name)
 	if item.Name == "" || utf8.RuneCountInString(item.Name) > maxNameLength ||
 		strings.ContainsFunc(item.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
@@ -90,11 +93,12 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 	case item.Kind == UsedUp && (item.WarnAt == nil || *item.WarnAt < 0 || *item.WarnAt > maxWarnAt):
 		return ErrInvalidWarnAt
 	}
-	err := upsert(ctx, pool, item)
+	store := func(tx pgx.Tx) error { return upsert(ctx, tx, item, now) }
+	err := pgx.BeginFunc(ctx, pool, store)
 	if isNameTaken(err) {
 		// The name's index can also stop the same item sent twice at once. By now the other
 		// request has stored it, so a second try replaces it.
-		err = upsert(ctx, pool, item)
+		err = pgx.BeginFunc(ctx, pool, store)
 	}
 	if isNameTaken(err) {
 		return ErrNameTaken
@@ -102,15 +106,32 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 	return err
 }
 
-func upsert(ctx context.Context, pool *pgxpool.Pool, item Item) error {
-	// A new item without a unit is counted in pieces, and an old one keeps its own.
-	_, err := pool.Exec(ctx, `INSERT INTO inventory (id, name, kind, unit, count, warn_at)
-		VALUES ($1, $2, $3, coalesce(nullif($4, ''), 'pieces'), $5, $6)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
-			unit = coalesce(nullif($4, ''), inventory.unit),
-			count = excluded.count, warn_at = excluded.warn_at`,
-		item.ID, item.Name, item.Kind, item.Unit, item.Count, item.WarnAt)
-	return err
+func upsert(ctx context.Context, tx pgx.Tx, item Item, now time.Time) error {
+	// A new item starts with none, and its first count brings it to what was sent.
+	tag, err := tx.Exec(ctx, `INSERT INTO inventory (id, name, kind, unit, count, warn_at)
+		VALUES ($1, $2, $3, coalesce(nullif($4, ''), 'pieces'), 0, $5) ON CONFLICT (id) DO NOTHING`,
+		item.ID, item.Name, item.Kind, item.Unit, item.WarnAt)
+	if err != nil {
+		return err
+	}
+	count := Movement{Key: "opening:" + item.ID, Reason: Stocktake, Counted: &item.Count, At: now}
+	if tag.RowsAffected() == 0 {
+		onHand, err := lock(ctx, tx, item.ID)
+		if err != nil {
+			return err
+		}
+		// An old item without a unit keeps its own.
+		_, err = tx.Exec(ctx, `UPDATE inventory SET name = $2, kind = $3,
+			unit = coalesce(nullif($4, ''), unit), warn_at = $5 WHERE id = $1`,
+			item.ID, item.Name, item.Kind, item.Unit, item.WarnAt)
+		// An equal count is no new count, so a repeat changes nothing.
+		if err != nil || onHand == item.Count {
+			return err
+		}
+		// A client's keys are UUIDs, so this can't be one of them.
+		count.Key = "save:" + rand.Text()
+	}
+	return Apply(ctx, tx, item.ID, count)
 }
 
 func isNameTaken(err error) bool {
@@ -118,16 +139,16 @@ func isNameTaken(err error) bool {
 	return ok && pgErr.ConstraintName == "inventory_name"
 }
 
-// Delete removes an item.
-func Delete(ctx context.Context, pool *pgxpool.Pool, id string) error {
-	tag, err := pool.Exec(ctx, "DELETE FROM inventory WHERE id = $1", id)
+// Delete removes an item. It is only hidden, so that its movements are kept.
+func Delete(ctx context.Context, pool *pgxpool.Pool, id string, now time.Time) error {
+	tag, err := pool.Exec(ctx, "UPDATE inventory SET removed_at = $2 WHERE id = $1 AND removed_at IS NULL", id, now)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNoItem
 	}
 	return err
 }
 
-// Any reports whether there is an item.
+// Any reports whether there is an item, also a removed one.
 func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 	var found bool
 	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM inventory)").Scan(&found)
@@ -139,6 +160,6 @@ func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.
 	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, warn_at,
 		coalesce(count <= warn_at, false) AS low
-		FROM inventory ORDER BY low DESC, name, id`)
+		FROM inventory WHERE removed_at IS NULL ORDER BY low DESC, name, id`)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
 }

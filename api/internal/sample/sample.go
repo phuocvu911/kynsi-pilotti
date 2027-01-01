@@ -142,7 +142,7 @@ func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	if err := addCosts(ctx, pool, first, today); err != nil {
 		return err
 	}
-	if err := addInventory(ctx, pool); err != nil {
+	if err := addInventory(ctx, pool, now); err != nil {
 		return err
 	}
 	if err := closeMonth(ctx, pool, first, now); err != nil {
@@ -303,10 +303,10 @@ func addCosts(ctx context.Context, pool *pgxpool.Pool, first, today time.Time) e
 	return nil
 }
 
-func addInventory(ctx context.Context, pool *pgxpool.Pool) error {
+func addInventory(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	for i, item := range stock {
 		item.ID = fmt.Sprintf("5a3b1e00-0000-4000-8000-%012d", 200+i)
-		if err := inventory.Save(ctx, pool, item); err != nil {
+		if err := inventory.Save(ctx, pool, item, now); err != nil {
 			return fmt.Errorf("save %s: %w", item.Name, err)
 		}
 	}

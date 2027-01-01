@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -21,7 +22,7 @@ func listInventory(db *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
-func saveItem(db *pgxpool.Pool) http.HandlerFunc {
+func saveItem(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idInPath(w, r, inventory.ErrNoItem)
 		if !ok {
@@ -50,7 +51,7 @@ func saveItem(db *pgxpool.Pool) http.HandlerFunc {
 			}
 			body.Item.Unit = *body.Unit
 		}
-		err := inventory.Save(r.Context(), db, body.Item)
+		err := inventory.Save(r.Context(), db, body.Item, now())
 		switch {
 		case err == nil:
 			w.WriteHeader(http.StatusNoContent)
@@ -60,19 +61,21 @@ func saveItem(db *pgxpool.Pool) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, inventory.ErrNameTaken):
 			writeError(w, http.StatusConflict, err.Error())
+		case errors.Is(err, inventory.ErrNoItem):
+			writeError(w, http.StatusNotFound, err.Error())
 		default:
 			internalError(w, r, err)
 		}
 	}
 }
 
-func deleteItem(db *pgxpool.Pool) http.HandlerFunc {
+func deleteItem(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idInPath(w, r, inventory.ErrNoItem)
 		if !ok {
 			return
 		}
-		err := inventory.Delete(r.Context(), db, id)
+		err := inventory.Delete(r.Context(), db, id, now())
 		if errors.Is(err, inventory.ErrNoItem) {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
