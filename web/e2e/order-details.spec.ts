@@ -395,3 +395,157 @@ test("a supplier removed elsewhere is said, and another can be chosen", async ({
   await save(page).click();
   await expect(fromButton(page, "Aalto Nails")).toBeFocused();
 });
+
+const cancel = (page: Page) => dialog(page).getByRole("button", { name: "Cancel" });
+const tryAgain = (page: Page) => dialog(page).getByRole("button", { name: "Try again" });
+const leaveQuestion = "These order details may or may not be saved. Leave anyway?";
+
+// The server does what is asked, but the answer does not arrive.
+async function loseAnswers(page: Page) {
+  await page.route("**/order-details", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+}
+
+test("a save with no answer is locked, and can be tried again", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await addSupplier(page, 2, "Aalto Nails");
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await fill(page, full);
+  await loseAnswers(page);
+  const sent = sentDetails(page);
+
+  await save(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "Could not confirm that this is saved. Try again before you change anything.",
+  );
+  await expect(tryAgain(page)).toBeFocused();
+  for (const label of ["Keep at least", "Pack price", "Gel system"]) {
+    await expect(field(page, label)).toHaveAttribute("readonly", "");
+  }
+  // A select and a checkbox can't be read-only, so a change is ignored.
+  await supplierSelect(page).selectOption("Aalto Nails");
+  await expect(supplierSelect(page)).toHaveValue(supplierId(1));
+  await field(page, "Flammable").click({ force: true });
+  await expect(field(page, "Flammable")).not.toBeChecked();
+
+  const questions: string[] = [];
+  page.once("dialog", (question) => {
+    questions.push(question.message());
+    void question.dismiss();
+  });
+  await cancel(page).click();
+  expect(questions).toEqual([leaveQuestion]);
+
+  await page.unroute("**/order-details");
+  await tryAgain(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(fromButton(page)).toBeFocused();
+  expect(sent).toEqual(["PUT", "PUT"]);
+});
+
+test("leaving an unanswered save loads the list again", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await fill(page, full);
+  await loseAnswers(page);
+  await save(page).click();
+  await expect(tryAgain(page)).toBeVisible();
+
+  page.once("dialog", (question) => void question.accept());
+  await cancel(page).click();
+  await expect(fromButton(page)).toBeFocused();
+  await expect(row(page)).toContainText("Warns at 9");
+});
+
+test("a removal with no answer can be tried again", async ({ page }) => {
+  await openOrdered(page);
+  await fromButton(page).click();
+  await loseAnswers(page);
+  const sent = sentDetails(page);
+  page.once("dialog", (question) => void question.accept());
+  await removeDetails(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "Could not confirm that this is removed. Try again before you change anything.",
+  );
+  // Only the removal can be sent again.
+  await expect(removeDetails(page)).toHaveCount(0);
+  await expect(tryAgain(page)).toBeFocused();
+
+  await page.unroute("**/order-details");
+  await tryAgain(page).click();
+  await expect(chooseButton(page)).toBeFocused();
+  expect(sent).toEqual(["DELETE", "DELETE"]);
+});
+
+for (const what of ["saved", "removed"]) {
+  test(`an item removed elsewhere is said when its details are ${what}`, async ({ page }) => {
+    await openOrdered(page);
+    await fromButton(page).click();
+    expect((await page.request.delete(`/api/inventory/${itemId}`)).status()).toBe(204);
+    page.on("dialog", (question) => void question.accept());
+    await (what === "saved" ? save(page) : removeDetails(page)).click();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveText(
+      "Gel polish was removed elsewhere, so nothing was saved for it.",
+    );
+    await expect(row(page)).toHaveCount(0);
+  });
+}
+
+test("closing with something typed asks first", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await openScreen(page, "Inventory");
+  const questions: string[] = [];
+  page.on("dialog", (question) => {
+    questions.push(question.message());
+    void question.dismiss();
+  });
+
+  await chooseButton(page).click();
+  await expect(supplierSelect(page)).toBeVisible();
+  await cancel(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(chooseButton(page)).toBeFocused();
+  expect(questions).toEqual([]);
+
+  await chooseButton(page).click();
+  await fill(page, { safety: "3" });
+  await page.keyboard.press("Escape");
+  await expect(field(page, "Keep at least")).toHaveValue("3");
+  expect(questions).toEqual(["What you typed is not saved. Leave without saving it?"]);
+});
+
+test("an ended login leads to the login screen", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await fill(page, full);
+  await page.context().clearCookies();
+  await save(page).click();
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+});
+
+test("a count tapped just before opening is not lost by the save", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await openScreen(page, "Inventory");
+
+  await page.getByRole("button", { name: "One more Gel polish" }).click();
+  await chooseButton(page).click();
+  await fill(page, full);
+  await save(page).click();
+
+  await expect(fromButton(page)).toBeFocused();
+  await expect(row(page).getByTestId("count")).toHaveText("9");
+  const response = await page.request.get("/api/inventory");
+  expect(await response.json()).toMatchObject({ items: [{ count: 9 }] });
+});
