@@ -77,7 +77,7 @@ async function addItems(page: Page) {
   ];
   for (const [index, data] of items.entries()) {
     const id = `0b0e8a5c-5d0f-4c8e-9a51-00000000000${index + 1}`;
-    expect((await page.request.put(`/api/inventory/${id}`, { data })).status()).toBe(204);
+    expect((await page.request.put(`/api/inventory/${id}`, { data })).status()).toBe(200);
   }
 }
 
@@ -363,7 +363,7 @@ test("a removed item is confirmed in the middle of the screen", async ({ page })
   const added = await page.request.put("/api/inventory/5a3b1e00-0000-4000-8000-000000000001", {
     data: { name: "Scissors", kind: "lasts", count: 4 },
   });
-  expect(added.status()).toBe(204);
+  expect(added.status()).toBe(200);
   await sidebarLink(page, "Inventory").click();
   let letGo = () => {};
   const held = new Promise<void>((resolve) => (letGo = resolve));
