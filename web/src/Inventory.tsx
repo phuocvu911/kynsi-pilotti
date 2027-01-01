@@ -7,6 +7,7 @@ import { FormDialog } from "@/FormDialog";
 import { ItemForm, type FormState } from "@/ItemForm";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
+import { SavedPopup, type Saved } from "@/SavedPopup";
 import { ScreenHeading } from "@/ScreenHeading";
 import { maxCount, readyToLoad, sendAfterChanges, useCounts, type CountState } from "@/useCounts";
 
@@ -47,10 +48,11 @@ export function Inventory({
   const [removing, setRemoving] = useState<string | null>(null);
   // The items whose removal got no answer.
   const [notRemoved, setNotRemoved] = useState<ReadonlySet<string>>(new Set());
-  const [done, setDone] = useState<string | null>(null);
+  // What the pop-up says about the last thing done to an item.
+  const [done, setDone] = useState<Saved | null>(null);
   // Where the focus goes after the next render. A new object each time.
   const [focus, setFocus] = useState<{ id: string } | null>(null);
-  const statusRef = useRef<HTMLParagraphElement>(null);
+  const savedRef = useRef<HTMLDivElement>(null);
   // Where the focus goes when the list has been loaded again.
   const focusAfterLoad = useRef<string | null>(null);
 
@@ -144,7 +146,7 @@ export function Inventory({
     // The form's count is newer than one that was tapped before.
     forget(saved.id);
     setOpenForm(null);
-    setDone(`${saved.name} is ${isNew ? "added" : "saved"}.`);
+    setDone({ title: isNew ? "All done, it’s in!" : "Saved, looking good!", text: saved.name });
     setFocus({ id: isNew ? "add-item" : `change-${saved.id}` });
   }
 
@@ -168,9 +170,9 @@ export function Inventory({
         typeof previous === "object" ? previous.filter((item) => item.id !== id) : previous,
       );
       forget(id);
-      setDone(`${name} is removed.`);
-      // The button that had the focus is gone.
-      statusRef.current?.focus();
+      setDone({ title: "Removed", text: name, plain: true });
+      // The button that had the focus is gone. The page must not scroll to the message.
+      savedRef.current?.focus({ preventScroll: true });
     }
   }
 
@@ -296,19 +298,11 @@ export function Inventory({
             )}
           </>
         )}
-        {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
-        <p
-          ref={statusRef}
-          role="status"
-          tabIndex={-1}
-          className="text-center font-medium wrap-anywhere outline-none empty:-mt-5 lg:max-w-xl"
-        >
-          {done}
-        </p>
         <p role="status" data-testid="announcement" className="sr-only">
           {announcement}
         </p>
       </section>
+      <SavedPopup ref={savedRef} message={done} />
       {changing && (
         <FormDialog
           key={changing.id}
