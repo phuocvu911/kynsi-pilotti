@@ -326,3 +326,70 @@ test("an order must be able to end the warning", async ({ page }) => {
   await save(page).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("without suppliers the window leads to where they are added", async ({ page }) => {
+  await addItem(page);
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+
+  await expect(dialog(page)).toContainText("Add the shop you order it from first.");
+  await expect(supplierSelect(page)).toHaveCount(0);
+  await expect(save(page)).toHaveCount(0);
+  await dialog(page).getByRole("link", { name: "Go to Suppliers" }).click();
+  await expect(page).toHaveURL(/#suppliers$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Suppliers" })).toBeVisible();
+});
+
+test("suppliers that fail to load can be tried again", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await page.route("**/api/suppliers", (route) => route.abort());
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText("The suppliers can’t be shown right now.");
+  await expect(supplierSelect(page)).toHaveCount(0);
+
+  await page.unroute("**/api/suppliers");
+  await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await expect(supplierSelect(page)).toBeFocused();
+});
+
+test("a list without the suppliers' names still opens the order details", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await addDetails(page);
+  await page.route("**/api/suppliers", (route) => route.abort());
+  await openScreen(page, "Inventory");
+
+  const button = page.getByRole("button", { name: "Order details of Gel polish" });
+  await expect(button).toHaveText("Order details");
+  await page.unroute("**/api/suppliers");
+  await button.click();
+  await expect(supplierSelect(page)).toHaveValue(supplierId(1));
+});
+
+test("a supplier removed elsewhere is said, and another can be chosen", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page, 1, "Tukku");
+  await addSupplier(page, 2, "Aalto Nails");
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await fill(page, full);
+  expect((await page.request.delete(`/api/suppliers/${supplierId(1)}`)).status()).toBe(204);
+
+  await save(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "Not saved. That supplier was removed elsewhere. Choose another.",
+  );
+  await expect(supplierSelect(page)).toBeFocused();
+  await expect(supplierSelect(page).getByRole("option")).toHaveText([
+    "Choose a supplier",
+    "Aalto Nails",
+  ]);
+  // What was typed stays.
+  await expect(field(page, "Pack price")).toHaveValue("24,90");
+
+  await fill(page, { supplier: "Aalto Nails" });
+  await save(page).click();
+  await expect(fromButton(page, "Aalto Nails")).toBeFocused();
+});
