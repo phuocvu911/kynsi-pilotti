@@ -366,7 +366,7 @@ test("a list that can't be loaded again after a save stays, and says it may be o
 async function orderFromTheFirst(page: Page) {
   const item = "/api/inventory/0b0e8a5c-5d0f-4c8e-9a51-000000000001";
   const added = await page.request.put(item, {
-    data: { name: "Gel polish", kind: "usedUp", count: 14, warnAt: 5 },
+    data: { name: "Gel polish", kind: "usedUp", count: 14, reorderPoint: 5 },
   });
   expect(added.status()).toBe(200);
   const ordered = await page.request.put(`${item}/order-details`, {

@@ -39,7 +39,7 @@ func saveItem(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 			Unit *inventory.Unit `json:"unit"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
-			writeError(w, http.StatusBadRequest, "send name, kind, count and warnAt as JSON")
+			writeError(w, http.StatusBadRequest, "send name, kind, count and reorderPoint as JSON")
 			return
 		}
 		if body.Count == nil {

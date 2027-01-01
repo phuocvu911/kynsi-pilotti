@@ -15,7 +15,7 @@ const kindOptions: { kind: ItemKind; label: string }[] = [
   { kind: "lasts", label: "Lasts, such as scissors" },
 ];
 
-type Field = "name" | "kind" | "count" | "warnAt";
+type Field = "name" | "kind" | "count" | "reorderPoint";
 
 // What would be lost by leaving the form: something typed, or a save that may or may not be done.
 export type FormState = "typed" | "unconfirmed" | null;
@@ -49,7 +49,7 @@ export function ItemForm({
     kind: item?.kind ?? "",
     // Below zero is a number that nobody can have counted.
     count: item && item.count >= 0 ? String(item.count) : "",
-    warnAt: item?.warnAt == null ? "" : String(item.warnAt),
+    reorderPoint: item?.reorderPoint == null ? "" : String(item.reorderPoint),
   }));
   const [typed, setTyped] = useState(initial);
   const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
@@ -57,7 +57,7 @@ export function ItemForm({
     name: useRef<HTMLInputElement>(null),
     kind: useRef<HTMLInputElement>(null),
     count: useRef<HTMLInputElement>(null),
-    warnAt: useRef<HTMLInputElement>(null),
+    reorderPoint: useRef<HTMLInputElement>(null),
   };
   const formRef = useRef<HTMLFormElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -87,16 +87,16 @@ export function ItemForm({
     const name = typed.name.replaceAll(/\s/g, " ").trim();
     const { kind } = typed;
     const count = inputToCount(typed.count);
-    const warnAt = kind === "usedUp" ? inputToCount(typed.warnAt) : null;
+    const reorderPoint = kind === "usedUp" ? inputToCount(typed.reorderPoint) : null;
     if (name === "") return refuse("name", "Not saved. Write a name, such as Gel polish.");
     if (Array.from(name).length > maxNameLength) {
       return refuse("name", "Not saved. Keep the name to 100 characters.");
     }
     if (kind === "") return refuse("kind", "Not saved. Choose whether it is used up or lasts.");
     if (count === null) return refuse("count", notWhole);
-    if (kind === "usedUp" && warnAt === null) return refuse("warnAt", notWhole);
+    if (kind === "usedUp" && reorderPoint === null) return refuse("reorderPoint", notWhole);
 
-    return { name, kind: kind as ItemKind, count, warnAt };
+    return { name, kind: kind as ItemKind, count, reorderPoint };
   }
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -214,12 +214,12 @@ export function ItemForm({
       </div>
       {typed.kind === "usedUp" && (
         <div className="flex flex-col gap-2">
-          <Label htmlFor={`${formId}-warnAt`}>Warn me at</Label>
-          <Input {...field("warnAt")} inputMode="numeric" className={numberClass} />
+          <Label htmlFor={`${formId}-reorderPoint`}>Warn me at</Label>
+          <Input {...field("reorderPoint")} inputMode="numeric" className={numberClass} />
           <p className="text-sm text-muted-foreground">
             It shows as low when this many or fewer are left.
           </p>
-          {errorFor("warnAt")}
+          {errorFor("reorderPoint")}
         </div>
       )}
       {errorFor()}

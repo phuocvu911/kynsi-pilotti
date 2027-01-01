@@ -20,18 +20,18 @@ test.beforeEach(async ({ page }) => {
 interface NewItem {
   name: string;
   count: number;
-  // Only what is used up has a warning limit.
-  warnAt?: number;
+  // Only what is used up has a reorder point.
+  reorderPoint?: number;
 }
 
 const itemId = (number: number) => `0b0e8a5c-5d0f-4c8e-9a51-${String(number).padStart(12, "0")}`;
 
 // Stores items straight through the API, with the ids 1, 2 and so on, and opens the screen.
 async function openInventory(page: Page, ...items: NewItem[]) {
-  for (const [index, { name, count, warnAt }] of items.entries()) {
-    const kind = warnAt === undefined ? "lasts" : "usedUp";
+  for (const [index, { name, count, reorderPoint }] of items.entries()) {
+    const kind = reorderPoint === undefined ? "lasts" : "usedUp";
     const response = await page.request.put(`/api/inventory/${itemId(index + 1)}`, {
-      data: { name, kind, count, warnAt },
+      data: { name, kind, count, reorderPoint },
     });
     expect(response.status()).toBe(200);
   }
@@ -47,8 +47,8 @@ test("the items are in two groups, and the low ones say so", async ({ page }) =>
   await openInventory(
     page,
     { name: "Scissors", count: 4 },
-    { name: "Gel polish", count: 14, warnAt: 5 },
-    { name: "Paper towels", count: 4, warnAt: 5 },
+    { name: "Gel polish", count: 14, reorderPoint: 5 },
+    { name: "Paper towels", count: 4, reorderPoint: 5 },
   );
   await expect(page).toHaveURL(/#inventory$/);
   await expect(page.getByRole("heading", { level: 1, name: "Inventory" })).toBeFocused();
@@ -127,7 +127,7 @@ async function savedCounts(page: Page) {
   return Object.fromEntries(items.map((item) => [item.name, item.count]));
 }
 
-const gel = { name: "Gel polish", count: 14, warnAt: 5 };
+const gel = { name: "Gel polish", count: 14, reorderPoint: 5 };
 
 test("quick taps change the number at once and are sent together", async ({ page }) => {
   await openInventory(page, gel);
@@ -196,7 +196,7 @@ test("a count stays between 0 and 100 000", async ({ page }) => {
 });
 
 test("low comes and goes while counting, and the item stays where it is", async ({ page }) => {
-  await openInventory(page, { name: "Acetone", count: 3, warnAt: 1 }, { ...gel, count: 6 });
+  await openInventory(page, { name: "Acetone", count: 3, reorderPoint: 1 }, { ...gel, count: 6 });
   const names = group(page, "Used up").getByRole("heading");
   await expect(names).toHaveText(["Acetone", "Gel polish"]);
 
@@ -548,7 +548,7 @@ const messageLines = (page: Page) => popupMessage(page).getByRole("paragraph");
 async function savedItems(page: Page) {
   const response = await page.request.get("/api/inventory");
   const { items } = (await response.json()) as { items: Record<string, unknown>[] };
-  return items.map(({ name, kind, count, warnAt }) => ({ name, kind, count, warnAt }));
+  return items.map(({ name, kind, count, reorderPoint }) => ({ name, kind, count, reorderPoint }));
 }
 
 test("the owner adds an item of each kind", async ({ page }) => {
@@ -575,8 +575,8 @@ test("the owner adds an item of each kind", async ({ page }) => {
   await save(page).click();
   await expect(group(page, "Lasts").getByRole("heading")).toHaveText(["Scissors"]);
   expect(await savedItems(page)).toEqual([
-    { name: "Nail tips", kind: "usedUp", count: 3, warnAt: 5 },
-    { name: "Scissors", kind: "lasts", count: 100000, warnAt: null },
+    { name: "Nail tips", kind: "usedUp", count: 3, reorderPoint: 5 },
+    { name: "Scissors", kind: "lasts", count: 100000, reorderPoint: null },
   ]);
 });
 
@@ -633,7 +633,7 @@ test("the owner changes an item, and its kind both ways", async ({ page }) => {
   await expect(messageLines(page)).toHaveText([changed, "Gel polish"]);
   await expect(more(page, "Gel polish")).toBeEnabled();
   expect(await savedItems(page)).toEqual([
-    { name: "Gel polish", kind: "lasts", count: 14, warnAt: null },
+    { name: "Gel polish", kind: "lasts", count: 14, reorderPoint: null },
   ]);
 
   await change(page, "Gel polish").click();
@@ -645,7 +645,9 @@ test("the owner changes an item, and its kind both ways", async ({ page }) => {
   await expect(row(page, "Gel")).toContainText("Low");
   await expect(change(page, "Gel")).toBeFocused();
   await expect(page.getByText("1 thing is running low")).toBeVisible();
-  expect(await savedItems(page)).toEqual([{ name: "Gel", kind: "usedUp", count: 4, warnAt: 4 }]);
+  expect(await savedItems(page)).toEqual([
+    { name: "Gel", kind: "usedUp", count: 4, reorderPoint: 4 },
+  ]);
 });
 
 test("closing a form with something typed asks first", async ({ page }) => {
@@ -1036,7 +1038,7 @@ for (const { what, arrives } of [
     expect(sent).toHaveLength(3);
     expect(new Set(sent).size).toBe(1);
     expect(await savedItems(page)).toEqual([
-      { name: "Scissors", kind: "lasts", count: 4, warnAt: null },
+      { name: "Scissors", kind: "lasts", count: 4, reorderPoint: null },
     ]);
   });
 }
@@ -1252,7 +1254,7 @@ for (const { text, css } of [
 ]) {
   test(`the inventory fits a narrow phone with ${text} text, forms open too`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
-    await openInventory(page, { name: "Tips", count: 100000, warnAt: 100000 }, gel);
+    await openInventory(page, { name: "Tips", count: 100000, reorderPoint: 100000 }, gel);
     await page.addStyleTag({ content: css });
     await expect(count(page, "Tips")).toBeVisible();
     await expect.poll(() => page.evaluate(misfits)).toEqual(fits);

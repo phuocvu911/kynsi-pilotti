@@ -819,7 +819,7 @@ export interface ItemValues {
   kind: ItemKind;
   count: number;
   // The reorder point of what is used up, null for what lasts.
-  warnAt: number | null;
+  reorderPoint: number | null;
 }
 
 export interface Item extends ItemValues {

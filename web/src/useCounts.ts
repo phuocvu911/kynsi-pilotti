@@ -131,8 +131,8 @@ async function send(id: string) {
   entry.failed = false;
   publish();
   const { item, count } = entry;
-  const { name, kind, warnAt } = item;
-  const result = await track(saveItem(id, { name, kind, warnAt, count }));
+  const { name, kind, reorderPoint } = item;
+  const result = await track(saveItem(id, { name, kind, reorderPoint, count }));
   entry.sending = false;
   // Replaced meanwhile by a form or a removal, or dropped by logging out.
   if (entries.get(id) !== entry) return;

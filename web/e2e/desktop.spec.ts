@@ -74,7 +74,7 @@ const pastTheColumn = `(() => {
 
 async function addItems(page: Page) {
   const items = [
-    { name: "Gel polish", kind: "usedUp", count: 14, warnAt: 5 },
+    { name: "Gel polish", kind: "usedUp", count: 14, reorderPoint: 5 },
     { name: "Scissors", kind: "lasts", count: 4 },
   ];
   for (const [index, data] of items.entries()) {
