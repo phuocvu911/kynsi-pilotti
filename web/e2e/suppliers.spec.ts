@@ -61,7 +61,8 @@ test("a supplier is added, listed with its terms, and still there after a reload
 const saved = async (page: Page) =>
   ((await (await page.request.get("/api/suppliers")).json()) as { suppliers: unknown[] }).suppliers;
 
-const supplierId = (number: number) => `7c1d2a40-1111-4c8e-9a51-${String(number).padStart(12, "0")}`;
+const supplierId = (number: number) =>
+  `7c1d2a40-1111-4c8e-9a51-${String(number).padStart(12, "0")}`;
 
 // Stores suppliers straight through the API, with the ids 1, 2 and so on, and opens the screen.
 async function openSuppliers(page: Page, ...suppliers: Record<string, unknown>[]) {
@@ -141,4 +142,21 @@ test("a supplier deleted elsewhere is gone without an error", async ({ page }) =
   await deleteButton(page, "Tukku").click();
   await expect(list(page)).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the delivery and shipping terms are worded for what they are", async ({ page }) => {
+  await openSuppliers(
+    page,
+    { name: "Same day", leadTimeDays: 0, freeShippingCents: null },
+    { name: "Next day", leadTimeDays: 1, shippingFeeCents: 0 },
+  );
+  await expect(row(page, "Same day")).toContainText("Arrives the same day");
+  await expect(row(page, "Same day")).toContainText("Shipping 9,90 €");
+  await expect(row(page, "Same day")).not.toContainText("free from");
+  await expect(row(page, "Next day")).toContainText("Arrives in 1 day");
+  await expect(row(page, "Next day")).not.toContainText("1 days");
+  await expect(row(page, "Next day")).toContainText("Free shipping");
+  await expect(row(page, "Next day")).not.toContainText("Shipping 0,00");
+  // By name, as the API lists them.
+  await expect(list(page).getByRole("heading")).toHaveText(["Next day", "Same day"]);
 });
