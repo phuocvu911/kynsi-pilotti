@@ -395,3 +395,21 @@ test("a removed item is confirmed in the middle of the screen", async ({ page })
   await page.clock.runFor(1100);
   await expect(popup).toBeHidden();
 });
+
+test("Recount opens a window with the items in the middle of the page", async ({ page }) => {
+  await addItems(page);
+  await sidebarLink(page, "Inventory").click();
+  const button = page.getByRole("button", { name: "Recount", exact: true });
+  // Only as wide as its words.
+  expect((await box(button)).width).toBeLessThan(200);
+  await button.click();
+  const dialog = page.getByRole("dialog", { name: "Recount" });
+  const window = await box(dialog);
+  const size = page.viewportSize()!;
+  expect(Math.abs(window.x + window.width / 2 - size.width / 2)).toBeLessThan(2);
+  expect(Math.abs(window.y + window.height / 2 - size.height / 2)).toBeLessThan(2);
+  await dialog.getByLabel("Gel polish", { exact: true }).fill("3");
+  await dialog.getByRole("button", { name: "Save counts" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused();
+});

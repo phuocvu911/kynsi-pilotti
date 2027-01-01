@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { changesAnswered, maxCount, track } from "@/useCounts";
+import { changesAnswered, inputToCount, notWhole, track } from "@/useCounts";
 
 const maxNameLength = 100;
 
@@ -15,18 +15,10 @@ const kindOptions: { kind: ItemKind; label: string }[] = [
   { kind: "lasts", label: "Lasts, such as scissors" },
 ];
 
-const notWhole = "Not saved. Enter a whole number from 0 to 100 000.";
-
 type Field = "name" | "kind" | "count" | "warnAt";
 
 // What would be lost by leaving the form: something typed, or a save that may or may not be done.
 export type FormState = "typed" | "unconfirmed" | null;
-
-// Reads 1310 or 1 310. Anything else is null, such as 1,5.
-function inputToCount(text: string): number | null {
-  const digits = text.replaceAll(/\s/g, "");
-  return /^\d+$/.test(digits) && Number(digits) <= maxCount ? Number(digits) : null;
-}
 
 // A new item, or the changes to one.
 export function ItemForm({
@@ -36,6 +28,7 @@ export function ItemForm({
   onSendingChange,
   onStateChange,
   onSaved,
+  onGone,
   onLoginEnded,
 }: {
   formId: string;
@@ -45,6 +38,8 @@ export function ItemForm({
   onSendingChange: (sending: boolean) => void;
   onStateChange: (state: FormState) => void;
   onSaved: (item: Item) => void;
+  // It has been removed elsewhere.
+  onGone: (item: { id: string; name: string }) => void;
   onLoginEnded: () => void;
 }) {
   // A new item keeps its id until it is saved, so that sending it again can't add it twice.
@@ -52,7 +47,8 @@ export function ItemForm({
   const [initial] = useState(() => ({
     name: item?.name ?? "",
     kind: item?.kind ?? "",
-    count: item ? String(item.count) : "",
+    // Below zero is a number that nobody can have counted.
+    count: item && item.count >= 0 ? String(item.count) : "",
     warnAt: item?.warnAt == null ? "" : String(item.warnAt),
   }));
   const [typed, setTyped] = useState(initial);
@@ -123,7 +119,9 @@ export function ItemForm({
     setSaving(false);
     onSendingChange(false);
     if (result === "loggedOut") onLoginEnded();
-    else if (typeof result === "object") onSaved({ id, ...values, ...result });
+    else if (result === "gone") onGone({ id, name: item?.name ?? values.name });
+    else if (typeof result === "object")
+      onSaved({ id, unit: item?.unit ?? "pieces", ...values, ...result });
     else if (result === "failed") {
       setUnanswered(true);
       setError({

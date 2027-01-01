@@ -811,6 +811,7 @@ export async function fetchProfit(
 }
 
 export type ItemKind = "usedUp" | "lasts";
+export type ItemUnit = "ml" | "pieces" | "bottles";
 
 // Something in stock, as it is saved.
 export interface ItemValues {
@@ -824,6 +825,8 @@ export interface ItemValues {
 export interface Item extends ItemValues {
   // A UUID made here, so that sending it again after a lost answer adds nothing twice.
   id: string;
+  // What its count is in. Saving the item leaves it as it is.
+  unit: ItemUnit;
   // At this count or below, what is used up is low. Null for what lasts. The server works it out.
   alertPoint: number | null;
 }
@@ -843,7 +846,8 @@ export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedO
 export async function saveItem(
   id: string,
   values: ItemValues,
-): Promise<Pick<Item, "alertPoint"> | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+  // "gone" means that the item has been removed elsewhere.
+): Promise<Pick<Item, "alertPoint"> | "invalid" | "nameTaken" | "gone" | "loggedOut" | "failed"> {
   try {
     const response = await sendWithTimeout(`/api/inventory/${id}`, {
       method: "PUT",
@@ -857,6 +861,7 @@ export async function saveItem(
     }
     if (response.status === 400) return "invalid";
     if (response.status === 401) return "loggedOut";
+    if (response.status === 404) return "gone";
     return response.status === 409 ? "nameTaken" : "failed";
   } catch {
     return "failed";
@@ -868,6 +873,28 @@ export async function removeItem(id: string): Promise<"ok" | "loggedOut" | "fail
     const response = await sendWithTimeout(`/api/inventory/${id}`, { method: "DELETE" });
     // 404 means that it is already gone.
     if (response.status === 204 || response.status === 404) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// Stores what the owner counted. A key is applied once, so sending it again after a lost answer
+// counts nothing twice.
+export async function recountItem(
+  id: string,
+  // A UUID made here.
+  key: string,
+  counted: number,
+): Promise<"ok" | "gone" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/inventory/${id}/movements/${key}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "stocktake", counted }),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 404) return "gone";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
     return "failed";

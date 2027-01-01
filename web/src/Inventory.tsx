@@ -1,15 +1,23 @@
-import { CircleAlert, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { CircleAlert, ClipboardList, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fetchItems, removeItem, type Item, type ItemKind } from "@/api";
 import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/ErrorMessage";
 import { FormDialog } from "@/FormDialog";
 import { ItemForm, type FormState } from "@/ItemForm";
+import { RecountForm, RemovedNotice } from "@/RecountForm";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { SavedPopup, type Saved } from "@/SavedPopup";
 import { ScreenHeading } from "@/ScreenHeading";
-import { maxCount, readyToLoad, sendAfterChanges, useCounts, type CountState } from "@/useCounts";
+import {
+  formatCount,
+  maxCount,
+  readyToLoad,
+  sendAfterChanges,
+  useCounts,
+  type CountState,
+} from "@/useCounts";
 
 const groups: { kind: ItemKind; title: string }[] = [
   { kind: "usedUp", title: "Used up" },
@@ -19,9 +27,6 @@ const groups: { kind: ItemKind; title: string }[] = [
 // Only what is used up has an alert point. Checked here too, as the count changes with each tap.
 // The count is compared, as nothing can be on order yet.
 const isLow = ({ count, alertPoint }: Item) => alertPoint !== null && count <= alertPoint;
-
-const counts = new Intl.NumberFormat("fi-FI");
-const formatCount = (count: number) => counts.format(count);
 
 export function Inventory({
   focusOnOpen,
@@ -39,6 +44,12 @@ export function Inventory({
   const sectionRef = useRef<HTMLElement>(null);
   // For screen readers, which are not told about the numbers themselves.
   const [announcement, setAnnouncement] = useState("");
+  // The item whose row opened the recount window.
+  const [recountAt, setRecountAt] = useState<string>();
+  // The items whose counts the recount window has sent.
+  const recounting = useRef<string[]>([]);
+  // The items found to be removed elsewhere, until the owner does something else.
+  const [gone, setGone] = useState<{ id: string; name: string }[]>([]);
   // The items whose "Try again" was pressed.
   const retried = useRef(new Set<string>());
 
@@ -71,14 +82,19 @@ export function Inventory({
       if (retried.current.delete(id)) setAnnouncement(`${name} is saved`);
     },
     onFailed: ({ name }) => setAnnouncement(`${name} is not saved`),
+    onGone: handleGone,
     onLoginEnded,
   });
   const unconfirmed = counts.size > 0;
 
   // Nothing means the usual question, about something typed.
   let question: string | undefined;
-  if (formState === "unconfirmed") question = "This item may or may not be saved. Leave anyway?";
-  else if (!formState && unconfirmed) question = "A count is not saved yet. Leave anyway?";
+  if (formState === "unconfirmed") {
+    question =
+      openForm === "recount"
+        ? "Some counts may or may not be saved. Leave anyway?"
+        : "This item may or may not be saved. Leave anyway?";
+  } else if (!formState && unconfirmed) question = "A count is not saved yet. Leave anyway?";
   const unsaved = formState !== null || unconfirmed;
 
   useEffect(() => {
@@ -125,15 +141,49 @@ export function Inventory({
     // A count on its way stays on the screen, so only the form is asked about.
     if (formState && !confirmLeaving()) return;
     setDone(null);
+    // Said in the window, or before it opened.
+    if (openForm !== form) setGone([]);
     // No tap still waits behind the form, to be sent after what the form saves.
     sendWaiting();
     setOpenForm((previous) => (previous === form ? null : form));
     // The list may not show what the server has. Counting on from it could undo the save.
     if (formState === "unconfirmed" && openForm) {
-      forget(openForm);
-      focusAfterLoad.current = form === "new" ? "add-item" : `change-${form}`;
+      if (openForm === "recount") recounting.current.forEach(forget);
+      else forget(openForm);
+      focusAfterLoad.current =
+        form === "new" ? "add-item" : form === "recount" ? "recount" : `change-${form}`;
       load();
     }
+  }
+
+  function openRecount(at?: string) {
+    setRecountAt(at);
+    toggle("recount");
+  }
+
+  // Takes an item that another phone or tab removed off the list, with what was not saved for it.
+  // The list is not loaded again: an answer to that could be older than a count saved meanwhile.
+  function handleGone({ id, name }: { id: string; name: string }) {
+    forget(id);
+    retried.current.delete(id);
+    setItems((previous) =>
+      typeof previous === "object" ? previous.filter((item) => item.id !== id) : previous,
+    );
+    setGone((previous) => [...previous.filter((other) => other.id !== id), { id, name }]);
+    // Its form has nothing left to change.
+    if (openForm === id) {
+      setOpenForm(null);
+      setSending(false);
+    }
+    // The recount window says it itself, and stays.
+    if (openForm !== "recount") setFocus({ id: "removed-notice" });
+  }
+
+  // The form's own save found it removed. It has nothing left to save, also for a new item.
+  function handleFormGone(item: { id: string; name: string }) {
+    handleGone(item);
+    setOpenForm(null);
+    setSending(false);
   }
 
   function handleSaved(saved: Item) {
@@ -156,6 +206,7 @@ export function Inventory({
     setSending(true);
     setRemoving(id);
     setDone(null);
+    setGone([]);
     setNotRemoved((previous) => new Set([...previous].filter((other) => other !== id)));
     // A count that arrived after the removal would bring the item back.
     sendWaiting();
@@ -177,16 +228,39 @@ export function Inventory({
     }
   }
 
+  function handleCounted(id: string, count: number) {
+    setItems((previous) =>
+      typeof previous === "object"
+        ? previous.map((item) => (item.id === id ? { ...item, count } : item))
+        : previous,
+    );
+    // The recount is newer than a count that was tapped before.
+    forget(id);
+  }
+
+  function handleRecounted(saved: number, someGone: boolean) {
+    setOpenForm(null);
+    if (saved > 0) {
+      setDone({
+        title: "Saved, looking good!",
+        text: saved === 1 ? "1 item counted" : `${saved} items counted`,
+      });
+    }
+    setFocus({ id: someGone ? "removed-notice" : "recount" });
+  }
+
   const formProps = {
     sending,
     onSendingChange: setSending,
     onStateChange: setFormState,
     onSaved: handleSaved,
+    onGone: handleFormGone,
     onLoginEnded,
   };
 
   function handleStep(item: Item, step: 1 | -1) {
     setDone(null);
+    setGone([]);
     const next = { ...item, count: item.count + step };
     change(item, step);
     const lowNote = isLow(next) ? ", low" : isLow(item) ? ", no longer low" : "";
@@ -202,6 +276,17 @@ export function Inventory({
         tabIndex={-1}
         className="flex flex-col gap-5 outline-none"
       >
+        {openForm !== "recount" && gone.length > 0 && (
+          <div
+            id="removed-notice"
+            tabIndex={-1}
+            className="flex flex-col gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/80 lg:max-w-xl"
+          >
+            {gone.map(({ id, name }) => (
+              <RemovedNotice key={id} name={name} />
+            ))}
+          </div>
+        )}
         {items === "loading" && (
           <p role="status" className={cn(cardClass, "lg:max-w-xl")}>
             Loading…
@@ -230,6 +315,20 @@ export function Inventory({
               <p className={cn(cardClass, "lg:max-w-xl")}>
                 Add your first item to keep count of it here.
               </p>
+            )}
+            {shown.length > 0 && (
+              <Button
+                id="recount"
+                variant="outline"
+                aria-haspopup="dialog"
+                disabled={sending}
+                focusableWhenDisabled
+                className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50 lg:w-auto lg:self-start lg:px-6"
+                onClick={() => openRecount()}
+              >
+                <ClipboardList aria-hidden="true" className="size-5" />
+                Recount
+              </Button>
             )}
             {shown.length > 0 && (
               <div
@@ -271,6 +370,7 @@ export function Inventory({
                               removing={removing === item.id}
                               notRemoved={notRemoved.has(item.id)}
                               onToggle={() => toggle(item.id)}
+                              onRecount={() => openRecount(item.id)}
                               onRemove={() => void handleRemove(item)}
                             />
                           ))}
@@ -304,6 +404,36 @@ export function Inventory({
         </p>
       </section>
       <SavedPopup ref={savedRef} message={done} />
+      {openForm === "recount" && (
+        <FormDialog
+          title="Recount"
+          busy={sending}
+          onClose={() => toggle("recount")}
+          returnFocus={() =>
+            formState === "unconfirmed"
+              ? sectionRef.current
+              : // Neither button is there when every item was removed.
+                (document.getElementById(`recount-item-${recountAt}`) ??
+                document.getElementById("recount") ??
+                sectionRef.current)
+          }
+        >
+          <RecountForm
+            // In the order on screen.
+            items={groups.flatMap(({ kind }) => shown.filter((item) => item.kind === kind))}
+            focusId={recountAt}
+            sending={sending}
+            onSendingChange={setSending}
+            onStateChange={setFormState}
+            onSending={(ids) => (recounting.current = ids)}
+            removed={gone.map(({ name }) => name)}
+            onCounted={handleCounted}
+            onGone={handleGone}
+            onDone={handleRecounted}
+            onLoginEnded={onLoginEnded}
+          />
+        </FormDialog>
+      )}
       {changing && (
         <FormDialog
           key={changing.id}
@@ -349,6 +479,7 @@ function ItemRow({
   removing,
   notRemoved,
   onToggle,
+  onRecount,
   onRemove,
 }: {
   item: Item;
@@ -363,6 +494,7 @@ function ItemRow({
   // Its removal got no answer, so saving it could bring it back.
   notRemoved: boolean;
   onToggle: () => void;
+  onRecount: () => void;
   onRemove: () => void;
 }) {
   const low = isLow(item);
@@ -382,6 +514,26 @@ function ItemRow({
             Warns at {formatCount(item.alertPoint ?? 0)}
           </span>
         </p>
+      )}
+      {item.count < 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="flex items-center gap-1.5 font-medium text-destructive">
+            <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+            Below zero. Recount it.
+          </p>
+          <Button
+            id={`recount-item-${item.id}`}
+            variant="outline"
+            aria-label={`Recount ${item.name}`}
+            aria-haspopup="dialog"
+            disabled={sending || notRemoved}
+            focusableWhenDisabled
+            className="ml-auto h-auto min-h-[48px] rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
+            onClick={onRecount}
+          >
+            Recount
+          </Button>
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-[8px]">
         <div className="flex flex-wrap gap-[8px]">
@@ -427,7 +579,7 @@ function ItemRow({
           <Button
             variant="outline"
             aria-label={`One more ${item.name}`}
-            disabled={fixed || item.count >= maxCount}
+            disabled={fixed || item.count < 0 || item.count >= maxCount}
             focusableWhenDisabled
             className={stepClass}
             onClick={() => onStep(1)}

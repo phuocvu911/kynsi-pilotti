@@ -6,6 +6,17 @@ const tapPause = 500;
 
 export const maxCount = 100_000;
 
+export const notWhole = "Not saved. Enter a whole number from 0 to 100 000.";
+
+const numbers = new Intl.NumberFormat("fi-FI");
+export const formatCount = (count: number) => numbers.format(count);
+
+// Reads 1310 or 1 310. Anything else is null, such as 1,5.
+export function inputToCount(text: string): number | null {
+  const digits = text.replaceAll(/\s/g, "");
+  return /^\d+$/.test(digits) && Number(digits) <= maxCount ? Number(digits) : null;
+}
+
 // The changes that are on their way. A list is loaded only after they have answered, or it could
 // show what was there before them.
 const onTheirWay = new Set<Promise<unknown>>();
@@ -73,6 +84,8 @@ export type CountState = { count: number; failed: boolean; sending: boolean };
 interface Screen {
   onSaved: (item: Item, count: number, alertPoint: number | null) => void;
   onFailed: (item: Item) => void;
+  // It has been removed elsewhere, so its count is dropped.
+  onGone: (item: Item) => void;
   onLoginEnded: () => void;
 }
 
@@ -131,6 +144,13 @@ async function send(id: string) {
     screen?.onLoginEnded();
     return;
   }
+  if (result === "gone") {
+    clearTimeout(entry.timer);
+    entries.delete(id);
+    publish();
+    screen?.onGone(item);
+    return;
+  }
   const saved = typeof result === "object";
   if (saved) screen?.onSaved(item, count, result.alertPoint);
   // Still waiting for more taps.
@@ -172,12 +192,12 @@ export function clearCounts() {
 }
 
 // The counts changed by tapping.
-export function useCounts({ onSaved, onFailed, onLoginEnded }: Screen) {
+export function useCounts({ onSaved, onFailed, onGone, onLoginEnded }: Screen) {
   const counts = useSyncExternalStore(subscribe, getShown);
 
   // With the newest of what the screen does.
   useEffect(() => {
-    screen = { onSaved, onFailed, onLoginEnded };
+    screen = { onSaved, onFailed, onGone, onLoginEnded };
   });
 
   useEffect(() => {
@@ -200,6 +220,8 @@ export function useCounts({ onSaved, onFailed, onLoginEnded }: Screen) {
       const { id } = item;
       let entry = entries.get(id);
       const before = entry?.count ?? item.count;
+      // Counting on from below zero would save a number that nobody counted. It takes a recount.
+      if (before < 0) return;
       const count = Math.min(maxCount, Math.max(0, before + step));
       if (count === before) return;
       entry ??= { item, count, failed: false, sending: false };
