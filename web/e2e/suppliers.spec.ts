@@ -84,8 +84,8 @@ async function openSuppliers(page: Page, ...suppliers: Record<string, unknown>[]
 
 const changeButton = (page: Page, name: string) =>
   page.getByRole("button", { name: `Change ${name}`, exact: true });
-const deleteButton = (page: Page, name: string) =>
-  page.getByRole("button", { name: `Delete ${name}`, exact: true });
+const removeButton = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Remove ${name}`, exact: true });
 
 test("the owner changes a supplier in a window", async ({ page }) => {
   await openSuppliers(page, {});
@@ -116,30 +116,30 @@ test("the terms can be marked as checked today", async ({ page }) => {
   await expect(page.getByLabel("Terms checked on")).toHaveValue(today);
 });
 
-test("a supplier is deleted only after a question", async ({ page }) => {
+test("a supplier is removed only after a question", async ({ page }) => {
   await openSuppliers(page, {});
   let question = "";
   page.once("dialog", (dialog) => {
     question = dialog.message();
     void dialog.dismiss();
   });
-  await deleteButton(page, "Tukku").click();
-  expect(question).toBe("Delete Tukku?");
+  await removeButton(page, "Tukku").click();
+  expect(question).toBe("Remove Tukku?");
   await expect(row(page, "Tukku")).toBeVisible();
 
   page.once("dialog", (dialog) => void dialog.accept());
-  await deleteButton(page, "Tukku").click();
+  await removeButton(page, "Tukku").click();
   await expect(list(page)).toHaveCount(0);
-  await expect(page.getByTestId("saved-popup")).toContainText("Deleted");
+  await expect(page.getByTestId("saved-popup")).toContainText("Removed");
   expect(await saved(page)).toHaveLength(0);
 });
 
-test("a supplier deleted elsewhere is gone without an error", async ({ page }) => {
+test("a supplier removed elsewhere is gone without an error", async ({ page }) => {
   await openSuppliers(page, {});
   await expect(row(page, "Tukku")).toBeVisible();
   expect((await page.request.delete(`/api/suppliers/${supplierId(1)}`)).status()).toBe(204);
   page.once("dialog", (dialog) => void dialog.accept());
-  await deleteButton(page, "Tukku").click();
+  await removeButton(page, "Tukku").click();
   await expect(list(page)).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -383,33 +383,33 @@ async function orderFromTheFirst(page: Page) {
   expect(ordered.status()).toBe(204);
 }
 
-test("a supplier that an item is ordered from is not deleted, with the reason", async ({
+test("a supplier that an item is ordered from is not removed, with the reason", async ({
   page,
 }) => {
   await openSuppliers(page, {});
   await orderFromTheFirst(page);
   page.once("dialog", (dialog) => void dialog.accept());
-  await deleteButton(page, "Tukku").click();
+  await removeButton(page, "Tukku").click();
   await expect(row(page, "Tukku").getByRole("alert")).toHaveText(
-    "Not deleted. Something in your inventory is ordered from Tukku.",
+    "Not removed. Something in your inventory is ordered from Tukku.",
   );
-  await expect(deleteButton(page, "Tukku")).toBeFocused();
+  await expect(removeButton(page, "Tukku")).toBeFocused();
   expect(await saved(page)).toHaveLength(1);
 });
 
-test("a deletion with no answer is said, and can be tried again", async ({ page }) => {
+test("a removal with no answer is said, and can be tried again", async ({ page }) => {
   await openSuppliers(page, {});
   await page.route("**/api/suppliers/*", (route) => route.abort());
   page.on("dialog", (dialog) => void dialog.accept());
-  await deleteButton(page, "Tukku").click();
+  await removeButton(page, "Tukku").click();
   await expect(row(page, "Tukku").getByRole("alert")).toHaveText(
-    "Could not confirm that this is deleted. Check your connection, then try again.",
+    "Could not confirm that this is removed. Check your connection, then try again.",
   );
-  // Saving it could bring back one that was deleted.
+  // Saving it could bring back one that was removed.
   await expect(changeButton(page, "Tukku")).toBeDisabled();
 
   await page.unroute("**/api/suppliers/*");
-  await deleteButton(page, "Tukku").click();
+  await removeButton(page, "Tukku").click();
   await expect(list(page)).toHaveCount(0);
 });
 
@@ -433,12 +433,12 @@ test("an ended login leads to the login screen when saving", async ({ page }) =>
   await expect(loginEnded(page)).toBeVisible();
 });
 
-test("an ended login leads to the login screen when deleting", async ({ page }) => {
+test("an ended login leads to the login screen when removing", async ({ page }) => {
   await openSuppliers(page, {});
   await expect(row(page, "Tukku")).toBeVisible();
   await page.context().clearCookies();
   page.once("dialog", (dialog) => void dialog.accept());
-  await deleteButton(page, "Tukku").click();
+  await removeButton(page, "Tukku").click();
   await expect(loginEnded(page)).toBeVisible();
 });
 
@@ -490,7 +490,7 @@ test("a renamed supplier moves to its place by name, and keeps the focus", async
   await expect(changeButton(page, "Tukku")).toBeFocused();
 });
 
-test("a list asked for before a deletion does not bring the supplier back", async ({ page }) => {
+test("a list asked for before a removal does not bring the supplier back", async ({ page }) => {
   await openSuppliers(page, { name: "Brush" }, { name: "Nail shop" });
   await expect(list(page).getByRole("listitem")).toHaveCount(2);
   let release = () => {};
@@ -514,7 +514,7 @@ test("a list asked for before a deletion does not bring the supplier back", asyn
   await expect.poll(() => asked).toBe(true);
 
   page.once("dialog", (dialog) => void dialog.accept());
-  await deleteButton(page, "Nail shop").click();
+  await removeButton(page, "Nail shop").click();
   await expect(list(page).getByRole("listitem")).toHaveCount(1);
   release();
   await held;
