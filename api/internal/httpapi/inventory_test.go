@@ -218,6 +218,8 @@ func TestOneNewItemSentTwiceAtOnceIsStored(t *testing.T) {
 			}
 		}
 	}
+	// Each was counted once.
+	api.wantMovementsAddUp()
 }
 
 // wantItemRefused checks that each body is answered 400 with the same error, and stores nothing.

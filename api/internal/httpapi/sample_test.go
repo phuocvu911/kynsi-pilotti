@@ -433,6 +433,7 @@ func TestSampleDataHasInventoryWithTwoLowItems(t *testing.T) {
 		}
 	}
 	api.get("/api/inventory", &answer)
+	api.wantMovementsAddUp()
 	list := []string{}
 	for _, item := range answer.Items {
 		list = append(list, fmt.Sprintf("%s %s %d %s %t", item.Name, item.Kind, item.Count, item.Unit, item.Low))
