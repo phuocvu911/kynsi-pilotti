@@ -179,6 +179,13 @@ export function Inventory({
     if (openForm !== "recount") setFocus({ id: "removed-notice" });
   }
 
+  // The form's own save found it removed. It has nothing left to save, also for a new item.
+  function handleFormGone(item: { id: string; name: string }) {
+    handleGone(item);
+    setOpenForm(null);
+    setSending(false);
+  }
+
   function handleSaved(saved: Item) {
     const isNew = openForm === "new";
     setItems((previous) => {
@@ -247,7 +254,7 @@ export function Inventory({
     onSendingChange: setSending,
     onStateChange: setFormState,
     onSaved: handleSaved,
-    onGone: handleGone,
+    onGone: handleFormGone,
     onLoginEnded,
   };
 
