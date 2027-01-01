@@ -55,7 +55,8 @@ export function RecountForm({
   const formRef = useRef<HTMLFormElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const locked = sent !== null;
-  const state: FormState = locked ? "unconfirmed" : null;
+  const hasTyped = Object.values(typed).some((value) => value !== "");
+  const state: FormState = locked ? "unconfirmed" : hasTyped ? "typed" : null;
 
   useEffect(() => {
     onStateChange(state);
