@@ -632,3 +632,55 @@ test("trying an unanswered change again gives the focus back to its row", async 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(changeButton(page, "Iso Tukku")).toBeFocused();
 });
+
+test("a screen reader gets each field's hint, and that the amounts are euros", async ({ page }) => {
+  await openSuppliers(page);
+  await addButton(page).click();
+  const days = page.getByLabel("Delivery time in days");
+  const fee = page.getByLabel("Shipping fee");
+  const freeFrom = page.getByLabel("Free shipping from");
+  await expect(fee).toHaveAccessibleName("Shipping fee in euros");
+  await expect(freeFrom).toHaveAccessibleName("Free shipping from in euros");
+  await expect(days).toHaveAccessibleDescription("From your order until it arrives.");
+  await expect(fee).toHaveAccessibleDescription("With VAT.");
+  const never = "With VAT. Leave empty if shipping is never free.";
+  await expect(freeFrom).toHaveAccessibleDescription(never);
+
+  // The error comes first, and the hint stays.
+  await fill(page, { ...tukku, freeFrom: "0" });
+  await save(page);
+  await expect(freeFrom).toHaveAccessibleDescription(
+    `Not saved. Enter an amount from 0,01 to 100 000 €, or leave it empty if shipping is never free. ${never}`,
+  );
+});
+
+const checkBoth = "Not saved. Check what you typed, and the day your device shows.";
+
+test("a day that the server will not take is not blamed on the name", async ({ page }) => {
+  await openSuppliers(page);
+  // A device whose clock is ahead passes its own check of the day.
+  await page.clock.setFixedTime(new Date("2999-01-01T12:00:00+02:00"));
+  await addButton(page).click();
+  await fill(page, { ...tukku, checked: "2998-01-01" });
+  await save(page);
+  await expect(page.getByRole("alert")).toHaveText(checkBoth);
+  await expect(page.getByLabel("Name")).toHaveAttribute("aria-invalid", "false");
+  await expect(page.getByRole("button", { name: "Save supplier" })).toBeFocused();
+
+  // It was answered, so it can be corrected.
+  await fill(page, { checked: "2026-12-15" });
+  await save(page);
+  await expect(row(page, "Tukku")).toBeVisible();
+});
+
+test("a name with a character that can't be saved is said at the name", async ({ page }) => {
+  await openSuppliers(page);
+  await addButton(page).click();
+  // A space with no width, which can come with a pasted name.
+  await fill(page, { ...tukku, name: "Tuk\u200bku" });
+  await save(page);
+  await expect(page.getByLabel("Name")).toHaveAccessibleDescription(
+    "Not saved. The name has a character that can’t be saved.",
+  );
+  await expect(page.getByLabel("Name")).toBeFocused();
+});
