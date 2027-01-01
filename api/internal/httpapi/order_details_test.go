@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -126,4 +127,83 @@ func TestOrderDetailsNeedALogin(t *testing.T) {
 	api := newAPI(t)
 	api.wantStatusFor(http.MethodPut, orderDetails1, details, http.StatusUnauthorized)
 	api.wantStatus(http.MethodDelete, orderDetails1, http.StatusUnauthorized)
+}
+
+// detailsWith is details with one field written as given, or left out when it is empty.
+func detailsWith(field, value string) string {
+	fields := strings.Split(strings.Trim(details, "{}"), ",")
+	for i, f := range fields {
+		if strings.HasPrefix(f, `"`+field+`":`) {
+			if value == "" {
+				fields = append(fields[:i], fields[i+1:]...)
+			} else {
+				fields[i] = `"` + field + `":` + value
+			}
+			break
+		}
+	}
+	return `{` + strings.Join(fields, ",") + `}`
+}
+
+// wantDetailsRefused checks that each body is answered 400 with the same error, and stores nothing.
+func (a *testAPI) wantDetailsRefused(message string, bodies ...string) {
+	a.t.Helper()
+	for _, body := range bodies {
+		a.wantAnswer(http.MethodPut, orderDetails1, body, http.StatusBadRequest, `{"error":"`+message+`"}`)
+	}
+	a.wantOrderDetails("null")
+}
+
+func TestOrderDetailsHaveLimits(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	for _, number := range []struct {
+		field, message, below, above string
+	}{
+		{"safetyStock", "the safety stock must be 0 to 100000", "-1", "100001"},
+		{"canOrderPoint", "the can-order point must be 0 to 100000", "-1", "100001"},
+		{"targetLevel", "the target level must be 0 to 100000", "-1", "100001"},
+		{"packSize", "the pack size must be 1 to 100000", "0", "100001"},
+		{"packPriceCents", "the pack price must be 0 to 10000000 cents", "-1", "10000001"},
+	} {
+		// A missing number must not be saved as 0.
+		api.wantDetailsRefused(number.message, detailsWith(number.field, ""), detailsWith(number.field, "null"),
+			detailsWith(number.field, number.below), detailsWith(number.field, number.above))
+	}
+	api.wantDetailsRefused("flammable must be true or false", detailsWith("flammable", ""), detailsWith("flammable", "null"))
+	api.wantDetailsRefused("the gel system must be 1 to 50 visible characters",
+		detailsWith("gelSystem", `""`), detailsWith("gelSystem", `"  "`), detailsWith("gelSystem", `"a\nb"`),
+		detailsWith("gelSystem", `"`+strings.Repeat("a", 51)+`"`))
+	api.wantDetailsRefused("there is no such supplier", detailsWith("supplierId", ""), detailsWith("supplierId", "null"),
+		detailsWith("supplierId", `""`), detailsWith("supplierId", `"1"`), detailsWith("supplierId", `"`+supplier3ID+`"`))
+	api.wantDetailsRefused("send supplierId, safetyStock, canOrderPoint, targetLevel, packSize, packPriceCents and flammable as JSON",
+		`{"supplierId":`, `[]`, detailsWith("packSize", "1.5"), detailsWith("flammable", `"true"`),
+		detailsWith("gelSystem", `"`+strings.Repeat("a", 20_000)+`"`))
+
+	const edges = `{"supplierId":"` + supplier1ID + `","safetyStock":0,"canOrderPoint":0,"targetLevel":0,"packSize":1,"packPriceCents":0,"gelSystem":"x","flammable":false}`
+	api.saveOrderDetails(orderDetails1, edges)
+	api.wantOrderDetails(edges)
+	// Ö is one character but two bytes. The spaces don't count.
+	longest := strings.Repeat("Ö", 50)
+	upper := `{"supplierId":"` + supplier1ID + `","safetyStock":100000,"canOrderPoint":100000,"targetLevel":100000,"packSize":100000,"packPriceCents":10000000,"gelSystem":"`
+	api.saveOrderDetails(orderDetails1, upper+"  "+longest+` ","flammable":true}`)
+	api.wantOrderDetails(upper + longest + `","flammable":true}`)
+}
+
+func TestOrderDetailsAreOnlyForWhatIsUsedUp(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":12}`)
+	api.wantDetailsRefused("only what is used up has order details", details)
+}
+
+func TestOrderDetailsOfNoItemAreNotFound(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	const noItem = `{"error":"there is no such item"}`
+	for _, path := range []string{item2 + "/order-details", "/api/inventory/1/order-details"} {
+		api.wantAnswer(http.MethodPut, path, details, http.StatusNotFound, noItem)
+	}
+	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
+	api.wantAnswer(http.MethodPut, orderDetails1, details, http.StatusNotFound, noItem)
 }
