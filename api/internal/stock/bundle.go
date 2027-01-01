@@ -48,10 +48,12 @@ func NewBundle(items []BundleItem, shippingFeeCents int64, freeShippingCents *in
 			b.WorthAdding = append(b.WorthAdding, line)
 		}
 	}
-	b.ShippingCents = shippingFeeCents
-	if freeShippingCents != nil {
-		missing := *freeShippingCents - b.ItemsCents
-		b.ToFreeShippingCents = &missing
+	if freeShippingCents == nil || b.ItemsCents < *freeShippingCents {
+		b.ShippingCents = shippingFeeCents
+		if freeShippingCents != nil {
+			missing := *freeShippingCents - b.ItemsCents
+			b.ToFreeShippingCents = &missing
+		}
 	}
 	b.TotalCents = b.ItemsCents + b.ShippingCents
 	return b, true
