@@ -5,6 +5,8 @@ import {
   logIn,
   narrowPhoneTexts,
   openScreen,
+  outsidePopup,
+  popupMessage,
   startFresh,
 } from "./test-app.ts";
 
@@ -45,6 +47,8 @@ const popup = (page: Page) => page.getByTestId("saved-popup");
 const renamed = (page: Page) =>
   page.getByRole("status").filter({ hasText: "Saved, looking good!" });
 const card = (page: Page) => page.getByRole("region", { name: "All workers" });
+const removedLines = (page: Page) =>
+  page.getByRole("status").filter({ hasText: "Removed" }).getByRole("paragraph");
 const cardHeight = async (page: Page) => (await card(page).boundingBox())!.height;
 
 // From here on time passes only when the test says so. Menus need it to run, so they come first.
@@ -130,7 +134,7 @@ test("removing asks first, and Cancel is the default", async ({ page }) => {
   await chooseAction(page, "Actions for Minna", "Remove");
   await confirmRemove(page).click();
   await expect(dialog(page)).toBeHidden();
-  await expect(page.getByText("Minna is removed. Their last day was 10 Dec 2026.")).toBeVisible();
+  await expect(removedLines(page)).toHaveText(["Removed", "Minna’s last day was 10 Dec 2026."]);
   await expect(rows(page)).toContainText(["Anh Chair renter"]);
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
@@ -160,7 +164,8 @@ test("a removal whose answer got lost shows that they are removed", async ({ pag
   await chooseAction(page, "Actions for Minna", "Remove");
   await confirmRemove(page).click();
 
-  await expect(page.getByText("Minna is removed.")).toBeVisible();
+  await expect(removedLines(page)).toHaveText(["Removed", /^Minna’s last day was /]);
+  await expect(popupMessage(page)).toBeFocused();
   await expect(dialog(page)).toBeHidden();
   await expect(rows(page)).toHaveCount(1);
 });
@@ -213,6 +218,7 @@ test("a new name is confirmed in a pop-up in the middle of the screen for 1 seco
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(popup(page)).toContainText("Saved, looking good!");
   await expect(popup(page)).toContainText("Minna is now Mina K.");
+  await expect(popup(page).locator("svg")).toHaveCount(1);
   await expectCentred(page);
   await expect(trigger(page, "Mina K")).toBeFocused();
   expect(await cardHeight(page)).toBe(before);
@@ -259,8 +265,8 @@ test("a removal takes the place of the message about a new name", async ({ page 
   await chooseAction(page, "Actions for Mina", "Remove");
   await expect(renamed(page)).toBeHidden();
   await confirmRemove(page).click();
-  await expect(page.getByText(/^Mina is removed\./)).toBeFocused();
-  await expect(popup(page)).toBeHidden();
+  await expect(removedLines(page)).toHaveText(["Removed", /^Mina’s last day was /]);
+  await expect(popupMessage(page)).toBeFocused();
 });
 
 for (const width of [320, 390]) {
@@ -276,26 +282,72 @@ for (const width of [320, 390]) {
     await pauseClock(page);
     await page.getByRole("button", { name: "Save name" }).click();
     await expect(popup(page)).toContainText("Minna is now");
-    const outside = await page.evaluate<string[]>(`(() => {
-      const popup = document.querySelector('[data-testid="saved-popup"]');
-      const panel = popup.firstElementChild.getBoundingClientRect();
-      const out = [];
-      // Too tall for the screen, it keeps its top in view, so only the sides must be even.
-      if (panel.left < 16 - 0.5 || Math.abs(panel.left + panel.right - innerWidth) > 1 || panel.top < 0) out.push("the panel");
-      const walker = document.createTreeWalker(popup, NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) {
-        const range = document.createRange();
-        range.selectNodeContents(walker.currentNode);
-        for (const r of range.getClientRects()) {
-          if (r.left < panel.left - 0.5 || r.right > panel.right + 0.5) out.push(walker.currentNode.textContent);
-        }
-      }
-      return out;
-    })()`);
-    expect(outside).toEqual([]);
+    expect(await outsidePopup(page)).toEqual([]);
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(width);
   });
 }
+
+test("a removed worker is confirmed in a pop-up for 1 second", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await sell(page);
+  // Enough of them that the page can be scrolled, and goes on below the removed one.
+  for (const name of ["Aino", "Bea", "Cia", "Nea", "Oona", "Pia", "Rea"]) {
+    const response = await page.request.post("/api/workers", {
+      data: { name, kind: "employee" },
+    });
+    expect(response.status()).toBe(201);
+  }
+  await openScreen(page, "Workers");
+  await expect(rows(page)).toHaveCount(9);
+  await trigger(page, "Minna").evaluate((dots) => dots.scrollIntoView({ block: "center" }));
+  await chooseAction(page, "Actions for Minna", "Remove");
+  await expect(lastDay(page)).toHaveValue(soldOn);
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route("**/api/workers/1/last-day", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await confirmRemove(page).click();
+  const scrolled = await page.evaluate<number>("scrollY");
+  expect(scrolled).toBeGreaterThan(0);
+  await pauseClock(page);
+  letGo();
+
+  await expect(popup(page)).toContainText("Removed");
+  await expect(popup(page)).toContainText("Minna’s last day was 10 Dec 2026.");
+  await expect(popup(page).locator("svg")).toHaveCount(0);
+  await expectCentred(page);
+  await expect(popupMessage(page)).toBeFocused();
+  await expect(rows(page)).toHaveCount(8);
+  expect(await page.evaluate("scrollY")).toBe(scrolled);
+  const during = await cardHeight(page);
+
+  await page.clock.runFor(900);
+  await expect(popup(page)).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(popup(page)).toBeHidden();
+  await expect(removedLines(page)).toHaveText(["Removed", "Minna’s last day was 10 Dec 2026."]);
+  expect(await cardHeight(page)).toBe(during);
+  await expect(popupMessage(page)).toBeFocused();
+  expect(await page.evaluate("scrollY")).toBe(scrolled);
+});
+
+test("a long name of a removed worker stays inside the pop-up at 320 px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const name = "M".repeat(100);
+  const response = await page.request.post("/api/workers", { data: { name, kind: "employee" } });
+  expect(response.status()).toBe(201);
+  await openScreen(page, "Workers");
+  await page.addStyleTag({ content: largeWideText });
+  await chooseAction(page, `Actions for ${name}`, "Remove");
+  await expect(lastDay(page)).toHaveValue(today());
+  await pauseClock(page);
+  await confirmRemove(page).click();
+  await expect(popup(page)).toContainText("’s last day was");
+  expect(await outsidePopup(page)).toEqual([]);
+  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
+});
 
 async function save(page: Page, path: string, data: object) {
   const response = await page.request.put(`/api/${path}`, { data });
