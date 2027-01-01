@@ -554,7 +554,8 @@ const changeButton = (page: Page) => page.getByRole("button", { name: "Change Ge
 const usedUp = (page: Page) => page.getByRole("radio", { name: "Used up, such as gel" });
 const lasts = (page: Page) => page.getByRole("radio", { name: "Lasts, such as scissors" });
 const saveItem = (page: Page) => page.getByRole("button", { name: "Save item" });
-const orderLine = (page: Page) => row(page).getByRole("button", { name: /supplier|order details/i });
+const orderLine = (page: Page) =>
+  row(page).getByRole("button", { name: /supplier|order details/i });
 
 test("what lasts has no order details, and changing to it takes them away", async ({ page }) => {
   await openOrdered(page);
