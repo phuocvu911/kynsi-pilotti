@@ -27,6 +27,7 @@ const screens = [
   "VAT",
   "Workers",
   "Inventory",
+  "Suppliers",
   "Archive",
 ];
 
