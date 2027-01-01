@@ -159,3 +159,72 @@ test("the owner enters an item's order details, and they are kept", async ({ pag
   }
   await expect(field(page, "Flammable")).toBeChecked();
 });
+
+// Gives the item the first supplier and these details, through the API.
+async function addDetails(page: Page, details: Record<string, unknown> = {}) {
+  const response = await page.request.put(`/api/inventory/${itemId}/order-details`, {
+    data: {
+      supplierId: supplierId(1),
+      safetyStock: 2,
+      canOrderPoint: 12,
+      targetLevel: 30,
+      packSize: 6,
+      packPriceCents: 2490,
+      flammable: false,
+      ...details,
+    },
+  });
+  expect(response.status()).toBe(204);
+}
+
+// An item with a supplier and details, on the Inventory screen.
+async function openOrdered(page: Page, item: NewItem = {}, details: Record<string, unknown> = {}) {
+  await addItem(page, item);
+  await addSupplier(page);
+  await addDetails(page, details);
+  await openScreen(page, "Inventory");
+}
+
+const removeDetails = (page: Page) =>
+  dialog(page).getByRole("button", { name: "Remove order details" });
+
+test("the owner changes the order details, and removes them after a question", async ({ page }) => {
+  await openOrdered(page, {}, { safetyStock: 9, gelSystem: "Kynsi Pro" });
+  await addSupplier(page, 2, "Aalto Nails");
+  await page.reload();
+
+  await fromButton(page).click();
+  await fill(page, { supplier: "Aalto Nails", safety: "0", gel: "" });
+  await save(page).click();
+  await expect(fromButton(page, "Aalto Nails")).toBeFocused();
+  await expect(row(page)).not.toContainText("Low");
+  expect(await savedDetails(page)).toMatchObject({
+    supplierId: supplierId(2),
+    safetyStock: 0,
+    gelSystem: null,
+  });
+
+  await fromButton(page, "Aalto Nails").click();
+  const questions: string[] = [];
+  page.once("dialog", (question) => {
+    questions.push(question.message());
+    void question.dismiss();
+  });
+  await removeDetails(page).click();
+  expect(questions).toEqual(["Remove the order details of Gel polish?"]);
+  await expect(dialog(page)).toBeVisible();
+  expect(await savedDetails(page)).not.toBeNull();
+
+  page.once("dialog", (question) => void question.accept());
+  await removeDetails(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(messageLines(page)).toHaveText(["Removed", "Order details of Gel polish"]);
+  await expect(chooseButton(page)).toBeFocused();
+  expect(await savedDetails(page)).toBeNull();
+
+  // Nothing is ordered from it now.
+  expect((await page.request.delete(`/api/suppliers/${supplierId(2)}`)).status()).toBe(204);
+  await chooseButton(page).click();
+  await expect(supplierSelect(page)).toHaveValue("");
+  await expect(removeDetails(page)).toHaveCount(0);
+});
