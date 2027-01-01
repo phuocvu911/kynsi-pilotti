@@ -17,8 +17,8 @@ const singular = { ml: "ml", pieces: "piece", bottles: "bottle" };
 // What was sent for an item. The key goes with the number until they are answered.
 interface Sent {
   id: string;
-  // As it was when sent, as the list may no longer have it when the answer comes.
-  item: Item;
+  // Kept here, as a tapped count may take the item off the list before this one is answered.
+  name: string;
   key: string;
   count: number;
   // Nothing until there is an answer.
@@ -62,25 +62,16 @@ export function RecountForm({
   onLoginEnded: () => void;
 }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
-  // The rows keep their places while the window is open, also when the list is loaded again.
-  const [order] = useState(() => items.map(({ id }) => id));
   // Without an id it is about the whole form.
   const [error, setError] = useState<{ text: string; id?: string } | null>(null);
   // Until every one of these is answered, only the same may be sent again.
   const [sent, setSent] = useState<Sent[] | null>(null);
-  // Until its count is answered, a row also stays for an item that the list no longer has.
-  const rows = order.flatMap(
-    (id) =>
-      items.find((item) => item.id === id) ??
-      sent?.find((one) => one.id === id && !one.answer)?.item ??
-      [],
-  );
   // The last try left some without an answer.
   const [unanswered, setUnanswered] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const locked = sent !== null;
-  const hasTyped = rows.some(({ id }) => (typed[id] ?? "") !== "");
+  const hasTyped = items.some(({ id }) => (typed[id] ?? "") !== "");
   const state: FormState = locked ? "unconfirmed" : hasTyped ? "typed" : null;
 
   // After the window has focused its first field.
@@ -96,17 +87,17 @@ export function RecountForm({
 
   // What was typed, or nothing when there is none or one of them can't be saved.
   function read() {
-    const filled = rows.filter(({ id }) => (typed[id] ?? "").trim() !== "");
+    const filled = items.filter(({ id }) => (typed[id] ?? "").trim() !== "");
     const wrong = filled.find(({ id }) => inputToCount(typed[id]!) === null);
     if (wrong) {
       setError({ id: wrong.id, text: notWhole });
       inputs.current.get(wrong.id)?.focus();
     } else if (filled.length === 0) {
       setError({ text: "Nothing to save. Type a count first." });
-      inputs.current.get(rows[0]?.id ?? "")?.focus();
+      inputs.current.get(items[0]?.id ?? "")?.focus();
     } else {
       setError(null);
-      return filled.map((item) => ({ id: item.id, item, count: inputToCount(typed[item.id]!)! }));
+      return filled.map(({ id, name }) => ({ id, name, count: inputToCount(typed[id]!)! }));
     }
   }
 
@@ -126,9 +117,9 @@ export function RecountForm({
     // The owner has left the screen meanwhile, which they were asked about.
     if (!formRef.current) return;
     const results = await Promise.all(
-      rest.map(async ({ id, item, key, count }) => ({
+      rest.map(async ({ id, name, key, count }) => ({
         id,
-        item,
+        name,
         count,
         result: await track(recountItem(id, key, count)),
       })),
@@ -137,13 +128,13 @@ export function RecountForm({
     if (!formRef.current) return;
     onSendingChange(false);
     const answers = new Map<string, Sent["answer"]>();
-    for (const { id, item, count, result } of results) {
+    for (const { id, name, count, result } of results) {
       if (result === "ok") {
         answers.set(id, "saved");
         onCounted(id, count);
       } else if (result === "gone") {
         answers.set(id, "gone");
-        onGone(item);
+        onGone({ id, name });
       }
     }
     const next = batch.map((one) => ({ ...one, answer: one.answer ?? answers.get(one.id) }));
@@ -168,7 +159,7 @@ export function RecountForm({
   }
 
   const groups = (Object.keys(kindTitles) as ItemKind[])
-    .map((kind) => ({ kind, list: rows.filter((item) => item.kind === kind) }))
+    .map((kind) => ({ kind, list: items.filter((item) => item.kind === kind) }))
     .filter(({ list }) => list.length > 0);
 
   return (
@@ -213,7 +204,7 @@ export function RecountForm({
                     `recount-now-${id}`,
                     status(id) && `recount-status-${id}`,
                     // The error about the whole form is read at the first field, which has the focus.
-                    error && (error.id ?? rows[0]?.id) === id && "recount-error",
+                    error && (error.id ?? items[0]?.id) === id && "recount-error",
                   )}
                   value={typed[id] ?? ""}
                   onChange={(event) => setTyped({ ...typed, [id]: event.target.value })}

@@ -109,16 +109,10 @@ export function Inventory({
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result === "loggedOut") return onLoginEnded();
-        // A list that is on the screen stays when loading it again fails.
-        setItems((previous) =>
-          result === "failed" && typeof previous === "object" ? previous : result,
-        );
+        setItems(result);
         if (result !== "failed") refresh(result);
         const id = focusAfterLoad.current;
-        if (id && result !== "failed") {
-          focusAfterLoad.current = null;
-          setFocus({ id });
-        }
+        if (id && result !== "failed") setFocus({ id });
       });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
@@ -167,7 +161,8 @@ export function Inventory({
     toggle("recount");
   }
 
-  // Drops what was not saved for an item that another phone or tab removed, and loads the list again.
+  // Takes an item that another phone or tab removed off the list, with what was not saved for it.
+  // The list is not loaded again: an answer to that could be older than a count saved meanwhile.
   function handleGone({ id, name }: { id: string; name: string }) {
     forget(id);
     retried.current.delete(id);
@@ -175,8 +170,6 @@ export function Inventory({
       typeof previous === "object" ? previous.filter((item) => item.id !== id) : previous,
     );
     setGone((previous) => [...previous.filter((other) => other.id !== id), { id, name }]);
-    // Without "Loading…", which would close an open window.
-    setAttempt((previous) => previous + 1);
     // Its form has nothing left to change.
     if (openForm === id) {
       setOpenForm(null);

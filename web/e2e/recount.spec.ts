@@ -335,14 +335,10 @@ test("an item below zero asks for a recount instead of a plus or minus", async (
   await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 14, Scissors: 6 });
 });
 
-// Another phone or tab removes an item, and adds another, after this one has loaded its list.
+// Another phone or tab removes an item after this one has loaded its list.
 async function removeElsewhere(page: Page, item: number) {
   await expect(page.getByRole("heading", { level: 3 }).first()).toBeAttached();
   expect((await page.request.delete(`/api/inventory/${itemId(item)}`)).status()).toBe(204);
-  const added = await page.request.put(`/api/inventory/${itemId(9)}`, {
-    data: { name: "Files", kind: "lasts", count: 2 },
-  });
-  expect(added.status()).toBe(200);
 }
 
 const removedNotice = (name: string) =>
@@ -359,8 +355,6 @@ test("a count tapped for an item that is removed elsewhere is dropped and said",
   await expect(page.getByRole("alert")).toHaveText(removedNotice("Gel polish"));
   await expect(page.getByRole("alert")).toBeInViewport();
   await expect(row(page, "Gel polish")).toHaveCount(0);
-  // The list is loaded again.
-  await expect(row(page, "Files")).toBeVisible();
   // Nothing is left to ask about.
   await page.getByRole("link", { name: "Sales", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
@@ -378,7 +372,6 @@ test("a change to an item that is removed elsewhere closes the form and says so"
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveText(removedNotice("Gel polish"));
   await expect(row(page, "Gel polish")).toHaveCount(0);
-  await expect(row(page, "Files")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add an item" })).toBeEnabled();
 });
 
@@ -431,8 +424,7 @@ test("a recount keeps the other numbers when an item is removed elsewhere", asyn
   await expect(count(page, "Gel polish")).toHaveText("3");
   await expect(count(page, "Scissors")).toHaveText("6");
   await expect(row(page, "Paper towels")).toHaveCount(0);
-  await expect(row(page, "Files")).toBeVisible();
-  expect(await savedCounts(page)).toEqual({ "Gel polish": 3, Scissors: 6, Files: 2 });
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 3, Scissors: 6 });
 });
 
 test("the window fits a narrow phone with large, wide text", async ({ page }) => {
@@ -455,32 +447,33 @@ test("the window fits a narrow phone with large, wide text", async ({ page }) =>
   ).toEqual([360, 0]);
 });
 
-test("an unanswered count keeps its row when its item is gone from the list", async ({ page }) => {
-  await openInventory(page, gel, towels, scissors);
-  const restore = await loseRecounts(page, 3, false);
+test("a recount finishes when a tapped count took an unanswered item off", async ({ page }) => {
+  await openInventory(page, gel, scissors);
+  // The tapped count is held back until the recount has been asked to save.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  const restore = await loseRecounts(page, 2, false);
+  await removeElsewhere(page, 2);
+  await row(page, "Scissors").getByRole("button", { name: "One more Scissors" }).click();
   await recount(page).click();
   await typed(page, "Gel polish").fill("3");
-  await typed(page, "Paper towels").fill("9");
   await typed(page, "Scissors").fill("6");
-  // Two are removed elsewhere. One is answered so, the other gets no answer.
-  await removeElsewhere(page, 2);
-  await removeElsewhere(page, 3);
   await saveCounts(page).click();
-  // The list behind the window has been loaded again, without both.
-  await expect(page.getByRole("heading", { name: "Files", includeHidden: true })).toBeAttached();
+  release();
 
-  await expect(typed(page, "Scissors")).toHaveValue("6");
-  await expect(typedRow(page, "Scissors")).toContainText("Not saved");
-
+  // The tapped count finds it removed, and its count in the recount gets no answer.
+  await expect(dialog(page).getByRole("alert").first()).toHaveText(removedNotice("Scissors"));
+  await expect(typedRow(page, "Gel polish")).toContainText("Saved");
   await restore();
   await tryAgain(page).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(messageLines(page)).toHaveText(["Saved, looking good!", "1 item counted"]);
-  await expect(page.getByRole("alert")).toHaveText([
-    removedNotice("Paper towels"),
-    removedNotice("Scissors"),
-  ]);
-  expect(await savedCounts(page)).toEqual({ "Gel polish": 3, Files: 2 });
+  await expect(page.getByRole("alert")).toHaveText(removedNotice("Scissors"));
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 3 });
 });
 
 test("a recount that finds the login ended leads to the login screen", async ({ page }) => {
