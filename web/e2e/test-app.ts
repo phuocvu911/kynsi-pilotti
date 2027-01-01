@@ -162,3 +162,25 @@ export const markedTabs = `(() => {
   const count = (color) => tabs.filter(({ background }) => background === color).length;
   return tabs.filter(({ background }) => count(background) === 1).map(({ name }) => name);
 })()`;
+
+// What a screen reader gets of the pop-up. It has the focus when what had it is gone.
+export const popupMessage = (page: Page) => page.locator('[role="status"].sr-only[tabindex="-1"]');
+
+// What of the pop-up is not inside its panel or the screen.
+export const outsidePopup = (page: Page) =>
+  page.evaluate<string[]>(`(() => {
+    const popup = document.querySelector('[data-testid="saved-popup"]');
+    const panel = popup.firstElementChild.getBoundingClientRect();
+    const out = [];
+    // Too tall for the screen, it keeps its top in view, so only the sides must be even.
+    if (panel.left < 16 - 0.5 || Math.abs(panel.left + panel.right - innerWidth) > 1 || panel.top < 0) out.push("the panel");
+    const walker = document.createTreeWalker(popup, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const r of range.getClientRects()) {
+        if (r.left < panel.left - 0.5 || r.right > panel.right + 0.5) out.push(walker.currentNode.textContent);
+      }
+    }
+    return out;
+  })()`);

@@ -7,6 +7,8 @@ import {
   markedTabs,
   measureAmounts,
   narrowPhoneTexts,
+  outsidePopup,
+  popupMessage,
   startFresh,
   type Amount,
   wideWindow,
@@ -254,6 +256,7 @@ test("a changed cost is confirmed in a pop-up in the middle of the screen for 1 
   await expect(popup(page)).toContainText("Saved, looking good!");
   await expect(popup(page)).toContainText(/Gel and supplies, 130,00\s€/);
   await expectCentred(page);
+  await expect(popup(page).locator("svg")).toHaveCount(1);
   await expect(gelDots(page)).toBeFocused();
   await expect(card(page)).not.toContainText("Updating");
   expect(await cardHeight(page)).toBe(before);
@@ -433,6 +436,74 @@ test("the owner removes a cost after a question", async ({ page }) => {
   await remove(page);
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
   await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeFocused();
+});
+
+// Costs named Paper 1, Paper 2 and so on, on one day.
+async function putPapers(page: Page, day: string, count: number, first = 1) {
+  for (let number = first; number < first + count; number++) {
+    const response = await page.request.put(`/api/costs/${itemId(number)}`, {
+      data: { ...gel, day, name: `Paper ${number}` },
+    });
+    expect(response.status()).toBe(204);
+  }
+}
+const itemId = (number: number) => `5a3b1e00-0000-4000-8000-${String(number + 1).padStart(12, "0")}`;
+
+const removedLines = (page: Page) => removed(page).getByRole("paragraph");
+
+test("a removed cost is confirmed in a pop-up for 1 second", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await putGel(page);
+  // Others on both sides, so that the page can be scrolled to it and goes on below.
+  await putPapers(page, "2027-02-01", 2);
+  await putPapers(page, "2027-02-08", 6, 3);
+  await openCosts(page);
+  await expect(costs(page)).toHaveCount(9);
+  await gelDots(page).evaluate((dots) => dots.scrollIntoView({ block: "center" }));
+  const answer = await hold(page, "**/api/costs/*-*-*-*-*");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove(page);
+  const scrolled = await page.evaluate<number>("scrollY");
+  expect(scrolled).toBeGreaterThan(0);
+  await pauseClock(page);
+  answer();
+
+  await expect(popup(page)).toContainText("Removed");
+  await expect(popup(page)).toContainText(/Gel and supplies, 125,50\s€/);
+  await expect(popup(page).locator("svg")).toHaveCount(0);
+  await expectCentred(page);
+  await expect(popupMessage(page)).toBeFocused();
+  await expect(costs(page)).toHaveCount(8);
+  await expect(card(page)).not.toContainText("Updating");
+  expect(await page.evaluate("scrollY")).toBe(scrolled);
+  const during = await cardHeight(page);
+
+  await page.clock.runFor(900);
+  await expect(popup(page)).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(popup(page)).toBeHidden();
+  await expect(removedLines(page)).toHaveText(["Removed", /^Gel and supplies, 125,50\s€$/]);
+  expect(await cardHeight(page)).toBe(during);
+  await expect(popupMessage(page)).toBeFocused();
+  expect(await page.evaluate("scrollY")).toBe(scrolled);
+});
+
+test("a long name of a removed cost stays inside the pop-up at 320 px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const response = await page.request.put(`/api/costs/${gelId}`, {
+    data: { ...gel, name: "Gel".repeat(33) + "s", amountCents: 10_000_000 },
+  });
+  expect(response.status()).toBe(204);
+  await page.addStyleTag({ content: largeWideText });
+  await openCosts(page);
+  const answer = await hold(page, "**/api/costs/*-*-*-*-*");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove(page);
+  await pauseClock(page);
+  answer();
+  await expect(popup(page)).toContainText("Removed");
+  expect(await outsidePopup(page)).toEqual([]);
+  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
 });
 
 test("each field that can't be saved says why, and nothing typed is lost", async ({ page }) => {
@@ -675,9 +746,10 @@ test("a removal without an answer is settled by the list", async ({ page }) => {
   await page.route("**/api/costs/*-*-*-*-*", loseAnswer);
   page.once("dialog", (dialog) => void dialog.accept());
   await remove(page);
-  await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeVisible();
+  await expect(removedLines(page)).toHaveText(["Removed", /^Gel and supplies, 125,50\s€$/]);
   await expect(page.getByRole("alert")).toBeHidden();
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(popupMessage(page)).toBeFocused();
 });
 
 test("a removal that turns out to have worked is said when the list is loaded again", async ({
@@ -693,10 +765,18 @@ test("a removal that turns out to have worked is said when the list is loaded ag
   await remove(page);
   await expect(page.getByRole("alert").filter({ hasText: "out of date" })).toBeVisible();
   await page.unroute("**/api/costs/**");
+  await pauseClock(page);
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Removed" })).toBeVisible();
+  await expect(popup(page)).toContainText("Removed");
+  await expect(popup(page)).toContainText(/Gel and supplies, 125,50\s€/);
+  await expect(popup(page).locator("svg")).toHaveCount(0);
   await expect(card(page)).toContainText("No costs in February 2027 yet.");
   await expect(card(page)).not.toContainText("Gel");
+  // The button that was pressed is gone.
+  await expect(popupMessage(page)).toBeFocused();
+  await page.clock.runFor(1100);
+  await expect(popup(page)).toBeHidden();
+  await expect(removedLines(page)).toHaveText(["Removed", /^Gel and supplies, 125,50\s€$/]);
 });
 
 // Removes Gel without an answer. The list after it comes only when let go.
@@ -808,15 +888,21 @@ test("a removal that turns out to have worked leaves the form of another cost op
 test("the focus does not get lost when the changed cost is gone from the list", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
   await putGel(page);
+  // More below it, so that the page goes on far past the removed one.
+  await putPapers(page, "2027-02-08", 6);
   await openCosts(page);
   const sendList = await removeGelUnanswered(page);
   await change(page);
   sendList();
-  await expect(card(page)).toContainText("No costs in February 2027 yet.");
+  await expect(costs(page)).toHaveCount(6);
   await expect(page.getByLabel("Name")).toHaveValue("Gel and supplies");
+  const scrolled = await page.evaluate<number>("scrollY");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(card(page).getByRole("status").last()).toBeFocused();
+  await expect(popupMessage(page)).toBeFocused();
+  // Not down to the end of the card.
+  expect(await page.evaluate("scrollY")).toBe(scrolled);
 });
 
 test("removing again what is already gone counts as removed", async ({ page }) => {
