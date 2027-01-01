@@ -291,8 +291,8 @@ func TestOrderDetailsSavedWhileTheItemChangesToLasts(t *testing.T) {
 			return item1, `{"name":"Gel","kind":"lasts","count":12}`
 		})
 		slices.Sort(statuses)
-		// Saved before the change, or refused after it.
-		if statuses[0] != http.StatusNoContent || statuses[1] != http.StatusNoContent && statuses[1] != http.StatusBadRequest {
+		// The item is saved. The details are saved before the change, or refused after it.
+		if statuses[0] != http.StatusOK || statuses[1] != http.StatusNoContent && statuses[1] != http.StatusBadRequest {
 			t.Fatalf("round %d: got %v", round, statuses)
 		}
 		api.wantCleared(item1ID)
