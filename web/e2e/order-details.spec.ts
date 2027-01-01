@@ -763,3 +763,66 @@ for (const where of ["screen", "window"]) {
     await expect(page.getByRole("alert")).toContainText("The suppliers can’t be shown right now.");
   });
 }
+
+const gone = "Not saved. That supplier was removed elsewhere.";
+
+// The chosen supplier is removed elsewhere, and from then on the suppliers' answer is held back.
+async function holdTheListAfterRefusal(page: Page, others: boolean) {
+  await addItem(page);
+  await addSupplier(page, 1, "Tukku");
+  if (others) await addSupplier(page, 2, "Aalto Nails");
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await fill(page, full);
+  expect((await page.request.delete(`/api/suppliers/${supplierId(1)}`)).status()).toBe(204);
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(inventorySuppliers, async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  return () => answer();
+}
+
+const submit = (page: Page) => dialog(page).locator('button[type="submit"]');
+
+test("the window stays locked until a refusal can be said", async ({ page }) => {
+  const answer = await holdTheListAfterRefusal(page, true);
+  const asked = page.waitForRequest(inventorySuppliers);
+  await save(page).click();
+  await asked;
+
+  await expect(submit(page)).toHaveText("Sending…");
+  await expect(submit(page)).toBeDisabled();
+  await expect(cancel(page)).toBeDisabled();
+  await expect(field(page, "Keep at least")).toHaveAttribute("readonly", "");
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+
+  answer();
+  await expect(dialog(page).getByRole("alert")).toHaveText(`${gone} Choose another.`);
+  await expect(supplierSelect(page)).toBeFocused();
+  await expect(submit(page)).toHaveText("Save");
+  await expect(cancel(page)).toBeEnabled();
+});
+
+test("with no supplier left, the window says so and leads to Suppliers", async ({ page }) => {
+  const answer = await holdTheListAfterRefusal(page, false);
+  await save(page).click();
+  answer();
+
+  await expect(dialog(page).getByRole("alert")).toHaveText(gone);
+  await expect(dialog(page).getByRole("link", { name: "Go to Suppliers" })).toBeFocused();
+});
+
+test("suppliers that fail again keep the focus on Try again", async ({ page }) => {
+  await addItem(page);
+  await page.route(inventorySuppliers, (route) => route.abort());
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await expect(tryAgain(page)).toBeVisible();
+
+  const asked = page.waitForRequest(inventorySuppliers);
+  await tryAgain(page).click();
+  await asked;
+  await expect(tryAgain(page)).toBeFocused();
+});
