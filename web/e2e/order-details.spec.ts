@@ -549,3 +549,64 @@ test("a count tapped just before opening is not lost by the save", async ({ page
   const response = await page.request.get("/api/inventory");
   expect(await response.json()).toMatchObject({ items: [{ count: 9 }] });
 });
+
+const changeButton = (page: Page) => page.getByRole("button", { name: "Change Gel polish" });
+const usedUp = (page: Page) => page.getByRole("radio", { name: "Used up, such as gel" });
+const lasts = (page: Page) => page.getByRole("radio", { name: "Lasts, such as scissors" });
+const saveItem = (page: Page) => page.getByRole("button", { name: "Save item" });
+const orderLine = (page: Page) => row(page).getByRole("button", { name: /supplier|order details/i });
+
+test("what lasts has no order details, and changing to it takes them away", async ({ page }) => {
+  await openOrdered(page);
+  const warning = "Saving removes its supplier and order details.";
+
+  await changeButton(page).click();
+  await expect(page.getByText(warning)).toHaveCount(0);
+  await lasts(page).check();
+  await expect(page.getByText(warning)).toBeVisible();
+  await expect(lasts(page)).toHaveAccessibleDescription(warning);
+  await saveItem(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(orderLine(page)).toHaveCount(0);
+  expect(await savedDetails(page)).toBeNull();
+
+  await changeButton(page).click();
+  await usedUp(page).check();
+  await page.getByLabel("Warn me at").fill("5");
+  await saveItem(page).click();
+  await expect(chooseButton(page)).toBeVisible();
+});
+
+test("an item without order details is not warned about them", async ({ page }) => {
+  await addItem(page);
+  await openScreen(page, "Inventory");
+  await changeButton(page).click();
+  await lasts(page).check();
+  await expect(page.getByText("removes its supplier")).toHaveCount(0);
+});
+
+test("changing the item keeps its order details", async ({ page }) => {
+  await openOrdered(page);
+  await changeButton(page).click();
+  await page.getByLabel("Count", { exact: true }).fill("7");
+  await saveItem(page).click();
+  await expect(fromButton(page)).toBeVisible();
+});
+
+test("the item form says when the safety stock warns sooner", async ({ page }) => {
+  await openOrdered(page, { reorderPoint: 5 }, { safetyStock: 9 });
+  const hint = "Its safety stock of 9 is higher, so it already shows as low at 9.";
+  const warnAt = page.getByLabel("Warn me at");
+
+  await changeButton(page).click();
+  await expect(page.getByText(hint)).toBeVisible();
+  await expect(warnAt).toHaveAccessibleDescription(
+    `It shows as low when this many or fewer are left. ${hint}`,
+  );
+  for (const value of ["9", "12", ""]) {
+    await warnAt.fill(value);
+    await expect(page.getByText(hint)).toHaveCount(0);
+  }
+  await warnAt.fill("8");
+  await expect(page.getByText(hint)).toBeVisible();
+});
