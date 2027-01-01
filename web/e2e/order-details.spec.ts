@@ -301,30 +301,49 @@ test("a wrong field is said at the field, and nothing is sent", async ({ page })
   });
 });
 
-test("an order must be able to end the warning", async ({ page }) => {
-  await addItem(page, { reorderPoint: 5 });
+// Low is at or below the limit, so an order has to fill up to more than it.
+for (const { larger, safety, limit, enough } of [
+  { larger: "reorder point", safety: "2", limit: "5", enough: "6" },
+  { larger: "safety stock", safety: "9", limit: "9", enough: "10" },
+]) {
+  test(`an order must fill up to more than the ${larger}`, async ({ page }) => {
+    await addItem(page, { reorderPoint: 5 });
+    await addSupplier(page);
+    await openScreen(page, "Inventory");
+    const sent = sentDetails(page);
+    await chooseButton(page).click();
+
+    // Below the limit, and equal to it.
+    for (const target of [String(Number(limit) - 1), limit]) {
+      await fill(page, { ...full, safety, target });
+      await save(page).click();
+      await expect(dialog(page).getByRole("alert")).toHaveText(
+        `Not saved. Fill up to ${enough} or more, or an order could never end the low warning.`,
+      );
+      await expect(field(page, "Fill up to")).toBeFocused();
+    }
+    expect(sent).toEqual([]);
+
+    await fill(page, { target: enough });
+    await save(page).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await savedDetails(page)).toMatchObject({ targetLevel: Number(enough) });
+  });
+}
+
+test("a limit of 100 000 can be filled up to, as there is nothing above it", async ({ page }) => {
+  await addItem(page);
   await addSupplier(page);
   await openScreen(page, "Inventory");
-  const sent = sentDetails(page);
   await chooseButton(page).click();
-  const alert = dialog(page).getByRole("alert");
 
-  for (const [safety, target, least] of [
-    // The reorder point is the larger one.
-    ["2", "4", "5"],
-    // The safety stock is.
-    ["9", "8", "9"],
-  ]) {
-    await fill(page, { ...full, safety, target });
-    await save(page).click();
-    await expect(alert).toHaveText(
-      `Not saved. Fill up to ${least} or more, or an order could never end the low warning.`,
-    );
-    await expect(field(page, "Fill up to")).toBeFocused();
-  }
-  expect(sent).toEqual([]);
+  await fill(page, { ...full, safety: "100000", target: "99999" });
+  await save(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "Not saved. Fill up to 100 000 or more, or an order could never end the low warning.",
+  );
 
-  await fill(page, { target: "9" });
+  await fill(page, { target: "100000" });
   await save(page).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
