@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, openScreen, startFresh } from "./test-app.ts";
+import { largeWideText, logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -361,3 +361,122 @@ test("a list that can't be loaded again after a save stays, and says it may be o
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(list(page).getByRole("heading")).toHaveText(["Brush", "Tukku"]);
 });
+
+// Makes a used up item ordered from the first supplier, through the API.
+async function orderFromTheFirst(page: Page) {
+  const item = "/api/inventory/0b0e8a5c-5d0f-4c8e-9a51-000000000001";
+  const added = await page.request.put(item, {
+    data: { name: "Gel polish", kind: "usedUp", count: 14, warnAt: 5 },
+  });
+  expect(added.status()).toBe(200);
+  const ordered = await page.request.put(`${item}/order-details`, {
+    data: {
+      supplierId: supplierId(1),
+      safetyStock: 2,
+      canOrderPoint: 8,
+      targetLevel: 20,
+      packSize: 1,
+      packPriceCents: 1250,
+      flammable: false,
+    },
+  });
+  expect(ordered.status()).toBe(204);
+}
+
+test("a supplier that an item is ordered from is not deleted, with the reason", async ({
+  page,
+}) => {
+  await openSuppliers(page, {});
+  await orderFromTheFirst(page);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await deleteButton(page, "Tukku").click();
+  await expect(row(page, "Tukku").getByRole("alert")).toHaveText(
+    "Not deleted. Something in your inventory is ordered from Tukku.",
+  );
+  await expect(deleteButton(page, "Tukku")).toBeFocused();
+  expect(await saved(page)).toHaveLength(1);
+});
+
+test("a deletion with no answer is said, and can be tried again", async ({ page }) => {
+  await openSuppliers(page, {});
+  await page.route("**/api/suppliers/*", (route) => route.abort());
+  page.on("dialog", (dialog) => void dialog.accept());
+  await deleteButton(page, "Tukku").click();
+  await expect(row(page, "Tukku").getByRole("alert")).toHaveText(
+    "Could not confirm that this is deleted. Check your connection, then try again.",
+  );
+  // Saving it could bring back one that was deleted.
+  await expect(changeButton(page, "Tukku")).toBeDisabled();
+
+  await page.unroute("**/api/suppliers/*");
+  await deleteButton(page, "Tukku").click();
+  await expect(list(page)).toHaveCount(0);
+});
+
+const loginEnded = (page: Page) => page.getByText("Your login has ended. Log in again.");
+
+test("an ended login leads to the login screen when the list is loaded", async ({ page }) => {
+  // Nothing on More needs the login, so the list is the first to find out.
+  await page.getByRole("link", { name: "More", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "More" })).toBeVisible();
+  await page.context().clearCookies();
+  await page.getByRole("link", { name: "Suppliers", exact: true }).click();
+  await expect(loginEnded(page)).toBeVisible();
+});
+
+test("an ended login leads to the login screen when saving", async ({ page }) => {
+  await openSuppliers(page);
+  await addButton(page).click();
+  await fill(page, tukku);
+  await page.context().clearCookies();
+  await save(page);
+  await expect(loginEnded(page)).toBeVisible();
+});
+
+test("an ended login leads to the login screen when deleting", async ({ page }) => {
+  await openSuppliers(page, {});
+  await expect(row(page, "Tukku")).toBeVisible();
+  await page.context().clearCookies();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await deleteButton(page, "Tukku").click();
+  await expect(loginEnded(page)).toBeVisible();
+});
+
+test.describe("on a device that is ahead of Finland", () => {
+  test.use({ timezoneId: "Asia/Ho_Chi_Minh" });
+
+  test("a new supplier's terms are checked on today in Finland", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-31T20:00:00+02:00"));
+    await openSuppliers(page);
+    await addButton(page).click();
+    // Already 1 January on the device.
+    await expect(page.getByLabel("Terms checked on")).toHaveValue("2026-12-31");
+  });
+});
+
+for (const { text, css } of [
+  { text: "large", css: "html { font-size: 200% }" },
+  { text: "large, wide", css: largeWideText },
+]) {
+  test(`the list and the form fit a 360 px phone with ${text} text`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openSuppliers(page, {
+      name: "Maximilianaaleksandravirtanenkorhonennen",
+      freeShippingCents: 10_000_000,
+      shippingFeeCents: 10_000_000,
+    });
+    await expect(list(page)).toBeVisible();
+    await page.addStyleTag({ content: css });
+    const width = () => page.evaluate("document.documentElement.scrollWidth");
+    expect(await width()).toBe(360);
+    await addButton(page).click();
+    await save(page);
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect(await width()).toBe(360);
+    await page.getByRole("button", { name: "Close the form" }).click();
+    await changeButton(page, "Maximilianaaleksandravirtanenkorhonennen").click();
+    expect(
+      await page.getByRole("dialog").evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth),
+    ).toBe(0);
+  });
+}

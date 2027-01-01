@@ -414,3 +414,14 @@ test("Recount opens a window with the items in the middle of the page", async ({
   await expect(dialog).toHaveCount(0);
   await expect(button).toBeFocused();
 });
+
+test("Suppliers shows the list beside the button that adds one", async ({ page }) => {
+  const response = await page.request.put("/api/suppliers/7c1d2a40-1111-4c8e-9a51-000000000001", {
+    data: { name: "Tukku", leadTimeDays: 3, shippingFeeCents: 990, termsCheckedOn: "2026-12-15" },
+  });
+  expect(response.status()).toBe(204);
+  await sidebarLink(page, "Suppliers").click();
+  const list = await box(page.getByRole("list", { name: "Suppliers" }));
+  const button = await box(page.getByRole("button", { name: "Add a supplier" }));
+  expect(list.x + list.width).toBeLessThan(button.x);
+});
