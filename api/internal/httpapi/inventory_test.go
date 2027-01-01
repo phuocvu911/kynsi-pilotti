@@ -303,7 +303,7 @@ func TestDatabaseRefusesAnItemThatMakesNoSense(t *testing.T) {
 		`'Files', 'usedUp', 'pieces', 1, -1`,
 		`'Files', 'usedUp', 'pieces', 1, 100001`,
 	} {
-		query := "INSERT INTO inventory (id, name, kind, unit, count, warn_at) VALUES ('" + item2ID + "', " + values + ")"
+		query := "INSERT INTO inventory (id, name, kind, unit, count, reorder_point) VALUES ('" + item2ID + "', " + values + ")"
 		if _, err := api.pool.Exec(t.Context(), query); err == nil {
 			t.Errorf("%s: want the database to refuse it", values)
 			api.wantStatus(http.MethodDelete, item2, http.StatusNoContent)
