@@ -1,6 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { deleteSupplier, fetchSuppliers, type Supplier } from "@/api";
+import { removeSupplier, fetchSuppliers, type Supplier } from "@/api";
 import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/ErrorMessage";
 import { FormDialog } from "@/FormDialog";
@@ -32,8 +32,8 @@ export function Suppliers({
   const [outdated, setOutdated] = useState(false);
   // One form at a time, so that only one can hold something unsaved.
   const [openForm, setOpenForm] = useState<Supplier | "new" | null>(null);
-  // The supplier whose deletion was refused or got no answer.
-  const [notDeleted, setNotDeleted] = useState<{ id: string; why: "inUse" | "failed" } | null>(
+  // The supplier whose removal was refused or got no answer.
+  const [notRemoved, setNotRemoved] = useState<{ id: string; why: "inUse" | "failed" } | null>(
     null,
   );
   const [sending, setSending] = useState(false);
@@ -77,7 +77,7 @@ export function Suppliers({
   function toggle(form: Supplier | "new") {
     if (sending || !confirmLeaving()) return;
     setDone(null);
-    setNotDeleted(null);
+    setNotRemoved(null);
     const same = form === "new" ? openForm === "new" : changing?.id === form.id;
     setOpenForm(same ? null : form);
   }
@@ -98,24 +98,24 @@ export function Suppliers({
     reload();
   }
 
-  async function handleDelete({ id, name }: Supplier) {
-    if (sending || !confirm(`Delete ${name}?`)) return;
+  async function handleRemove({ id, name }: Supplier) {
+    if (sending || !confirm(`Remove ${name}?`)) return;
     setSending(true);
     setDone(null);
-    setNotDeleted(null);
-    const result = await track(deleteSupplier(id));
+    setNotRemoved(null);
+    const result = await track(removeSupplier(id));
     // The owner has left the screen meanwhile.
     if (!savedRef.current) return;
     setSending(false);
     if (result === "loggedOut") onLoginEnded();
-    else if (result !== "ok") setNotDeleted({ id, why: result });
+    else if (result !== "ok") setNotRemoved({ id, why: result });
     else {
       setSuppliers((previous) =>
         typeof previous === "object" ? previous.filter((other) => other.id !== id) : previous,
       );
       // A list asked for earlier, and not here yet, would bring it back.
       reload();
-      setDone({ title: "Deleted", text: name, plain: true });
+      setDone({ title: "Removed", text: name, plain: true });
       // The button that had the focus is gone. The page must not scroll to the message.
       savedRef.current.focus({ preventScroll: true });
     }
@@ -164,9 +164,9 @@ export function Suppliers({
                       supplier={supplier}
                       open={changing?.id === supplier.id}
                       sending={sending}
-                      notDeleted={notDeleted?.id === supplier.id ? notDeleted.why : undefined}
+                      notRemoved={notRemoved?.id === supplier.id ? notRemoved.why : undefined}
                       onChange={() => toggle(supplier)}
-                      onDelete={() => void handleDelete(supplier)}
+                      onRemove={() => void handleRemove(supplier)}
                     />
                   ))}
                 </ul>
@@ -224,17 +224,17 @@ function SupplierRow({
   supplier,
   open,
   sending,
-  notDeleted,
+  notRemoved,
   onChange,
-  onDelete,
+  onRemove,
 }: {
   supplier: Supplier;
   // Its window is open.
   open: boolean;
   sending: boolean;
-  notDeleted?: "inUse" | "failed";
+  notRemoved?: "inUse" | "failed";
   onChange: () => void;
-  onDelete: () => void;
+  onRemove: () => void;
 }) {
   const { id, name } = supplier;
   return (
@@ -251,8 +251,8 @@ function SupplierRow({
           variant="outline"
           aria-label={`Change ${name}`}
           aria-haspopup="dialog"
-          // Saving could bring back one whose deletion got no answer.
-          disabled={sending || notDeleted === "failed"}
+          // Saving could bring back one whose removal got no answer.
+          disabled={sending || notRemoved === "failed"}
           focusableWhenDisabled
           className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[10px] text-base aria-disabled:opacity-50"
           onClick={onChange}
@@ -261,20 +261,20 @@ function SupplierRow({
         </Button>
         <Button
           variant="ghost"
-          aria-label={`Delete ${name}`}
+          aria-label={`Remove ${name}`}
           disabled={sending || open}
           focusableWhenDisabled
           className="h-[48px] w-[44px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
-          onClick={onDelete}
+          onClick={onRemove}
         >
           <Trash2 aria-hidden="true" className="size-5" />
         </Button>
       </div>
-      {notDeleted && (
+      {notRemoved && (
         <ErrorMessage>
-          {notDeleted === "inUse"
-            ? `Not deleted. Something in your inventory is ordered from ${name}.`
-            : "Could not confirm that this is deleted. Check your connection, then try again."}
+          {notRemoved === "inUse"
+            ? `Not removed. Something in your inventory is ordered from ${name}.`
+            : "Could not confirm that this is removed. Check your connection, then try again."}
         </ErrorMessage>
       )}
     </li>

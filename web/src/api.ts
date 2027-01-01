@@ -948,7 +948,7 @@ export async function saveSupplier({
   }
 }
 
-export async function deleteSupplier(
+export async function removeSupplier(
   id: string,
   // "inUse" means that an item is ordered from it.
 ): Promise<"ok" | "inUse" | "loggedOut" | "failed"> {
