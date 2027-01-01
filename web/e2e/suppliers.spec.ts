@@ -684,3 +684,27 @@ test("a name with a character that can't be saved is said at the name", async ({
   );
   await expect(page.getByLabel("Name")).toBeFocused();
 });
+
+test("a list opened again waits for a save that is still out", async ({ page }) => {
+  await openSuppliers(page, {});
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/suppliers/*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  await changeButton(page, "Tukku").click();
+  await fill(page, { days: "5" });
+  await save(page);
+  page.once("dialog", (dialog) => void dialog.accept());
+  // The window is over the tabs, so the address is changed.
+  await page.evaluate("location.hash = '#more'");
+  await expect(page.getByRole("heading", { level: 1, name: "More" })).toBeVisible();
+  await page.getByRole("link", { name: "Suppliers", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Suppliers" })).toBeVisible();
+  // Long enough for a list that did not wait to have come.
+  await page.evaluate("fetch('/api/suppliers').then((response) => response.text())");
+  await page.evaluate("new Promise((done) => requestAnimationFrame(() => setTimeout(done)))");
+  release();
+  await expect(row(page, "Tukku")).toContainText("Arrives in 5 days");
+});
