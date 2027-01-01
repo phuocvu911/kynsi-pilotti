@@ -1,11 +1,13 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -337,5 +339,83 @@ func TestASupplierDeletedWhileAnItemIsSavedWithIt(t *testing.T) {
 		}
 		api.wantAnswer(http.MethodDelete, orderDetails1, "", http.StatusNoContent, "")
 		api.do(http.MethodDelete, supplier1, "")
+	}
+}
+
+// A second change to a row in one transaction checks its foreign keys again. So saving a new count
+// looks at the item's supplier, while deleting that supplier looks at the item.
+func TestASupplierDeletedWhileItsItemGetsANewCount(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.saveOrderDetails(orderDetails1, details)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	// Holds the save at its movement, after its first change to the item.
+	tx, err := api.pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, "LOCK TABLE stock_movements IN SHARE MODE"); err != nil {
+		t.Fatalf("lock the movements: %v", err)
+	}
+
+	saved, deleted := make(chan int, 1), make(chan int, 1)
+	go func() {
+		status, _ := api.do(http.MethodPut, item1, `{"name":"Gel","kind":"usedUp","count":7,"warnAt":3}`)
+		saved <- status
+	}()
+	var savePID int32
+	api.until(ctx, "the save to wait at its movement", func() (bool, error) {
+		err := api.pool.QueryRow(ctx, `SELECT coalesce(min(pid), 0) FROM pg_locks
+			WHERE relation = 'stock_movements'::regclass AND NOT granted`).Scan(&savePID)
+		return savePID != 0, err
+	})
+	go func() {
+		status, _ := api.do(http.MethodDelete, supplier1, "")
+		deleted <- status
+	}()
+	api.until(ctx, "the delete to answer or to wait for the save", func() (bool, error) {
+		var waits bool
+		err := api.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity
+			WHERE $1 = ANY (pg_blocking_pids(pid)))`, savePID).Scan(&waits)
+		return waits || len(deleted) > 0, err
+	})
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+
+	answer := func(from chan int) int {
+		t.Helper()
+		select {
+		case status := <-from:
+			return status
+		case <-ctx.Done():
+			t.Fatal("no answer in time")
+			return 0
+		}
+	}
+	if save, remove := answer(saved), answer(deleted); save != http.StatusNoContent || remove != http.StatusConflict {
+		t.Fatalf("saving got %d and deleting %d, want 204 and 409", save, remove)
+	}
+	api.wantOrderDetails(details)
+	api.wantOnHand(7)
+	api.wantMovements(item1ID, "stocktake 12 counted 12", "stocktake -5 counted 7")
+}
+
+// until asks done again and again, until it says yes or ctx ends.
+func (a *testAPI) until(ctx context.Context, what string, done func() (bool, error)) {
+	a.t.Helper()
+	for {
+		ok, err := done()
+		if err != nil {
+			a.t.Fatalf("waiting for %s: %v", what, err)
+		}
+		if ok {
+			return
+		}
+		// Only to not ask without a break.
+		time.Sleep(10 * time.Millisecond)
 	}
 }
