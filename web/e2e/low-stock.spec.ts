@@ -107,3 +107,19 @@ test("what is low is listed by the shop it is ordered from", async ({ page }) =>
   await page.reload();
   await expect(names(page, "Tukku")).toHaveText(["Acetone", "Gel polish"]);
 });
+
+test("what has no supplier comes last, with a way to choose one", async ({ page }) => {
+  await addSupplier(page, 1, "Tukku", 3);
+  await addItem(page, 1, { name: "Acetone", count: 1, reorderPoint: 5 });
+  await addItem(page, 2, { name: "Gel polish", count: 4, reorderPoint: 5, from: 1 });
+  await openScreen(page, "Low stock");
+
+  await expect(groupTitles(page)).toHaveText(["Tukku", "No supplier yet"]);
+  await expect(names(page, "No supplier yet")).toHaveText(["Acetone"]);
+  const none = group(page, "No supplier yet");
+  await expect(none).toContainText("Choose a supplier for these on Inventory.");
+  const link = none.getByRole("link", { name: "Open Inventory" });
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await link.click();
+  await expect(page).toHaveURL(/#inventory$/);
+});
