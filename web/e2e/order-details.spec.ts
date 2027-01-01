@@ -611,3 +611,18 @@ test("the item form says when the safety stock warns sooner", async ({ page }) =
   await warnAt.fill("8");
   await expect(page.getByText(hint)).toBeVisible();
 });
+
+test("a refusal that is not about the supplier is said by the button", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await fill(page, full);
+  await addItem(page, { kind: "lasts", reorderPoint: null });
+
+  await save(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "Not saved. Reload the page, as this item may have been changed elsewhere.",
+  );
+  await expect(field(page, "Pack price")).toHaveValue("24,90");
+});
