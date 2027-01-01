@@ -717,3 +717,31 @@ test("the supplier is blamed only when the refusal is about it", async ({ page }
   await expect(supplierSelect(page)).toHaveValue(supplierId(1));
   await expect(supplierSelect(page)).not.toHaveAttribute("aria-invalid", "true");
 });
+
+const inventorySuppliers = "**/api/suppliers";
+
+test("the list does not wait for the suppliers' names", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await addDetails(page);
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(inventorySuppliers, async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  await openScreen(page, "Inventory");
+
+  await expect(page.getByRole("button", { name: "Order details of Gel polish" })).toBeVisible();
+  await page.getByRole("button", { name: "One more Gel polish" }).click();
+  await expect(row(page).getByTestId("count")).toHaveText("9");
+  answer();
+  await expect(fromButton(page)).toBeVisible();
+});
+
+test("an ended login in the suppliers' answer leads to the login screen", async ({ page }) => {
+  await addItem(page);
+  await page.route(inventorySuppliers, (route) => route.fulfill({ status: 401 }));
+  await openScreen(page, "Inventory");
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+});
