@@ -396,8 +396,8 @@ func TestASupplierDeletedWhileItsItemGetsANewCount(t *testing.T) {
 			return 0
 		}
 	}
-	if save, remove := answer(saved), answer(deleted); save != http.StatusNoContent || remove != http.StatusConflict {
-		t.Fatalf("saving got %d and deleting %d, want 204 and 409", save, remove)
+	if save, remove := answer(saved), answer(deleted); save != http.StatusOK || remove != http.StatusConflict {
+		t.Fatalf("saving got %d and deleting %d, want 200 and 409", save, remove)
 	}
 	api.wantOrderDetails(details)
 	api.wantOnHand(7)

@@ -19,8 +19,8 @@ const (
 
 func (a *testAPI) saveItem(path, body string) {
 	a.t.Helper()
-	if status, answer := a.do(http.MethodPut, path, body); status != http.StatusNoContent {
-		a.t.Fatalf("save %s to %s: got %d %s, want 204", body, path, status, answer)
+	if status, answer := a.do(http.MethodPut, path, body); status != http.StatusOK {
+		a.t.Fatalf("save %s to %s: got %d %s, want 200", body, path, status, answer)
 	}
 }
 
@@ -192,7 +192,7 @@ func TestNewItemsWithOneNameSentAtOnceAreStoredOnce(t *testing.T) {
 		}
 		got := []int{<-done, <-done}
 		slices.Sort(got)
-		if !slices.Equal(got, []int{http.StatusNoContent, http.StatusConflict}) {
+		if !slices.Equal(got, []int{http.StatusOK, http.StatusConflict}) {
 			t.Errorf("%s: got %v, want one stored and one refused", name, got)
 		}
 	}
@@ -213,8 +213,8 @@ func TestOneNewItemSentTwiceAtOnceIsStored(t *testing.T) {
 			}()
 		}
 		for range 4 {
-			if status := <-done; status != http.StatusNoContent {
-				t.Errorf("round %d: got %d, want 204", round, status)
+			if status := <-done; status != http.StatusOK {
+				t.Errorf("round %d: got %d, want 200", round, status)
 			}
 		}
 	}
