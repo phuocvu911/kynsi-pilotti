@@ -129,5 +129,6 @@ The decisions are in [the plan](plan.md#low-stock-and-restock-bundles). Each lat
   - It must also treat a 404 on saving an item as removed elsewhere and take the item off the list, instead of showing "Not saved" or "Could not confirm".
   - Plus on an item below zero must not save a count of 0 that nobody counted.
 - [x] `feat(inventory)`: a screen for suppliers
-- [ ] `feat(inventory)`: order details for each item, and the low-stock list
+- [x] `feat(inventory)`: order details for each item
   - The API's `warnAt` is the reorder point. Rename it in the API's JSON and the web app together.
+- [ ] `feat(inventory)`: the low-stock list
