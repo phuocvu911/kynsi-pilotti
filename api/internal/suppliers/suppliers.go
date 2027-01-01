@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -41,6 +42,7 @@ var (
 	ErrInvalidShippingFee  = errors.New("the shipping fee must be 0 to 10000000 cents")
 	ErrInvalidFreeShipping = errors.New("the free shipping limit must be 1 to 10000000 cents, or empty")
 	ErrInvalidCheckedOn    = errors.New("the terms must be checked on a day from 2000-01-01 to today")
+	ErrNameTaken           = errors.New("there is already a supplier with that name")
 	ErrNoSupplier          = errors.New("there is no such supplier")
 )
 
@@ -63,14 +65,31 @@ func Save(ctx context.Context, pool *pgxpool.Pool, s Supplier, checkedOn, today 
 	case checkedOn.Before(firstDay) || checkedOn.After(today):
 		return ErrInvalidCheckedOn
 	}
-	_, err := pool.Exec(ctx, `INSERT INTO suppliers
+	store := func() error {
+		_, err := pool.Exec(ctx, `INSERT INTO suppliers
 		(id, name, lead_time_days, free_shipping_cents, shipping_fee_cents, terms_checked_on)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, lead_time_days = excluded.lead_time_days,
 			free_shipping_cents = excluded.free_shipping_cents, shipping_fee_cents = excluded.shipping_fee_cents,
 			terms_checked_on = excluded.terms_checked_on`,
-		s.ID, s.Name, s.LeadTimeDays, s.FreeShippingCents, s.ShippingFeeCents, checkedOn)
+			s.ID, s.Name, s.LeadTimeDays, s.FreeShippingCents, s.ShippingFeeCents, checkedOn)
+		return err
+	}
+	err := store()
+	if isNameTaken(err) {
+		// The name's index can also stop the same supplier sent twice at once. By now the other
+		// request has stored it, so a second try replaces it.
+		err = store()
+	}
+	if isNameTaken(err) {
+		return ErrNameTaken
+	}
 	return err
+}
+
+func isNameTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.ConstraintName == "suppliers_name"
 }
 
 // List returns every supplier by name.

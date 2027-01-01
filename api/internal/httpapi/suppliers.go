@@ -62,6 +62,8 @@ func saveSupplier(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 			errors.Is(err, suppliers.ErrInvalidShippingFee), errors.Is(err, suppliers.ErrInvalidFreeShipping),
 			errors.Is(err, suppliers.ErrInvalidCheckedOn):
 			writeError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, suppliers.ErrNameTaken):
+			writeError(w, http.StatusConflict, err.Error())
 		default:
 			internalError(w, r, err)
 		}
