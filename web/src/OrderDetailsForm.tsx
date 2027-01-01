@@ -95,7 +95,8 @@ export function OrderDetailsForm({
   );
   const state: FormState = saving || unconfirmed ? "unconfirmed" : changed ? "typed" : null;
 
-  useEffect(() => {
+  // Not after the next paint: a window closed before that would close without asking.
+  useLayoutEffect(() => {
     onStateChange(state);
     return () => onStateChange(null);
   }, [state, onStateChange]);
