@@ -115,10 +115,11 @@ func checkRepeat(ctx context.Context, tx pgx.Tx, itemID string, m Movement) erro
 	return err
 }
 
-// lock locks an item that is not removed, and returns what is on hand.
+// lock locks an item that is not removed, and returns what is on hand. It is not FOR UPDATE, which
+// would also stop the check that a supplier being deleted has no items, and the two can deadlock.
 func lock(ctx context.Context, tx pgx.Tx, itemID string) (int, error) {
 	var onHand int
-	err := tx.QueryRow(ctx, "SELECT count FROM inventory WHERE id = $1 AND removed_at IS NULL FOR UPDATE",
+	err := tx.QueryRow(ctx, "SELECT count FROM inventory WHERE id = $1 AND removed_at IS NULL FOR NO KEY UPDATE",
 		itemID).Scan(&onHand)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNoItem
