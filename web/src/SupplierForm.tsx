@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { ErrorMessage } from "@/ErrorMessage";
 import { saveSupplier, type Supplier } from "@/api";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ const maxNameLength = 100;
 const maxDays = 365;
 const maxCents = 10_000_000;
 
+const leaveQuestion = "This supplier may or may not be saved. Leave anyway?";
+
 type Field = "name" | "days" | "fee" | "freeFrom" | "checked";
 
 // A new supplier, or the changes to one.
@@ -23,6 +25,8 @@ export function SupplierForm({
   sending,
   onSendingChange,
   onSaved,
+  onSent,
+  onUnsavedChange,
   onLoginEnded,
 }: {
   formId: string;
@@ -31,6 +35,9 @@ export function SupplierForm({
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
   onSaved: (supplier: Supplier) => void;
+  // It was left without an answer, so the server may have changed the list.
+  onSent: () => void;
+  onUnsavedChange: (unsaved: boolean, question?: string) => void;
   onLoginEnded: () => void;
 }) {
   // A new supplier keeps its id, so that sending it again can't add it twice.
@@ -51,6 +58,29 @@ export function SupplierForm({
     freeFrom: useRef<HTMLInputElement>(null),
     checked: useRef<HTMLInputElement>(null),
   };
+  const formRef = useRef<HTMLFormElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const [saving, setSaving] = useState(false);
+  // What was sent when no answer came back. It may be saved, so it is sent again as it is until an
+  // answer does come: the same id makes that safe however often it happens.
+  const [unconfirmed, setUnconfirmed] = useState<Supplier | null>(null);
+  const locked = sending || unconfirmed !== null;
+  const unsaved =
+    saving ||
+    unconfirmed !== null ||
+    Object.entries(typed).some(([key, value]) => value !== initial[key as Field]);
+
+  useEffect(() => {
+    onUnsavedChange(unsaved, unconfirmed ? leaveQuestion : undefined);
+    return () => onUnsavedChange(false);
+  }, [unsaved, unconfirmed, onUnsavedChange]);
+
+  // When it is left without an answer, the list is loaded again.
+  useEffect(() => {
+    if (unconfirmed) return () => onSent();
+    // Only when it is left.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unconfirmed]);
 
   function refuse(field: Field, text: string): undefined {
     setError({ field, text: `Not saved. ${text}` });
@@ -101,30 +131,49 @@ export function SupplierForm({
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    const sent = read();
+    const sent = unconfirmed ?? read();
     if (!sent) return;
     setError(null);
+    setSaving(true);
     onSendingChange(true);
     const result = await track(saveSupplier(sent));
+    // The owner has left the screen meanwhile.
+    if (!formRef.current) return;
+    setSaving(false);
     onSendingChange(false);
-    if (result === "loggedOut") onLoginEnded();
-    else if (result === "ok") onSaved(sent);
-    else if (result === "nameTaken")
-      refuse("name", `There is already a supplier called ${sent.name}.`);
-    else if (result === "invalid") refuse("name", "The name has a character that can’t be saved.");
+    if (result === "loggedOut") return onLoginEnded();
+    if (result === "failed") {
+      setUnconfirmed(sent);
+      submitRef.current?.focus();
+      return;
+    }
+    if (result === "ok") return onSaved(sent);
+    // The server has answered that it did not save it.
+    setUnconfirmed(null);
+    refuse(
+      "name",
+      result === "nameTaken"
+        ? `There is already a supplier called ${sent.name}.`
+        : "The name has a character that can’t be saved.",
+    );
   }
 
   const field = (key: Field) => ({
     ref: refs[key],
     id: `${formId}-${key}`,
     value: typed[key],
-    onChange: (event: { target: { value: string } }) =>
-      setTyped({ ...typed, [key]: event.target.value }),
+    onChange: (event: { target: { value: string } }) => {
+      // Some phones open the day picker of a read-only field.
+      if (!locked) setTyped({ ...typed, [key]: event.target.value });
+    },
+    readOnly: locked,
     autoComplete: "off",
     "aria-invalid": error?.field === key,
     "aria-describedby": error?.field === key ? `${formId}-error` : undefined,
   });
-  const numberClass = cn(inputClass, "text-right tabular-nums");
+  // Read-only, not disabled, so that a screen reader can still read the fields.
+  const fieldClass = cn(inputClass, "read-only:border-dashed read-only:bg-secondary");
+  const numberClass = cn(fieldClass, "text-right tabular-nums");
   const suffixClass =
     "pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-muted-foreground";
   const errorFor = (key: Field) =>
@@ -132,6 +181,7 @@ export function SupplierForm({
 
   return (
     <form
+      ref={formRef}
       id={formId}
       aria-label={supplier ? `Change ${supplier.name}` : "New supplier"}
       noValidate
@@ -140,7 +190,7 @@ export function SupplierForm({
     >
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${formId}-name`}>Name</Label>
-        <Input {...field("name")} autoCapitalize="sentences" className={inputClass} />
+        <Input {...field("name")} autoCapitalize="sentences" className={fieldClass} />
         {errorFor("name")}
       </div>
       <div className="flex flex-col gap-2">
@@ -175,12 +225,12 @@ export function SupplierForm({
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${formId}-checked`}>Terms checked on</Label>
-        <Input {...field("checked")} type="date" max={todayInFinland()} className={inputClass} />
+        <Input {...field("checked")} type="date" max={todayInFinland()} className={fieldClass} />
         {supplier && (
           <Button
             type="button"
             variant="outline"
-            disabled={typed.checked === todayInFinland()}
+            disabled={locked || typed.checked === todayInFinland()}
             focusableWhenDisabled
             className="h-auto min-h-11 self-start rounded-xl border-input bg-card px-4 text-base whitespace-normal aria-disabled:opacity-50"
             onClick={() => setTyped({ ...typed, checked: todayInFinland() })}
@@ -190,13 +240,19 @@ export function SupplierForm({
         )}
         {errorFor("checked")}
       </div>
+      {unconfirmed && !saving && (
+        <ErrorMessage>
+          Could not confirm that this is saved. Try again before you change anything.
+        </ErrorMessage>
+      )}
       <Button
+        ref={submitRef}
         type="submit"
         disabled={sending}
         focusableWhenDisabled
         className="h-12 w-full rounded-xl text-base"
       >
-        Save supplier
+        {saving ? "Sending…" : unconfirmed ? "Try again" : "Save supplier"}
       </Button>
     </form>
   );

@@ -17,9 +17,13 @@ import { readyToLoad, track } from "@/useCounts";
 // The shops the salon orders from.
 export function Suppliers({
   focusOnOpen,
+  confirmLeaving,
+  onUnsavedChange,
   onLoginEnded,
 }: {
   focusOnOpen: boolean;
+  confirmLeaving: () => boolean;
+  onUnsavedChange: (unsaved: boolean, question?: string) => void;
   onLoginEnded: () => void;
 }) {
   const [suppliers, setSuppliers] = useState<Supplier[] | "loading" | "failed">("loading");
@@ -71,7 +75,7 @@ export function Suppliers({
   const changing = typeof openForm === "object" ? openForm : null;
 
   function toggle(form: Supplier | "new") {
-    if (sending) return;
+    if (sending || !confirmLeaving()) return;
     setDone(null);
     setNotDeleted(null);
     const same = form === "new" ? openForm === "new" : changing?.id === form.id;
@@ -121,6 +125,11 @@ export function Suppliers({
     sending,
     onSendingChange: setSending,
     onSaved: handleSaved,
+    onSent: () => {
+      if (changing) focusAfterLoad.current = `change-${changing.id}`;
+      reload();
+    },
+    onUnsavedChange,
     onLoginEnded,
   };
 
