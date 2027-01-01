@@ -101,7 +101,13 @@ async function sendWithTimeout(path: string, options: RequestInit): Promise<Resp
       signal: controller.signal,
       keepalive: true,
     });
-    return await Promise.race([answer, gaveUp]);
+    // The time covers the body too, which can stop after the headers. The clone leaves it unread
+    // for the caller.
+    const whole = answer.then(async (response) => {
+      await response.clone().arrayBuffer();
+      return response;
+    });
+    return await Promise.race([whole, gaveUp]);
   } finally {
     clearTimeout(timer);
   }
