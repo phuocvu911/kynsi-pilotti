@@ -25,7 +25,7 @@ export function SupplierForm({
   sending,
   onSendingChange,
   onSaved,
-  onSent,
+  onUnanswered,
   onUnsavedChange,
   onLoginEnded,
 }: {
@@ -35,8 +35,8 @@ export function SupplierForm({
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
   onSaved: (supplier: Supplier) => void;
-  // It was left without an answer, so the server may have changed the list.
-  onSent: () => void;
+  // A save has got no answer, until the form is gone or an answer comes.
+  onUnanswered: (unanswered: boolean) => void;
   onUnsavedChange: (unsaved: boolean, question?: string) => void;
   onLoginEnded: () => void;
 }) {
@@ -75,10 +75,11 @@ export function SupplierForm({
     return () => onUnsavedChange(false);
   }, [unsaved, unconfirmed, onUnsavedChange]);
 
-  // When it is left without an answer, the list is loaded again.
   useEffect(() => {
-    if (unconfirmed) return () => onSent();
-    // Only when it is left.
+    if (!unconfirmed) return;
+    onUnanswered(true);
+    return () => onUnanswered(false);
+    // onUnanswered changes on every render, and says the same.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unconfirmed]);
 

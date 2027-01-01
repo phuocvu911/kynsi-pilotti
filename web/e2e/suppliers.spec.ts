@@ -621,3 +621,14 @@ test("a list loaded after a removal with no answer settles it", async ({ page })
   await expect(changeButton(page, "Brush")).toBeEnabled();
   await expect(row(page, "Brush").getByRole("alert")).toHaveCount(0);
 });
+
+test("trying an unanswered change again gives the focus back to its row", async ({ page }) => {
+  await openSuppliers(page, {});
+  await loseTheFirstAnswer(page);
+  await changeButton(page, "Tukku").click();
+  await fill(page, { name: "Iso Tukku" });
+  await save(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(changeButton(page, "Iso Tukku")).toBeFocused();
+});

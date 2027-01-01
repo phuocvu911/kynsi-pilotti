@@ -30,23 +30,44 @@ export function Suppliers({
   const [attempt, setAttempt] = useState(0);
   // The last try to load it again failed, so what is shown may be old.
   const [outdated, setOutdated] = useState(false);
-  // One form at a time, so that only one can hold something unsaved.
-  const [openForm, setOpenForm] = useState<Supplier | "new" | null>(null);
-  // The supplier whose removal was refused or got no answer.
-  const [notRemoved, setNotRemoved] = useState<{ id: string; why: "inUse" | "failed" } | null>(
-    null,
-  );
+  // One form at a time, so that only one can hold something unsaved. A new one, or the id of the
+  // supplier that is changed.
+  const [openForm, setOpenForm] = useState<string | null>(null);
+  // The supplier that was just refused removal, as something is ordered from it.
+  const [inUse, setInUse] = useState<string | null>(null);
+  // The suppliers whose removal got no answer. The ref is for a load to see which there were when
+  // it asked.
+  const [notRemoved, setNotRemoved] = useState<ReadonlySet<string>>(new Set());
+  const doubted = useRef<ReadonlySet<string>>(notRemoved);
+  // The open form's save has got no answer.
+  const unconfirmed = useRef(false);
+  // Where the focus goes when the list has been loaded again.
+  const focusAfterLoad = useRef<string | null>(null);
   const [sending, setSending] = useState(false);
   // What the pop-up says about the last thing done.
   const [done, setDone] = useState<Saved | null>(null);
   const savedRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
+
+  function doubt(id: string, unsure: boolean) {
+    const next = new Set(doubted.current);
+    if (unsure) next.add(id);
+    else next.delete(id);
+    doubted.current = next;
+    setNotRemoved(next);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     // Not before a change is answered, or the list could show what was there before it.
+    // Only a list asked for after a removal can settle it.
+    let settles: ReadonlySet<string> = new Set();
     void readyToLoad()
-      .then(() => fetchSuppliers(controller.signal))
+      .then(() => {
+        settles = doubted.current;
+        return fetchSuppliers(controller.signal);
+      })
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result === "loggedOut") return onLoginEnded();
@@ -55,6 +76,7 @@ export function Suppliers({
           result === "failed" && typeof previous === "object" ? previous : result,
         );
         setOutdated(result === "failed");
+        if (result !== "failed") settles.forEach((id) => doubt(id, false));
       });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
@@ -64,22 +86,33 @@ export function Suppliers({
   // Keeps what is on the screen until the new list is here.
   const reload = () => setAttempt((previous) => previous + 1);
 
-  // For a list that could not be loaded at all.
-  function retry() {
+  useEffect(() => {
+    const id = focusAfterLoad.current;
+    if (!id || typeof suppliers !== "object") return;
+    focusAfterLoad.current = null;
+    document.getElementById(id)?.focus();
+  }, [suppliers]);
+
+  // Nothing on the screen can be used until the new list is here.
+  function load(focusId: string | null = null) {
+    focusAfterLoad.current = focusId;
     setSuppliers("loading");
     reload();
     // What had the focus goes away.
     sectionRef.current?.focus();
   }
 
-  const changing = typeof openForm === "object" ? openForm : null;
+  const changing =
+    typeof suppliers === "object" ? suppliers.find(({ id }) => id === openForm) : undefined;
 
-  function toggle(form: Supplier | "new") {
+  // A new one, or the id of a supplier.
+  function toggle(form: string) {
     if (sending || !confirmLeaving()) return;
     setDone(null);
-    setNotRemoved(null);
-    const same = form === "new" ? openForm === "new" : changing?.id === form.id;
-    setOpenForm(same ? null : form);
+    setInUse(null);
+    setOpenForm(openForm === form ? null : form);
+    // The list may not show what the server has, and saving from it could undo the save.
+    if (unconfirmed.current) load(form === "new" ? "add-supplier" : `change-${form}`);
   }
 
   function handleSaved(saved: Supplier) {
@@ -92,6 +125,8 @@ export function Suppliers({
         ? [...previous, saved]
         : previous.map((other) => (other.id === saved.id ? saved : other));
     });
+    // It has its answer now.
+    unconfirmed.current = false;
     setOpenForm(null);
     // A change's window gives the focus back to the row. A new supplier's form is just gone.
     if (isNew) addRef.current?.focus();
@@ -102,13 +137,15 @@ export function Suppliers({
     if (sending || !confirm(`Remove ${name}?`)) return;
     setSending(true);
     setDone(null);
-    setNotRemoved(null);
+    setInUse(null);
+    doubt(id, false);
     const result = await track(removeSupplier(id));
     // The owner has left the screen meanwhile.
     if (!savedRef.current) return;
     setSending(false);
     if (result === "loggedOut") onLoginEnded();
-    else if (result !== "ok") setNotRemoved({ id, why: result });
+    else if (result === "inUse") setInUse(id);
+    else if (result === "failed") doubt(id, true);
     else {
       setSuppliers((previous) =>
         typeof previous === "object" ? previous.filter((other) => other.id !== id) : previous,
@@ -125,7 +162,9 @@ export function Suppliers({
     sending,
     onSendingChange: setSending,
     onSaved: handleSaved,
-    onSent: reload,
+    onUnanswered: (unanswered: boolean) => {
+      unconfirmed.current = unanswered;
+    },
     onUnsavedChange,
     onLoginEnded,
   };
@@ -145,7 +184,7 @@ export function Suppliers({
               The suppliers can’t be shown right now. Check your connection, or try again in a
               moment.
             </p>
-            <Button className="h-12 w-full rounded-xl text-base" onClick={retry}>
+            <Button className="h-12 w-full rounded-xl text-base" onClick={() => load()}>
               Try again
             </Button>
           </div>
@@ -162,10 +201,11 @@ export function Suppliers({
                     <SupplierRow
                       key={supplier.id}
                       supplier={supplier}
-                      open={changing?.id === supplier.id}
+                      open={openForm === supplier.id}
                       sending={sending}
-                      notRemoved={notRemoved?.id === supplier.id ? notRemoved.why : undefined}
-                      onChange={() => toggle(supplier)}
+                      inUse={inUse === supplier.id}
+                      notRemoved={notRemoved.has(supplier.id)}
+                      onChange={() => toggle(supplier.id)}
                       onRemove={() => void handleRemove(supplier)}
                     />
                   ))}
@@ -175,6 +215,7 @@ export function Suppliers({
             <div className="flex flex-col gap-5">
               <Button
                 ref={addRef}
+                id="add-supplier"
                 variant="outline"
                 aria-expanded={openForm === "new"}
                 disabled={sending}
@@ -199,8 +240,13 @@ export function Suppliers({
           key={changing.id}
           title={`Change ${changing.name}`}
           busy={sending}
-          onClose={() => toggle(changing)}
-          returnFocus={() => document.getElementById(`change-${changing.id}`)}
+          onClose={() => toggle(changing.id)}
+          // After a save that got no answer the list is loaded again, and its buttons with it.
+          returnFocus={() =>
+            unconfirmed.current
+              ? sectionRef.current
+              : document.getElementById(`change-${changing.id}`)
+          }
         >
           <SupplierForm formId={`supplier-${changing.id}`} supplier={changing} {...formProps} />
         </FormDialog>
@@ -224,6 +270,7 @@ function SupplierRow({
   supplier,
   open,
   sending,
+  inUse,
   notRemoved,
   onChange,
   onRemove,
@@ -232,7 +279,9 @@ function SupplierRow({
   // Its window is open.
   open: boolean;
   sending: boolean;
-  notRemoved?: "inUse" | "failed";
+  inUse: boolean;
+  // Its removal got no answer.
+  notRemoved: boolean;
   onChange: () => void;
   onRemove: () => void;
 }) {
@@ -252,7 +301,7 @@ function SupplierRow({
           aria-label={`Change ${name}`}
           aria-haspopup="dialog"
           // Saving could bring back one whose removal got no answer.
-          disabled={sending || notRemoved === "failed"}
+          disabled={sending || notRemoved}
           focusableWhenDisabled
           className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[10px] text-base aria-disabled:opacity-50"
           onClick={onChange}
@@ -270,9 +319,9 @@ function SupplierRow({
           <Trash2 aria-hidden="true" className="size-5" />
         </Button>
       </div>
-      {notRemoved && (
+      {(inUse || notRemoved) && (
         <ErrorMessage>
-          {notRemoved === "inUse"
+          {inUse
             ? `Not removed. Something in your inventory is ordered from ${name}.`
             : "Could not confirm that this is removed. Check your connection, then try again."}
         </ErrorMessage>
