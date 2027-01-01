@@ -4,9 +4,10 @@ import { SavedPanel } from "@/SavedPanel";
 // How long the pop-up is on the screen, in milliseconds.
 const shownFor = 1000;
 
-export type Saved = { title: string; text: ReactNode };
+// Plain leaves out the bottle and sparkles: a removal is nothing to celebrate.
+export type Saved = { title: string; text: ReactNode; plain?: boolean };
 
-// Confirms a save in the middle of the screen for a moment. A new message object shows it again.
+// Confirms a save or a removal in the middle of the screen for a moment. A new message object shows it again.
 // The screen always renders it, and takes neither part of it space in a card.
 export function SavedPopup({
   message,
@@ -45,7 +46,9 @@ export function SavedPopup({
           // Too tall for the screen, it keeps its top in view.
           className="pointer-events-none fixed inset-0 z-50 flex items-center-safe justify-center bg-black/50 p-[16px]"
         >
-          <SavedPanel title={message.title}>{message.text}</SavedPanel>
+          <SavedPanel title={message.title} plain={message.plain}>
+            {message.text}
+          </SavedPanel>
         </div>
       )}
     </>

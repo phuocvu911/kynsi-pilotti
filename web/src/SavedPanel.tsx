@@ -1,10 +1,18 @@
 import type { ReactNode } from "react";
 
-// Says in a cheerful way that something was saved. SavedPopup shows it.
-export function SavedPanel({ title, children }: { title: string; children: ReactNode }) {
+// Says that something was saved, in a cheerful way, or removed, plainly. SavedPopup shows it.
+export function SavedPanel({
+  title,
+  plain,
+  children,
+}: {
+  title: string;
+  plain?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className="flex h-fit w-[min(24rem,100%)] flex-col items-center gap-1 rounded-2xl border bg-secondary px-[16px] py-4 text-center font-medium text-secondary-foreground shadow-xl motion-safe:animate-pop-in">
-      <PolishBottle />
+      {!plain && <PolishBottle />}
       <p className="font-heading text-[length:min(1.25rem,7vw)] font-semibold text-balance text-foreground">
         {title}
       </p>

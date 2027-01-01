@@ -35,15 +35,13 @@ export function Costs({
   // when its form was opened, so its window stays if the list loses it.
   const [openForm, setOpenForm] = useState<Cost | "new" | null>(null);
   const [sending, setSending] = useState(false);
-  // What the last thing done came to: a removal, or what the pop-up says about a save.
-  const [done, setDone] = useState<Saved | "Removed" | null>(null);
+  // What the pop-up says about the last thing done.
+  const [done, setDone] = useState<Saved | null>(null);
   // A removal that got no answer.
-  const [removing, setRemoving] = useState<string | null>(null);
-  const statusRef = useRef<HTMLParagraphElement>(null);
+  const [removing, setRemoving] = useState<Cost | null>(null);
   const savedRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
-  // The changed cost that was saved last, and one that was moved to another month.
-  const savedIdRef = useRef<string | null>(null);
+  // A changed cost that was moved to another month.
   const movedRef = useRef<string | null>(null);
   // A moved cost leaves the list when it is loaded again, and its dots, which had the focus, go.
   useEffect(() => {
@@ -52,22 +50,27 @@ export function Costs({
     movedRef.current = null;
     if (document.activeElement === document.body) savedRef.current?.focus({ preventScroll: true });
   }, [data]);
+  // A removal that the list settled: the row's dots may have had the focus.
+  useEffect(() => {
+    if (done?.plain && document.activeElement === document.body) {
+      savedRef.current?.focus({ preventScroll: true });
+    }
+  }, [done]);
 
   const changing = typeof openForm === "object" ? openForm : null;
   // Saving it would bring it back, so its window says that it is gone.
   const changingIsGone =
     changing !== null && typeof data === "object" && !data.some(({ id }) => id === changing.id);
 
-  if (removing && typeof data === "object" && !data.some((cost) => cost.id === removing)) {
+  if (removing && typeof data === "object" && !data.some(({ id }) => id === removing.id)) {
     setRemoving(null);
-    setDone("Removed");
+    setDone(removed(removing));
   }
 
   function toggle(form: Cost | "new") {
     if (sending || !confirmLeaving()) return;
     setDone(null);
     setRemoving(null);
-    savedIdRef.current = null;
     const same = form === "new" ? openForm === "new" : changing?.id === form.id;
     setOpenForm(same ? null : form);
   }
@@ -78,7 +81,7 @@ export function Costs({
       title: openForm === "new" ? "All done, it’s in!" : "Saved, looking good!",
       text: (
         <>
-          {name}, <span className={amountClass}>{formatEuros(amountCents)}</span>
+          {nameAndAmount(name, amountCents)}
           {savedMonth !== month && ` in ${formatMonth(savedMonth)}`}
         </>
       ),
@@ -86,7 +89,6 @@ export function Costs({
     setOpenForm(null);
     // A change's window gives the focus back to the row's dots. A new cost's form is just gone.
     if (changing) {
-      savedIdRef.current = id;
       if (savedMonth !== month) movedRef.current = id;
     } else addRef.current?.focus();
   }
@@ -103,11 +105,11 @@ export function Costs({
       return;
     }
     changed();
-    if (result === "failed") setRemoving(cost.id);
+    if (result === "failed") setRemoving(cost);
     else {
-      setDone("Removed");
-      // The button that had the focus is gone.
-      statusRef.current?.focus();
+      setDone(removed(cost));
+      // The button that had the focus is gone. The page must not scroll to the message.
+      savedRef.current?.focus({ preventScroll: true });
     }
   }
 
@@ -199,23 +201,14 @@ export function Costs({
               <CostForm
                 formId="new-cost"
                 newDay={month === thisMonth ? today() : `${month}-01`}
-                onFocusLost={() => statusRef.current?.focus()}
+                onFocusLost={() => savedRef.current?.focus({ preventScroll: true })}
                 {...formProps}
               />
             )}
           </>
         )}
-        {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
-        <p
-          ref={statusRef}
-          role="status"
-          tabIndex={-1}
-          className="text-center font-medium outline-none empty:-mt-5"
-        >
-          {done === "Removed" && done}
-        </p>
       </section>
-      <SavedPopup ref={savedRef} message={typeof done === "object" ? done : null} />
+      <SavedPopup ref={savedRef} message={done} />
       {changing && (
         <FormDialog
           key={changing.id}
@@ -226,7 +219,6 @@ export function Costs({
           returnFocus={() => {
             const dots = document.getElementById(dotsId("cost", changing.id));
             if (dots) return dots;
-            if (savedIdRef.current !== changing.id) return statusRef.current;
             // The message is out of sight, so the page must not scroll to it.
             savedRef.current?.focus({ preventScroll: true });
             return null;
@@ -252,6 +244,18 @@ export function Costs({
 
 const describe = ({ name, day, amountCents }: Cost) =>
   `${name}, ${formatDate(day)}, ${formatEuros(amountCents)}`;
+
+const nameAndAmount = (name: string, amountCents: number) => (
+  <>
+    {name}, <span className={amountClass}>{formatEuros(amountCents)}</span>
+  </>
+);
+
+const removed = ({ name, amountCents }: Cost): Saved => ({
+  title: "Removed",
+  text: nameAndAmount(name, amountCents),
+  plain: true,
+});
 
 function CostList({
   costs,

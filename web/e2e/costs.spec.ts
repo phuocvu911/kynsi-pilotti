@@ -447,7 +447,8 @@ async function putPapers(page: Page, day: string, count: number, first = 1) {
     expect(response.status()).toBe(204);
   }
 }
-const itemId = (number: number) => `5a3b1e00-0000-4000-8000-${String(number + 1).padStart(12, "0")}`;
+const itemId = (number: number) =>
+  `5a3b1e00-0000-4000-8000-${String(number + 1).padStart(12, "0")}`;
 
 const removedLines = (page: Page) => removed(page).getByRole("paragraph");
 
