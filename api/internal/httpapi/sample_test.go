@@ -427,19 +427,20 @@ func TestSampleDataHasInventoryWithTwoLowItems(t *testing.T) {
 
 	var answer struct {
 		Items []struct {
-			Name, Kind string
-			Count      int
-			Low        bool
+			Name, Kind, Unit string
+			Count            int
+			Low              bool
 		}
 	}
 	api.get("/api/inventory", &answer)
 	list := []string{}
 	for _, item := range answer.Items {
-		list = append(list, fmt.Sprintf("%s %s %d %t", item.Name, item.Kind, item.Count, item.Low))
+		list = append(list, fmt.Sprintf("%s %s %d %s %t", item.Name, item.Kind, item.Count, item.Unit, item.Low))
 	}
 	want := []string{
-		"Fake nails usedUp 2 true", "Paper towels usedUp 4 true",
-		"Acetone usedUp 3 false", "Gel polish usedUp 14 false", "Scissors lasts 6 false", "UV lamps lasts 3 false",
+		"Fake nails usedUp 2 pieces true", "Paper towels usedUp 4 pieces true",
+		"Acetone usedUp 3 bottles false", "Gel polish usedUp 14 bottles false",
+		"Scissors lasts 6 pieces false", "UV lamps lasts 3 pieces false",
 	}
 	if !slices.Equal(list, want) {
 		t.Errorf("got %v, want %v", list, want)
