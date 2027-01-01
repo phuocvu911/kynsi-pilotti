@@ -346,7 +346,9 @@ test("suppliers that fail to load can be tried again", async ({ page }) => {
   await page.route("**/api/suppliers", (route) => route.abort());
   await openScreen(page, "Inventory");
   await chooseButton(page).click();
-  await expect(dialog(page).getByRole("alert")).toHaveText("The suppliers can’t be shown right now.");
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "The suppliers can’t be shown right now.",
+  );
   await expect(supplierSelect(page)).toHaveCount(0);
 
   await page.unroute("**/api/suppliers");

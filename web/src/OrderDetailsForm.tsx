@@ -64,9 +64,10 @@ export function OrderDetailsForm({
     };
   });
   const [typed, setTyped] = useState(initial);
-  const [suppliers, setSuppliers] = useState<Supplier[] | "loading">("loading");
+  const [suppliers, setSuppliers] = useState<Supplier[] | "loading" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<{ text: string; field: Field } | null>(null);
+  const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const supplierRef = useRef<HTMLSelectElement>(null);
   const refs = {
@@ -95,12 +96,12 @@ export function OrderDetailsForm({
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result === "loggedOut") return onLoginEnded();
-        if (result !== "failed") setSuppliers(result);
+        setSuppliers(result);
       });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   const loaded = typeof suppliers === "object";
   useEffect(() => {
@@ -178,6 +179,20 @@ export function OrderDetailsForm({
     if (result === "loggedOut") onLoginEnded();
     else if (result === "gone") onGone(item);
     else if (result === "ok") onSaved(what === "remove");
+    else if (result === "invalid" && what !== "remove") void explain(what.supplierId);
+  }
+
+  // The app has checked the fields, so a refusal is most likely about the supplier.
+  async function explain(supplierId: string) {
+    const list = await fetchSuppliers(new AbortController().signal);
+    if (!formRef.current) return;
+    if (list === "loggedOut") return onLoginEnded();
+    if (list !== "failed" && !list.some(({ id }) => id === supplierId)) {
+      setSuppliers(list);
+      setTyped((previous) => ({ ...previous, supplierId: "" }));
+      return refuse("supplierId", "That supplier was removed elsewhere. Choose another.");
+    }
+    setError({ text: "Not saved. Reload the page, as this item may have been changed elsewhere." });
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -185,6 +200,11 @@ export function OrderDetailsForm({
     if (sending || typeof suppliers !== "object") return;
     const details = read(suppliers);
     if (details) void send(details);
+  }
+
+  function retry() {
+    setSuppliers("loading");
+    setAttempt((previous) => previous + 1);
   }
 
   function handleRemove() {
@@ -227,7 +247,31 @@ export function OrderDetailsForm({
     </div>
   );
 
-  if (!loaded) return <p role="status">Loading…</p>;
+  if (suppliers === "loading") return <p role="status">Loading…</p>;
+  if (suppliers === "failed") {
+    return (
+      <>
+        <ErrorMessage>The suppliers can’t be shown right now.</ErrorMessage>
+        <Button type="button" className="h-12 w-full shrink-0 rounded-xl text-base" onClick={retry}>
+          Try again
+        </Button>
+      </>
+    );
+  }
+  if (suppliers.length === 0) {
+    return (
+      <>
+        {error && <ErrorMessage>{error.text}</ErrorMessage>}
+        <p>Add the shop you order it from first.</p>
+        <a
+          href="#suppliers"
+          className="flex min-h-11 items-center justify-center rounded-xl px-3 py-2 text-center font-medium text-primary underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/80"
+        >
+          Go to Suppliers
+        </a>
+      </>
+    );
+  }
 
   return (
     <form
@@ -304,6 +348,7 @@ export function OrderDetailsForm({
         </label>
         {hint("flammable", "Tick it if the pack says that it can catch fire.")}
       </div>
+      {error && !error.field && <ErrorMessage>{error.text}</ErrorMessage>}
       <Button
         type="submit"
         disabled={sending}
