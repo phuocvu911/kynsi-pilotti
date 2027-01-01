@@ -282,3 +282,55 @@ test("closing or leaving with something typed asks first", async ({ page }) => {
   await expect(recount(page)).toBeFocused();
   expect(questions).toHaveLength(3);
 });
+
+test("an item below zero asks for a recount instead of a plus or minus", async ({ page }) => {
+  await openInventory(page, gel, { name: "Scissors", count: 1 });
+  await waste(page, 2, 3);
+  await page.reload();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") sent.push(request.url());
+  });
+  const item = row(page, "Scissors");
+  const notice = item.getByText("Below zero. Recount it.");
+  const more = item.getByRole("button", { name: "One more Scissors" });
+  const less = item.getByRole("button", { name: "One less Scissors" });
+  await expect(count(page, "Scissors")).toHaveText("\u22122");
+  await expect(notice).toBeVisible();
+  await expect(row(page, "Gel polish")).not.toContainText("Below zero");
+  await expect(more).toBeDisabled();
+  await expect(less).toBeDisabled();
+  await more.click({ force: true });
+  await less.click({ force: true });
+  await expect(count(page, "Scissors")).toHaveText("\u22122");
+
+  // Its form does not offer the number that nobody can have counted.
+  await item.getByRole("button", { name: "Change Scissors" }).click();
+  const countField = page.getByLabel("Count", { exact: true });
+  await expect(countField).toHaveValue("");
+  await page.getByRole("button", { name: "Save item" }).click();
+  await expect(countField).toHaveAttribute("aria-invalid", "true");
+  // Nothing was typed, so nothing is asked.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Longer than the wait after a tap.
+  await page.waitForTimeout(900);
+  expect(sent).toEqual([]);
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 14, Scissors: -2 });
+
+  const ask = item.getByRole("button", { name: "Recount Scissors" });
+  await ask.click();
+  await expect(typed(page, "Scissors")).toBeFocused();
+  await expect(typed(page, "Scissors")).toHaveAccessibleDescription("Now \u22122 pieces");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toBeFocused();
+
+  await ask.click();
+  await typed(page, "Scissors").fill("5");
+  await saveCounts(page).click();
+  await expect(recount(page)).toBeFocused();
+  await expect(notice).toHaveCount(0);
+  await more.click();
+  await expect(count(page, "Scissors")).toHaveText("6");
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 14, Scissors: 6 });
+});
