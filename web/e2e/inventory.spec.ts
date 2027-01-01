@@ -584,12 +584,16 @@ test("a value that can't be saved is said at its field", async ({ page }) => {
   await openInventory(page, gel);
   const sent = sentCounts(page);
   await add(page).click();
-  const refused = async (field: ReturnType<typeof nameField>, message: string) => {
+  const refused = async (
+    field: ReturnType<typeof nameField>,
+    message: string,
+    description = message,
+  ) => {
     await save(page).click();
     await expect(page.getByRole("alert")).toHaveText(message);
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("aria-invalid", "true");
-    await expect(field).toHaveAccessibleDescription(message);
+    await expect(field).toHaveAccessibleDescription(description);
   };
   const wholeNumber = "Not saved. Enter a whole number from 0 to 100 000.";
 
@@ -606,7 +610,9 @@ test("a value that can't be saved is said at its field", async ({ page }) => {
     await refused(countField(page), wholeNumber);
   }
   await countField(page).fill("2");
-  await refused(warnField(page), wholeNumber);
+  // Its hint is read with it.
+  const warnHint = "It shows as low when this many or fewer are left.";
+  await refused(warnField(page), wholeNumber, `${warnHint} ${wholeNumber}`);
   expect(sent).toEqual([]);
 
   await warnField(page).fill("0");

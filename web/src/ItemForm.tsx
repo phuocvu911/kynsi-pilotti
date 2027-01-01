@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { changesAnswered, inputToCount, notWhole, track } from "@/useCounts";
+import { changesAnswered, formatCount, inputToCount, notWhole, track } from "@/useCounts";
 
 const maxNameLength = 100;
 
@@ -124,8 +124,9 @@ export function ItemForm({
       onSaved({
         id,
         unit: item?.unit ?? "pieces",
-        orderDetails: item?.orderDetails ?? null,
         ...values,
+        // The server clears them from what lasts.
+        orderDetails: values.kind === "lasts" ? null : (item?.orderDetails ?? null),
         ...result,
       });
     else if (result === "failed") {
@@ -146,9 +147,18 @@ export function ItemForm({
     }
   }
 
-  const described = (key: Field) => ({
+  // Saving an item that lasts clears its order details.
+  const losesDetails = typed.kind === "lasts" && item?.orderDetails != null;
+  // The safety stock of the order details warns sooner when it is the larger one.
+  const safetyStock = item?.orderDetails?.safetyStock ?? 0;
+  const typedReorderPoint = inputToCount(typed.reorderPoint);
+  const safetyIsHigher = typedReorderPoint !== null && safetyStock > typedReorderPoint;
+
+  // A field is described by its hints, and by what is wrong with it.
+  const described = (key: Field, ...hints: (string | false)[]) => ({
     "aria-invalid": error?.field === key,
-    "aria-describedby": error?.field === key ? `${formId}-error` : undefined,
+    "aria-describedby":
+      [...hints, error?.field === key && `${formId}-error`].filter(Boolean).join(" ") || undefined,
   });
   const field = (key: Exclude<Field, "kind">) => ({
     ref: refs[key],
@@ -158,7 +168,11 @@ export function ItemForm({
       setTyped({ ...typed, [key]: event.target.value }),
     readOnly: locked,
     autoComplete: "off",
-    ...described(key),
+    ...described(
+      key,
+      key === "reorderPoint" && `${formId}-reorderPoint-hint`,
+      key === "reorderPoint" && safetyIsHigher && `${formId}-safety-hint`,
+    ),
   });
   // The look of a locked costs form. Read-only, not disabled, so that a screen reader can still
   // read the fields.
@@ -205,12 +219,17 @@ export function ItemForm({
                 if (!locked) setTyped({ ...typed, kind });
               }}
               aria-disabled={locked}
-              {...described("kind")}
+              {...described("kind", kind === "lasts" && losesDetails && `${formId}-lasts-hint`)}
               className="size-[20px] shrink-0 accent-primary outline-none"
             />
             <span className="min-w-0 font-medium wrap-anywhere">{label}</span>
           </label>
         ))}
+        {losesDetails && (
+          <p id={`${formId}-lasts-hint`} className="text-sm text-muted-foreground">
+            Saving removes its supplier and order details.
+          </p>
+        )}
         {errorFor("kind")}
       </fieldset>
       <div className="flex flex-col gap-2">
@@ -222,9 +241,15 @@ export function ItemForm({
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${formId}-reorderPoint`}>Warn me at</Label>
           <Input {...field("reorderPoint")} inputMode="numeric" className={numberClass} />
-          <p className="text-sm text-muted-foreground">
+          <p id={`${formId}-reorderPoint-hint`} className="text-sm text-muted-foreground">
             It shows as low when this many or fewer are left.
           </p>
+          {safetyIsHigher && (
+            <p id={`${formId}-safety-hint`} className="text-sm text-muted-foreground">
+              Its safety stock of {formatCount(safetyStock)} is higher, so it already shows as low
+              at {formatCount(safetyStock)}.
+            </p>
+          )}
           {errorFor("reorderPoint")}
         </div>
       )}
