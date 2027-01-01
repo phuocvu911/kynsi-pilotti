@@ -168,6 +168,25 @@ func saveOrderDetails(db *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
+func clearOrderDetails(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := idInPath(w, r, inventory.ErrNoItem)
+		if !ok {
+			return
+		}
+		err := inventory.ClearOrderDetails(r.Context(), db, id)
+		if errors.Is(err, inventory.ErrNoItem) {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func deleteItem(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idInPath(w, r, inventory.ErrNoItem)

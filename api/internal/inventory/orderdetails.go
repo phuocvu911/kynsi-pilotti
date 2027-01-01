@@ -30,6 +30,19 @@ type OrderDetails struct {
 	Flammable bool    `json:"flammable"`
 }
 
+// noOrderDetails sets the columns of an item without order details.
+const noOrderDetails = `supplier_id = NULL, safety_stock = 0, can_order_point = NULL, target_level = NULL,
+	pack_size = NULL, pack_price_cents = NULL, gel_system = NULL, flammable = false`
+
+// ClearOrderDetails takes away an item's order details, also when it has none.
+func ClearOrderDetails(ctx context.Context, pool *pgxpool.Pool, itemID string) error {
+	tag, err := pool.Exec(ctx, "UPDATE inventory SET "+noOrderDetails+" WHERE id = $1 AND removed_at IS NULL", itemID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNoItem
+	}
+	return err
+}
+
 // The bounds of order details, as the migration has them. The other limits are as for the reorder point.
 const (
 	maxGelSystemLength = 50

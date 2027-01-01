@@ -122,6 +122,12 @@ func upsert(ctx context.Context, tx pgx.Tx, item Item, now time.Time) error {
 		if err != nil {
 			return err
 		}
+		// What lasts is never ordered. This comes first, as the database has no supplier for it.
+		if item.Kind == Lasts {
+			if _, err := tx.Exec(ctx, "UPDATE inventory SET "+noOrderDetails+" WHERE id = $1", item.ID); err != nil {
+				return err
+			}
+		}
 		// An old item without a unit keeps its own.
 		_, err = tx.Exec(ctx, `UPDATE inventory SET name = $2, kind = $3,
 			unit = coalesce(nullif($4, ''), unit), reorder_point = $5 WHERE id = $1`,
@@ -141,9 +147,11 @@ func isNameTaken(err error) bool {
 	return ok && pgErr.ConstraintName == "inventory_name"
 }
 
-// Delete removes an item. It is only hidden, so that its movements are kept.
+// Delete removes an item. It is only hidden, so that its movements are kept. Its order details are
+// cleared, so that a hidden item can't stop its supplier from being deleted.
 func Delete(ctx context.Context, pool *pgxpool.Pool, id string, now time.Time) error {
-	tag, err := pool.Exec(ctx, "UPDATE inventory SET removed_at = $2 WHERE id = $1 AND removed_at IS NULL", id, now)
+	tag, err := pool.Exec(ctx,
+		"UPDATE inventory SET removed_at = $2, "+noOrderDetails+" WHERE id = $1 AND removed_at IS NULL", id, now)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNoItem
 	}
