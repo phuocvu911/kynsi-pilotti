@@ -114,3 +114,4 @@ On 29 December Hoang decided to test locally first and deploy later. Divide this
 ## Quicker, clearer feedback
 
 - [x] `feat(web)`: a saved cost and a changed name are confirmed in a pop-up for 1 second
+- [x] `fix(inventory)`: plus and minus change the number without a "Saving…" line, which shows only when a save is slow

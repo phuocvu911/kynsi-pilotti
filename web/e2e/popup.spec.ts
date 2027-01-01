@@ -284,7 +284,8 @@ for (const popupOf of popups) {
         // the narrowed one.
         await expect(page.getByRole("menu")).toHaveCount(0);
         await page.setViewportSize({ width: 320, height: 480 });
-        await page.addStyleTag({ content: css });
+        // Or the button still grows to its new height after it is scrolled into view.
+        await page.addStyleTag({ content: `${css} * { transition: none !important }` });
         const sideways = await page.evaluate(`(() => {
           const dialog = document.querySelector("dialog");
           return [dialog.scrollWidth - dialog.clientWidth, document.documentElement.scrollWidth];

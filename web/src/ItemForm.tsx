@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { maxCount, track } from "@/useCounts";
+import { changesAnswered, maxCount, track } from "@/useCounts";
 
 const maxNameLength = 100;
 
@@ -113,6 +113,10 @@ export function ItemForm({
     setError(null);
     setSaving(true);
     onSendingChange(true);
+    // So that an older count can't arrive after this. Not inside track, which would wait for itself.
+    await changesAnswered();
+    // The owner has left the screen meanwhile, which they were asked about.
+    if (!formRef.current) return;
     const result = await track(saveItem(id, values));
     // The owner has left the screen meanwhile.
     if (!formRef.current) return;

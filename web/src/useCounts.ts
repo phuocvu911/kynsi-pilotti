@@ -21,6 +21,42 @@ export async function changesAnswered() {
   while (onTheirWay.size > 0) await Promise.allSettled(onTheirWay);
 }
 
+// Confirmed by the owner, but sent only after what is on its way has been answered.
+const waiting = new Set<Promise<unknown>>();
+// A log out, which waits for those too.
+const loggingOut = new Set<Promise<unknown>>();
+
+// Known as waiting at once, so what waits for it can't get ahead of the change.
+function sendLater<T>(
+  among: Set<Promise<unknown>>,
+  answered: () => Promise<void>,
+  send: () => Promise<T>,
+): Promise<T> {
+  const change = answered().then(() => track(send()));
+  among.add(change);
+  void change.finally(() => among.delete(change));
+  return change;
+}
+
+async function everythingAnswered() {
+  while (onTheirWay.size > 0 || waiting.size > 0) {
+    await Promise.allSettled([...onTheirWay, ...waiting]);
+  }
+}
+
+export const sendAfterChanges = <T>(send: () => Promise<T>) =>
+  sendLater(waiting, changesAnswered, send);
+
+export const logOutAfterEverything = <T>(send: () => Promise<T>) =>
+  sendLater(loggingOut, everythingAnswered, send);
+
+// For loading a list. Nothing that is sent may wait for this: a log out would wait for itself.
+export async function readyToLoad() {
+  // What a failed log out held is sent before this goes on.
+  await Promise.allSettled(loggingOut);
+  await everythingAnswered();
+}
+
 // A count that the server has not confirmed.
 interface Unconfirmed {
   item: Item;
@@ -31,7 +67,7 @@ interface Unconfirmed {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-export type CountState = { count: number; failed: boolean };
+export type CountState = { count: number; failed: boolean; sending: boolean };
 
 // What the screen does about an answer.
 interface Screen {
@@ -52,7 +88,11 @@ let shown: ReadonlyMap<string, CountState> = new Map();
 let redraw: (() => void) | undefined;
 
 function publish() {
-  shown = new Map([...entries].map(([id, { count, failed }]) => [id, { count, failed }] as const));
+  shown = new Map(
+    [...entries].map(
+      ([id, { count, failed, sending }]) => [id, { count, failed, sending }] as const,
+    ),
+  );
   redraw?.();
 }
 
@@ -94,7 +134,11 @@ async function send(id: string) {
   if (result === "ok") screen?.onSaved(item, count);
   // Still waiting for more taps.
   if (entry.timer !== undefined) return publish();
-  if (entry.count !== count) return send(id);
+  if (entry.count !== count) {
+    // Nothing is sent while logging out, so the sending ends here.
+    if (held) publish();
+    return send(id);
+  }
   if (result === "ok") entries.delete(id);
   else {
     entry.failed = true;

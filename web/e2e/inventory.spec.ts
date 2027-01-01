@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import {
   largeWideText,
   logIn,
@@ -136,18 +136,47 @@ test("quick taps change the number at once and are sent together", async ({ page
   await more(page, "Gel polish").click();
   await less(page, "Gel polish").click();
   await expect(count(page, "Gel polish")).toHaveText("16");
-  await expect(row(page, "Gel polish")).toContainText("Saving…");
   await expect(announced(page)).toHaveText("Gel polish: 16");
   await expect(less(page, "Gel polish")).toBeFocused();
 
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 16 });
   expect(sent).toEqual([16]);
-  expect(await savedCounts(page)).toEqual({ "Gel polish": 16 });
 
   for (const button of [more(page, "Gel polish"), less(page, "Gel polish")]) {
     const box = await button.boundingBox();
     expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
   }
+});
+
+test("a tap moves nothing, and Saving… comes only when the save takes long", async ({ page }) => {
+  await openInventory(page, gel);
+  await stopClock(page);
+  const release = await holdSaves(page);
+  const item = row(page, "Gel polish");
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  const height = async () => (await item.boundingBox())?.height;
+  const before = await height();
+  const unmoved = async () => {
+    await expect(count(page, "Gel polish")).toHaveText("15");
+    await expect(item).not.toContainText("Saving…");
+    expect(await height()).toBe(before);
+  };
+
+  await more(page, "Gel polish").click();
+  await unmoved();
+  const request = page.waitForRequest((request) => request.method() === "PUT");
+  await page.clock.runFor(600);
+  await request;
+  await unmoved();
+  // Just short of 2 seconds of sending.
+  await page.clock.runFor(1_800);
+  await unmoved();
+
+  await page.clock.runFor(300);
+  await expect(item).toContainText("Saving…");
+  release();
+  await expect(item).not.toContainText("Saving…");
+  expect(await height()).toBe(before);
 });
 
 test("a count stays between 0 and 100 000", async ({ page }) => {
@@ -188,7 +217,9 @@ test("low comes and goes while counting, and the item stays where it is", async 
 
   // The next time the screen opens, what is low comes first.
   await less(page, "Gel polish").click();
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await expect.poll(() => savedCounts(page)).toEqual({ Acetone: 1, "Gel polish": 5 });
+  // The app may not have heard the answer yet, and asks then.
+  page.on("dialog", (dialog) => void dialog.accept());
   await page.reload();
   await expect(names).toHaveText(["Acetone", "Gel polish"]);
 });
@@ -212,13 +243,11 @@ test("one request at a time for an item, and the newest count goes next", async 
   await page.waitForTimeout(900);
   expect(sent).toEqual([15]);
   await expect(count(page, "Gel polish")).toHaveText("17");
-  await expect(row(page, "Gel polish")).toContainText("Saving…");
 
   release();
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 17 });
   await expect(count(page, "Gel polish")).toHaveText("17");
   expect(sent).toEqual([15, 17]);
-  expect(await savedCounts(page)).toEqual({ "Gel polish": 17 });
 });
 
 for (const { what, arrives } of [
@@ -261,6 +290,7 @@ test("a count that gets no answer at all ends as not saved", async ({ page }) =>
   await more(page, "Gel polish").click();
   await page.clock.runFor(600);
   await request;
+  await page.clock.runFor(2_000);
   await expect(row(page, "Gel polish")).toContainText("Saving…");
   await page.clock.runFor(20_000);
   await expect(row(page, "Gel polish")).toContainText("Not saved");
@@ -304,6 +334,8 @@ test("leaving before a count is saved asks, and staying keeps it", async ({ page
   await expect(page).toHaveURL(/#inventory$/);
   await expect(count(page, "Gel polish")).toHaveText("15");
 
+  // Held this long, the app says so, and stops saying it once it has taken the answer in.
+  await expect(row(page, "Gel polish")).toContainText("Saving…");
   release();
   await expect(row(page, "Gel polish")).not.toContainText("Saving…");
   // Nothing is left to ask about.
@@ -368,7 +400,7 @@ test("a count tapped after the login ended is kept for the next one", async ({ p
   await expect(row(page, "Gel polish")).toContainText("Not saved");
   await page.getByRole("button", { name: "Try again to save Gel polish" }).click();
   await expect(row(page, "Gel polish")).not.toContainText("Not saved");
-  expect(await savedCounts(page)).toEqual({ "Gel polish": 15 });
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 15 });
 });
 
 test("logging out with an unsaved count asks, and then logs out", async ({ page }) => {
@@ -538,15 +570,169 @@ test("a count that is not saved goes along in the form", async ({ page }) => {
   await expect(count(page, "Gel polish")).toHaveText("15");
 });
 
-test("while a count is being saved, its item can't be changed or removed", async ({ page }) => {
+// What is sent to change or remove an item, in order.
+function sentChanges(page: Page) {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") sent.push("remove");
+    if (request.method() !== "PUT") return;
+    sent.push(`save ${(request.postDataJSON() as { count: number }).count}`);
+  });
+  return sent;
+}
+
+// Holds back the first save before it reaches the server, until release is called. What release is
+// given answers it, or else the server does. What comes after it goes straight through.
+async function holdFirstSave(page: Page) {
+  let release: (answer?: (route: Route) => Promise<void>) => void = () => {};
+  const released = new Promise<((route: Route) => Promise<void>) | undefined>(
+    (resolve) => (release = resolve),
+  );
+  let held = false;
+  await page.route("**/api/inventory/*", async (route) => {
+    if (held) return route.fallback();
+    held = true;
+    const answer = await released;
+    await (answer ? answer(route) : route.fallback());
+  });
+  return release;
+}
+
+// An enabled button that looks it.
+async function expectUsable(button: Locator) {
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveCSS("opacity", "1");
+}
+
+const sending = (page: Page) => page.getByRole("button", { name: "Sending…" });
+
+test("opening an item's form sends a tapped count at once, and has it", async ({ page }) => {
   await openInventory(page, gel);
-  const release = await holdSaves(page);
+  await stopClock(page);
+  const sent = sentChanges(page);
   await more(page, "Gel polish").click();
-  await expect(change(page, "Gel polish")).toBeDisabled();
-  await expect(remove(page, "Gel polish")).toBeDisabled();
+  await expectUsable(change(page, "Gel polish"));
+  await expectUsable(remove(page, "Gel polish"));
+
+  await change(page, "Gel polish").click();
+  await expect(countField(page)).toHaveValue("15");
+  // Without waiting for more taps: the clock has not moved.
+  await expect.poll(() => sent).toEqual(["save 15"]);
+});
+
+test("an item changed while its count is being saved is sent after it", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentChanges(page);
+  const release = await holdFirstSave(page);
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent).toEqual(["save 15"]);
+  await expectUsable(change(page, "Gel polish"));
+  await expectUsable(remove(page, "Gel polish"));
+  // Waits behind the first.
+  await more(page, "Gel polish").click();
+
+  await change(page, "Gel polish").click();
+  await expect(countField(page)).toHaveValue("16");
+  await countField(page).fill("20");
+  await save(page).click();
+  await expect(sending(page)).toBeDisabled();
+  // Longer than the wait after a tap.
+  await page.waitForTimeout(900);
+  expect(sent).toEqual(["save 15"]);
+
   release();
-  await expect(change(page, "Gel polish")).toBeEnabled();
-  await expect(remove(page, "Gel polish")).toBeEnabled();
+  await expect(status(page, "Gel polish is saved.")).toBeVisible();
+  await expect(count(page, "Gel polish")).toHaveText("20");
+  expect(sent).toEqual(["save 15", "save 16", "save 20"]);
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 20 });
+});
+
+test("a form is saved also when the count before it got no answer", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentChanges(page);
+  const release = await holdFirstSave(page);
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent).toEqual(["save 15"]);
+  await expectUsable(change(page, "Gel polish"));
+  await change(page, "Gel polish").click();
+  await countField(page).fill("20");
+  await save(page).click();
+
+  release((route) => route.abort());
+  await expect(status(page, "Gel polish is saved.")).toBeVisible();
+  await expect(count(page, "Gel polish")).toHaveText("20");
+  await expect(row(page, "Gel polish")).not.toContainText("Not saved");
+  expect(sent).toEqual(["save 15", "save 20"]);
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 20 });
+});
+
+test("a form waiting for a count is not sent when the login has ended", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentChanges(page);
+  const release = await holdFirstSave(page);
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent).toEqual(["save 15"]);
+  await expectUsable(change(page, "Gel polish"));
+  await change(page, "Gel polish").click();
+  await countField(page).fill("20");
+  await save(page).click();
+
+  await page.context().clearCookies();
+  release((route) => route.fulfill({ status: 401 }));
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+  expect(sent).toEqual(["save 15"]);
+});
+
+test("a form left while it waits for a count is not sent", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentChanges(page);
+  const release = await holdFirstSave(page);
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent).toEqual(["save 15"]);
+  await expectUsable(change(page, "Gel polish"));
+  await change(page, "Gel polish").click();
+  await countField(page).fill("20");
+  await save(page).click();
+  await expect(sending(page)).toBeDisabled();
+
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.accept();
+  });
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Inventory" })).toHaveCount(0);
+  expect(question).toBe(mayBeSaved);
+
+  release();
+  // The list is loaded only after what was on its way has been answered.
+  await openScreen(page, "Inventory");
+  await expect(count(page, "Gel polish")).toHaveText("15");
+  expect(sent).toEqual(["save 15"]);
+});
+
+test("an item removed while its count is being saved stays removed", async ({ page }) => {
+  await openInventory(page, gel);
+  const sent = sentChanges(page);
+  const release = await holdFirstSave(page);
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent).toEqual(["save 15"]);
+  await more(page, "Gel polish").click();
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove(page, "Gel polish").click();
+  // Counting it now would save it again.
+  await expect(more(page, "Gel polish")).toBeDisabled();
+  await expect(change(page, "Gel polish")).toBeDisabled();
+  // Longer than the wait after a tap.
+  await page.waitForTimeout(900);
+  expect(sent).toEqual(["save 15"]);
+
+  release();
+  await expect(status(page, "Gel polish is removed.")).toBeFocused();
+  await expect(row(page, "Gel polish")).toHaveCount(0);
+  expect(sent).toEqual(["save 15", "save 16", "remove"]);
+  expect(await savedItems(page)).toEqual([]);
 });
 
 test("removing an item asks first", async ({ page }) => {
@@ -589,6 +775,91 @@ test("a removal without an answer can be repeated, and counts 404 as removed", a
   expect((await answer).status()).toBe(404);
   await expect(status(page, "Gel polish is removed.")).toBeFocused();
   await expect(row(page, "Gel polish")).toHaveCount(0);
+});
+
+// Holds back the first save and the removal, each until it is released, and notes what else is
+// asked for.
+async function holdCountAndRemoval(page: Page) {
+  let releaseCount = () => {};
+  let releaseRemoval = () => {};
+  const countReleased = new Promise<void>((resolve) => (releaseCount = resolve));
+  const removalReleased = new Promise<void>((resolve) => (releaseRemoval = resolve));
+  let held = false;
+  await page.route("**/api/inventory/*", async (route) => {
+    if (route.request().method() === "DELETE") await removalReleased;
+    else if (!held) {
+      held = true;
+      await countReleased;
+    }
+    await route.fallback();
+  });
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/logout") asked.push("log out");
+    if (pathname === "/api/inventory") asked.push("list");
+  });
+  return { releaseCount, releaseRemoval, asked };
+}
+
+for (const { where, size } of [
+  { where: "on a phone", size: undefined },
+  { where: "in a wide window", size: wideWindow },
+]) {
+  test(`logging out ${where} waits for a confirmed removal`, async ({ page }) => {
+    await openInventory(page, gel);
+    if (size) await page.setViewportSize(size);
+    const sent = sentChanges(page);
+    const { releaseCount, releaseRemoval, asked } = await holdCountAndRemoval(page);
+    // To remove it, and to leave the count that is not saved.
+    page.on("dialog", (dialog) => void dialog.accept());
+    await more(page, "Gel polish").click();
+    await expect.poll(() => sent).toEqual(["save 15"]);
+    await remove(page, "Gel polish").click();
+    await logOut(page);
+
+    const loggingOut = page.getByRole("status").filter({ hasText: "Logging out…" });
+    await expect(loggingOut).toBeVisible();
+    // Long enough for a log out that does not wait to be sent.
+    await page.waitForTimeout(500);
+    expect(asked).not.toContain("log out");
+    releaseCount();
+    await expect.poll(() => sent).toEqual(["save 15", "remove"]);
+    await page.waitForTimeout(500);
+    expect(asked).not.toContain("log out");
+    releaseRemoval();
+    await expect(page.getByText("You are logged out.")).toBeVisible();
+    expect(asked.filter((what) => what === "log out")).toHaveLength(1);
+
+    await page.getByLabel("Email").fill(owner.email);
+    await page.getByRole("textbox", { name: "Password" }).fill(owner.password);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page.getByRole("navigation", { name: "Screens" })).toBeVisible();
+    expect(await savedItems(page)).toEqual([]);
+  });
+}
+
+test("the list opened again waits for a removal that still waits for a count", async ({ page }) => {
+  await openInventory(page, gel);
+  // Or the first load is noted below, as if the list had not waited.
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  const sent = sentChanges(page);
+  const { releaseCount, releaseRemoval, asked } = await holdCountAndRemoval(page);
+  page.on("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent).toEqual(["save 15"]);
+  await remove(page, "Gel polish").click();
+  await tab(page, "Sales").click();
+  await openScreen(page, "Inventory");
+  await expect(page.getByText("Loading…")).toBeVisible();
+
+  releaseCount();
+  await expect.poll(() => sent).toEqual(["save 15", "remove"]);
+  // Long enough for a list that does not wait to be asked for.
+  await page.waitForTimeout(500);
+  expect(asked).not.toContain("list");
+  releaseRemoval();
+  await expect(page.getByText("Add your first item")).toBeVisible();
 });
 
 const unconfirmed = "Could not confirm that this is saved. Try again before you change anything.";
@@ -772,7 +1043,7 @@ test("a count tapped just before the list is loaded again stays", async ({ page 
   await more(page, "Gel polish").click();
   await page.getByRole("button", { name: "Close the form" }).click();
   await expect(count(page, "Gel polish")).toHaveText("15");
-  await expect(row(page, "Gel polish")).not.toContainText("Saving…");
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 15 });
 });
 
 test("a count kept for an item that is gone is dropped", async ({ page }) => {
@@ -1202,6 +1473,40 @@ test("a count held while logging out fails is in the list that loads meanwhile",
   await expect(count(page, "Gel polish")).toHaveText("6");
   expect(await savedCounts(page)).toEqual({ "Gel polish": 6 });
   expect(atLogOut).toEqual(none);
+});
+
+test("a list opened while a log out waits for a count has what is sent when it fails", async ({
+  page,
+}) => {
+  await openInventory(page, { name: "Gel polish", count: 5 });
+  await expect(count(page, "Gel polish")).toHaveText("5");
+  await page.setViewportSize(wideWindow);
+  const release = await holdFirstSave(page);
+  const { sent, atLogOut } = await watchLogOut(page, 2000, (route) => route.abort());
+  // Read at once, and answered late.
+  await page.route("**/api/inventory", async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.fulfill({ response });
+  });
+  page.on("dialog", (dialog) => void dialog.accept());
+  await more(page, "Gel polish").click();
+  await expect.poll(() => sent.length).toBe(1);
+  // Waits behind the first, and is held by the log out.
+  await more(page, "Gel polish").click();
+  await logOutByKeyboard(page);
+  await tab(page, "Sales").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Loading…")).toBeVisible();
+  release();
+
+  await expect(page.getByText("Could not confirm that you are logged out.")).toBeVisible();
+  await expect(count(page, "Gel polish")).toBeVisible({ timeout: 10_000 });
+  await expect(count(page, "Gel polish")).toHaveText("7");
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 7 });
+  // Nothing but the first count was sent before the log out was answered.
+  expect(atLogOut).toEqual({ asked: 1, answered: 1 });
 });
 
 test("an answer that finds the login ended does not take over another screen", async ({ page }) => {

@@ -8,7 +8,7 @@ import { ItemForm, type FormState } from "@/ItemForm";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { ScreenHeading } from "@/ScreenHeading";
-import { changesAnswered, maxCount, track, useCounts, type CountState } from "@/useCounts";
+import { maxCount, readyToLoad, sendAfterChanges, useCounts, type CountState } from "@/useCounts";
 
 const groups: { kind: ItemKind; title: string }[] = [
   { kind: "usedUp", title: "Used up" },
@@ -85,7 +85,7 @@ export function Inventory({
 
   useEffect(() => {
     const controller = new AbortController();
-    void changesAnswered()
+    void readyToLoad()
       .then(() => fetchItems(controller.signal))
       .then((result) => {
         if (controller.signal.aborted) return;
@@ -122,6 +122,8 @@ export function Inventory({
     // A count on its way stays on the screen, so only the form is asked about.
     if (formState && !confirmLeaving()) return;
     setDone(null);
+    // No tap still waits behind the form, to be sent after what the form saves.
+    sendWaiting();
     setOpenForm((previous) => (previous === form ? null : form));
     // The list may not show what the server has. Counting on from it could undo the save.
     if (formState === "unconfirmed" && openForm) {
@@ -152,7 +154,9 @@ export function Inventory({
     setRemoving(id);
     setDone(null);
     setNotRemoved((previous) => new Set([...previous].filter((other) => other !== id)));
-    const result = await track(removeItem(id));
+    // A count that arrived after the removal would bring the item back.
+    sendWaiting();
+    const result = await sendAfterChanges(() => removeItem(id));
     // The owner has left the screen meanwhile.
     if (!sectionRef.current) return;
     setSending(false);
@@ -325,6 +329,19 @@ export function Inventory({
   );
 }
 
+// A save is usually answered at once, so it is said only when it takes long. Until then the rows
+// below don't move.
+const slowSave = 2000;
+
+function SlowSave() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), slowSave);
+    return () => clearTimeout(timer);
+  }, []);
+  return slow && <p className="text-right text-sm">Saving…</p>;
+}
+
 const stepClass = "size-[48px] shrink-0 rounded-xl border-input bg-card aria-disabled:opacity-50";
 
 function ItemRow({
@@ -355,7 +372,6 @@ function ItemRow({
 }) {
   const low = isLow(item);
   const nameRef = useRef<HTMLHeadingElement>(null);
-  const saving = state !== undefined && !state.failed;
   // The open form holds the count, and counting an item that is being removed would bring it back.
   const fixed = open || removing || notRemoved;
   return (
@@ -379,7 +395,7 @@ function ItemRow({
             variant="outline"
             aria-label={`Change ${item.name}`}
             aria-haspopup="dialog"
-            disabled={sending || saving || notRemoved}
+            disabled={sending || notRemoved}
             focusableWhenDisabled
             className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[10px] text-base aria-disabled:opacity-50"
             onClick={onToggle}
@@ -390,7 +406,7 @@ function ItemRow({
             variant="ghost"
             aria-label={`Remove ${item.name}`}
             // Saving the open form could bring back an item whose removal got no answer.
-            disabled={sending || saving || open}
+            disabled={sending || open}
             focusableWhenDisabled
             className="h-[48px] w-[44px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
             onClick={onRemove}
@@ -425,7 +441,7 @@ function ItemRow({
           </Button>
         </div>
       </div>
-      {state && !state.failed && <p className="text-right text-sm">Saving…</p>}
+      {state?.sending && !state.failed && <SlowSave />}
       {state?.failed && (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
           <p className="flex items-center gap-1.5 font-medium text-destructive">
