@@ -84,3 +84,14 @@ func TestShippingIsFreeFromTheLimitOn(t *testing.T) {
 		})
 	}
 }
+
+func TestNothingIsSuggestedWhenNothingIsLow(t *testing.T) {
+	t.Parallel()
+	// Without acetone, wipes and base coat are still worth adding, but nothing is needed.
+	for _, items := range [][]stock.BundleItem{nil, exampleItems()[1:]} {
+		got, ok := stock.NewBundle(items, 790, cents(12100))
+		if ok || !reflect.DeepEqual(got, stock.Bundle{}) {
+			t.Errorf("%d items: got %t %+v, want nothing", len(items), ok, got)
+		}
+	}
+}
