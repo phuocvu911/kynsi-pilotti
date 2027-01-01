@@ -255,6 +255,20 @@ What is on hand changes only through stock movements, which are never changed or
 
 A removed item is hidden and its name is free for another, but its movements are kept. No earlier prices are kept, and the inventory is not linked to the costs.
 
+## Suggested orders
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/suggested-orders` | 200 with `{"suggestedOrders": [{"supplierId", "supplierName", "leadTimeDays", "neededNow", "worthAdding", "itemsCents", "shippingCents", "toFreeShippingCents", "totalCents"}]}`, by supplier name |
+
+There is one suggested order for each supplier with something low. Nothing is stored, and the owner places the order outside the app. `neededNow` are the low items, and `worthAdding` those that are not low but whose position is at or below the larger of `canOrderPoint` and `alertPoint`. Both are by item name, and each line is `{"itemId", "name", "unit", "count", "packs", "packSize", "costCents", "gelSystem", "flammable"}`, where `count` is what is on hand.
+
+`packs` fills the item up to `targetLevel`, or to one over `alertPoint` if that is more. An item that needs none is left out. So are used up items without order details, items that last, and removed items.
+
+`itemsCents` is the lines' `costCents` added up. `shippingCents` is 0 when `itemsCents` is at least the supplier's `freeShippingCents`, and its `shippingFeeCents` otherwise. `toFreeShippingCents` is how much more makes shipping free, or `null` if it is free already or never is. `totalCents` is `itemsCents + shippingCents`.
+
+Nothing is on order and booked use is 0 until there are orders and bookings, so an ordered item stays suggested until its delivery is counted in.
+
 ## Employer costs
 
 | Request | Answer |

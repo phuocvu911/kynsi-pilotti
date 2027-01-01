@@ -35,6 +35,7 @@
 - **Booking count**: how many of one service are booked on a day, typed in by the owner. It says nothing about customers.
 - **Alert**: says that an item is low, or that its order is late. It is open, snoozed, ordered or resolved.
 - **Bundle**: the items suggested for one order from one supplier.
+- **Suggested order**: the bundle of a supplier with something low, with the packs and what they cost with shipping. Nothing is stored, and the owner places the order outside the app.
 - **Top-up**: an optional item that helps a bundle reach free shipping.
 - **Theme**: how the app looks, Pinky or Aesthetic, chosen for each device.
 - **Profile**: the owner's email and the way to log out, on More on a phone and in the sidebar on a computer.
