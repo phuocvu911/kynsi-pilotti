@@ -228,15 +228,18 @@ The photo has 30 seconds to arrive, and then Featherless AI is given 45 seconds,
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/inventory` | 200 with `{"items": [{"id", "name", "kind", "count", "warnAt", "low"}]}`, the low ones first, then by name |
-| `PUT /api/inventory/{id}` with `{"name", "kind", "count", "warnAt"}` | 204, 400 if a value is invalid or missing, 404 if the id is not a UUID, or 409 if the name is taken |
+| `GET /api/inventory` | 200 with `{"items": [{"id", "name", "kind", "unit", "count", "warnAt", "low"}]}`, the low ones first, then by name |
+| `PUT /api/inventory/{id}` with `{"name", "kind", "unit", "count", "warnAt"}` | 204, 400 if a value is invalid or missing, 404 if the id is not a UUID or the item is removed, or 409 if the name is taken |
+| `PUT /api/inventory/{id}/movements/{key}` with `{"reason": "stocktake", "counted": 12}` or `{"reason": "waste", "quantity": 2}` | 204 when applied, now or before, 400 if a value is invalid, 404 if there is no such item or the id or key is no UUID, or 409 if the key was used for another movement |
 | `DELETE /api/inventory/{id}` | 204, or 404 if there is none |
 
-`kind` is `usedUp` for what runs out, such as gel and paper, and `lasts` for what is only counted, such as scissors. `count` is a whole number from 0 to 100,000. So is `warnAt`, which what is used up must have, and what lasts must not (`null` or left out). `low` is true when a used-up item's count is at or below `warnAt`. The name is 1 to 100 characters, without the spaces around it. Two names that differ only in capital letters count as the same.
+`kind` is `usedUp` for what runs out, such as gel and paper, and `lasts` for what is only counted, such as scissors. `unit` is `ml`, `pieces` or `bottles`. It may be left out: a new item is then counted in pieces, and an old one keeps its unit. `count` is what is on hand. A `PUT` takes a whole number from 0 to 100,000, but answers may be below zero. `warnAt` is 0 to 100,000, which what is used up must have, and what lasts must not (`null` or left out). `low` is true when a used-up item's count is at or below `warnAt`. The name is 1 to 100 characters, without the spaces around it. Two names that differ only in capital letters count as the same.
 
 The id is a UUID that the app makes. A `PUT` stores the whole item, or replaces the one with that id. The app sends the new count, not "one less", so a repeat after a lost answer changes nothing.
 
-No earlier counts or prices are kept, and the inventory is not linked to the costs.
+What is on hand changes only through stock movements, which are never changed or deleted. A new item's count, and a `PUT` with another count than what is on hand, are stored as a stocktake. A movement's key is a UUID that the app makes, and one key is applied once, so sending a movement again changes nothing. A stocktake takes `counted` (0 to 100,000), and waste takes `quantity` (1 to 100,000). Waste may take the count below zero, down to -1,000,000.
+
+A removed item is hidden and its name is free for another, but its movements are kept. No earlier prices are kept, and the inventory is not linked to the costs.
 
 ## Employer costs
 
