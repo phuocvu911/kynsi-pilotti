@@ -230,3 +230,29 @@ test("leaving a recount without an answer asks, and then loads the list again", 
   const question = "Some counts may or may not be saved. Leave anyway?";
   expect(questions).toEqual([question, question]);
 });
+
+test("a count tapped just before does not overwrite the recount", async ({ page }) => {
+  await openInventory(page, gel);
+  // The save of the tapped count is held back before it reaches the server.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  const sent = sentRecounts(page);
+
+  await row(page, "Gel polish").getByRole("button", { name: "One more Gel polish" }).click();
+  await recount(page).click();
+  await expect(typed(page, "Gel polish")).toHaveAccessibleDescription("Now 15 ml");
+  await typed(page, "Gel polish").fill("3");
+  await saveCounts(page).click();
+  // Long enough for a recount that does not wait to be sent.
+  await page.waitForTimeout(900);
+  expect(sent).toEqual([]);
+
+  release();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(count(page, "Gel polish")).toHaveText("3");
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 3 });
+});
