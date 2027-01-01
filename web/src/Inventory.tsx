@@ -412,8 +412,10 @@ export function Inventory({
           returnFocus={() =>
             formState === "unconfirmed"
               ? sectionRef.current
-              : (document.getElementById(`recount-item-${recountAt}`) ??
-                document.getElementById("recount"))
+              : // Neither button is there when every item was removed.
+                (document.getElementById(`recount-item-${recountAt}`) ??
+                document.getElementById("recount") ??
+                sectionRef.current)
           }
         >
           <RecountForm
