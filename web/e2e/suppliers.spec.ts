@@ -160,3 +160,88 @@ test("the delivery and shipping terms are worded for what they are", async ({ pa
   // By name, as the API lists them.
   await expect(list(page).getByRole("heading")).toHaveText(["Next day", "Same day"]);
 });
+
+// What the app tries to store, which nothing wrong may reach.
+function sentSaves(page: Page) {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") sent.push(request.url());
+  });
+  return sent;
+}
+
+test("each wrong field is said at the field, and nothing is sent", async ({ page }) => {
+  await openSuppliers(page);
+  await addButton(page).click();
+  const sent = sentSaves(page);
+  await fill(page, tukku);
+
+  for (const [label, key, value, message] of [
+    ["Name", "name", " ", "Write a name, such as Tukku."],
+    ["Name", "name", "a".repeat(101), "Keep the name to 100 characters."],
+    ["Delivery time in days", "days", "", "Enter whole days from 0 to 365."],
+    ["Delivery time in days", "days", "1,5", "Enter whole days from 0 to 365."],
+    ["Delivery time in days", "days", "366", "Enter whole days from 0 to 365."],
+    ["Shipping fee", "fee", "", "Enter a fee like 9,90, at most 100 000 €. Write 0 if free."],
+    ["Shipping fee", "fee", "1.000", "Enter a fee like 9,90, at most 100 000 €. Write 0 if free."],
+    ["Shipping fee", "fee", "100000,01", "Enter a fee like 9,90"],
+    ["Free shipping from", "freeFrom", "0", "Enter an amount from 0,01 to 100 000 €, or leave"],
+    ["Free shipping from", "freeFrom", "100000,01", "Enter an amount from 0,01 to 100 000 €"],
+    ["Free shipping from", "freeFrom", "x", "Enter an amount from 0,01 to 100 000 €"],
+    ["Terms checked on", "checked", "", "Choose a day from 2000 to today."],
+    ["Terms checked on", "checked", "1999-12-31", "Choose a day from 2000 to today."],
+    ["Terms checked on", "checked", "2999-01-01", "Choose a day from 2000 to today."],
+  ] as const) {
+    await fill(page, { ...tukku, [key]: value });
+    await save(page);
+    const field = page.getByLabel(label);
+    await expect(field, `${label} ${value}`).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(new RegExp(`^Not saved\\. ${message.replaceAll(".", "\\.")}`));
+    await expect(field).toBeFocused();
+    await expect(page.getByRole("alert")).toHaveCount(1);
+  }
+  expect(sent).toEqual([]);
+});
+
+test("the first wrong field is focused", async ({ page }) => {
+  await openSuppliers(page);
+  await addButton(page).click();
+  await fill(page, { name: "Tukku" });
+  await save(page);
+  await expect(page.getByLabel("Delivery time in days")).toBeFocused();
+});
+
+test("the limits themselves are saved, and free shipping may be left empty", async ({ page }) => {
+  await openSuppliers(page);
+  await addButton(page).click();
+  await fill(page, { name: "Tukku", days: "365", fee: "100000", freeFrom: "" });
+  await save(page);
+  await expect(row(page, "Tukku")).toContainText("Arrives in 365 days");
+  expect(await saved(page)).toMatchObject([
+    { shippingFeeCents: 10_000_000, freeShippingCents: null },
+  ]);
+
+  await changeButton(page, "Tukku").click();
+  await fill(page, { days: "0", fee: "0", freeFrom: "0,01", checked: "2000-01-01" });
+  await save(page);
+  await expect(row(page, "Tukku")).toContainText("Free shipping");
+  expect(await saved(page)).toMatchObject([
+    { leadTimeDays: 0, shippingFeeCents: 0, freeShippingCents: 1, termsCheckedOn: "2000-01-01" },
+  ]);
+});
+
+test("a name that is taken is said at the name, and can be changed", async ({ page }) => {
+  await openSuppliers(page, {});
+  await addButton(page).click();
+  await fill(page, { ...tukku, name: "tukku" });
+  await save(page);
+  await expect(page.getByLabel("Name")).toHaveAccessibleDescription(
+    "Not saved. There is already a supplier called tukku.",
+  );
+  await expect(page.getByLabel("Name")).toBeFocused();
+  await expect(list(page).getByRole("listitem")).toHaveCount(1);
+
+  await fill(page, { name: "Iso Tukku" });
+  await save(page);
+  await expect(list(page).getByRole("listitem")).toHaveCount(2);
+});
