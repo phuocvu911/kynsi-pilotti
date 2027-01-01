@@ -102,10 +102,10 @@ var monthlyCosts = []struct {
 
 // stock is the inventory. Two items that are used up are low.
 var stock = []inventory.Item{
-	{Name: "Acetone", Kind: inventory.UsedUp, Unit: inventory.Bottles, Count: 3, WarnAt: new(1)},
-	{Name: "Fake nails", Kind: inventory.UsedUp, Unit: inventory.Pieces, Count: 2, WarnAt: new(5)},
-	{Name: "Gel polish", Kind: inventory.UsedUp, Unit: inventory.Bottles, Count: 14, WarnAt: new(5)},
-	{Name: "Paper towels", Kind: inventory.UsedUp, Unit: inventory.Pieces, Count: 4, WarnAt: new(4)},
+	{Name: "Acetone", Kind: inventory.UsedUp, Unit: inventory.Bottles, Count: 3, ReorderPoint: new(1)},
+	{Name: "Fake nails", Kind: inventory.UsedUp, Unit: inventory.Pieces, Count: 2, ReorderPoint: new(5)},
+	{Name: "Gel polish", Kind: inventory.UsedUp, Unit: inventory.Bottles, Count: 14, ReorderPoint: new(5)},
+	{Name: "Paper towels", Kind: inventory.UsedUp, Unit: inventory.Pieces, Count: 4, ReorderPoint: new(4)},
 	{Name: "Scissors", Kind: inventory.Lasts, Unit: inventory.Pieces, Count: 6},
 	{Name: "UV lamps", Kind: inventory.Lasts, Unit: inventory.Pieces, Count: 3},
 }

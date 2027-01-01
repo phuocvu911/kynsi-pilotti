@@ -57,7 +57,7 @@ func saveItem(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 			w.WriteHeader(http.StatusNoContent)
 		case errors.Is(err, inventory.ErrInvalidName), errors.Is(err, inventory.ErrInvalidKind),
 			errors.Is(err, inventory.ErrInvalidUnit), errors.Is(err, inventory.ErrInvalidCount),
-			errors.Is(err, inventory.ErrInvalidWarnAt), errors.Is(err, inventory.ErrNoWarnAt):
+			errors.Is(err, inventory.ErrInvalidReorderPoint), errors.Is(err, inventory.ErrNoReorderPoint):
 			writeError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, inventory.ErrNameTaken):
 			writeError(w, http.StatusConflict, err.Error())

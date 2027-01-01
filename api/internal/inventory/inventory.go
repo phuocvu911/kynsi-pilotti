@@ -44,8 +44,8 @@ type Item struct {
 	Unit Unit `json:"unit"`
 	// Count is what is on hand.
 	Count int `json:"count"`
-	// WarnAt is nil for what lasts.
-	WarnAt *int `json:"warnAt"`
+	// ReorderPoint is nil for what lasts. The web app still calls it the warning limit.
+	ReorderPoint *int `json:"warnAt"`
 	// Low is worked out when the item is read.
 	Low bool `json:"low"`
 }
@@ -53,19 +53,19 @@ type Item struct {
 const (
 	maxNameLength = 100
 	maxCount      = 100_000
-	maxWarnAt     = 100_000
+	maxLimit      = 100_000
 )
 
 // Reasons a change to the inventory is refused.
 var (
-	ErrInvalidName   = errors.New("the name must be 1 to 100 visible characters")
-	ErrInvalidKind   = errors.New(`the kind must be "usedUp" or "lasts"`)
-	ErrInvalidUnit   = errors.New(`the unit must be "ml", "pieces" or "bottles"`)
-	ErrInvalidCount  = errors.New("the count must be 0 to 100000")
-	ErrInvalidWarnAt = errors.New("the warning limit must be 0 to 100000")
-	ErrNoWarnAt      = errors.New("only what is used up has a warning limit")
-	ErrNameTaken     = errors.New("there is already an item with that name")
-	ErrNoItem        = errors.New("there is no such item")
+	ErrInvalidName         = errors.New("the name must be 1 to 100 visible characters")
+	ErrInvalidKind         = errors.New(`the kind must be "usedUp" or "lasts"`)
+	ErrInvalidUnit         = errors.New(`the unit must be "ml", "pieces" or "bottles"`)
+	ErrInvalidCount        = errors.New("the count must be 0 to 100000")
+	ErrInvalidReorderPoint = errors.New("the warning limit must be 0 to 100000")
+	ErrNoReorderPoint      = errors.New("only what is used up has a warning limit")
+	ErrNameTaken           = errors.New("there is already an item with that name")
+	ErrNoItem              = errors.New("there is no such item")
 )
 
 // Save stores an item, replacing the one with the same id. A count that differs from what is on
@@ -88,10 +88,10 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item, now time.Time) err
 		return ErrInvalidCount
 	}
 	switch {
-	case item.Kind == Lasts && item.WarnAt != nil:
-		return ErrNoWarnAt
-	case item.Kind == UsedUp && (item.WarnAt == nil || *item.WarnAt < 0 || *item.WarnAt > maxWarnAt):
-		return ErrInvalidWarnAt
+	case item.Kind == Lasts && item.ReorderPoint != nil:
+		return ErrNoReorderPoint
+	case item.Kind == UsedUp && (item.ReorderPoint == nil || *item.ReorderPoint < 0 || *item.ReorderPoint > maxLimit):
+		return ErrInvalidReorderPoint
 	}
 	store := func(tx pgx.Tx) error { return upsert(ctx, tx, item, now) }
 	err := pgx.BeginFunc(ctx, pool, store)
@@ -108,9 +108,9 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item, now time.Time) err
 
 func upsert(ctx context.Context, tx pgx.Tx, item Item, now time.Time) error {
 	// A new item starts with none, and its first count brings it to what was sent.
-	tag, err := tx.Exec(ctx, `INSERT INTO inventory (id, name, kind, unit, count, warn_at)
+	tag, err := tx.Exec(ctx, `INSERT INTO inventory (id, name, kind, unit, count, reorder_point)
 		VALUES ($1, $2, $3, coalesce(nullif($4, ''), 'pieces'), 0, $5) ON CONFLICT (id) DO NOTHING`,
-		item.ID, item.Name, item.Kind, item.Unit, item.WarnAt)
+		item.ID, item.Name, item.Kind, item.Unit, item.ReorderPoint)
 	if err != nil {
 		return err
 	}
@@ -122,8 +122,8 @@ func upsert(ctx context.Context, tx pgx.Tx, item Item, now time.Time) error {
 		}
 		// An old item without a unit keeps its own.
 		_, err = tx.Exec(ctx, `UPDATE inventory SET name = $2, kind = $3,
-			unit = coalesce(nullif($4, ''), unit), warn_at = $5 WHERE id = $1`,
-			item.ID, item.Name, item.Kind, item.Unit, item.WarnAt)
+			unit = coalesce(nullif($4, ''), unit), reorder_point = $5 WHERE id = $1`,
+			item.ID, item.Name, item.Kind, item.Unit, item.ReorderPoint)
 		// An equal count is no new count, so a repeat changes nothing.
 		if err != nil || onHand == item.Count {
 			return err
@@ -158,8 +158,8 @@ func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 // List returns every item, the low ones first.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.
-	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, warn_at,
-		coalesce(count <= warn_at, false) AS low
+	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, reorder_point,
+		coalesce(count <= reorder_point, false) AS low
 		FROM inventory WHERE removed_at IS NULL ORDER BY low DESC, name, id`)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
 }
