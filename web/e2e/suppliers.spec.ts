@@ -196,7 +196,9 @@ test("each wrong field is said at the field, and nothing is sent", async ({ page
     await save(page);
     const field = page.getByLabel(label);
     await expect(field, `${label} ${value}`).toHaveAttribute("aria-invalid", "true");
-    await expect(field).toHaveAccessibleDescription(new RegExp(`^Not saved\\. ${message.replaceAll(".", "\\.")}`));
+    await expect(field).toHaveAccessibleDescription(
+      new RegExp(`^Not saved\\. ${message.replaceAll(".", "\\.")}`),
+    );
     await expect(field).toBeFocused();
     await expect(page.getByRole("alert")).toHaveCount(1);
   }
@@ -244,4 +246,89 @@ test("a name that is taken is said at the name, and can be changed", async ({ pa
   await fill(page, { name: "Iso Tukku" });
   await save(page);
   await expect(list(page).getByRole("listitem")).toHaveCount(2);
+});
+
+const unconfirmed = "Could not confirm that this is saved. Try again before you change anything.";
+
+// The first save reaches the server, and its answer is lost.
+async function loseTheFirstAnswer(page: Page) {
+  let lost = false;
+  await page.route("**/api/suppliers/*", async (route) => {
+    if (lost || route.request().method() !== "PUT") return route.fallback();
+    lost = true;
+    await route.fetch();
+    await route.abort();
+  });
+}
+
+test("a save with no answer is locked, and trying again stores it once", async ({ page }) => {
+  await openSuppliers(page);
+  await loseTheFirstAnswer(page);
+  await addButton(page).click();
+  await fill(page, tukku);
+  await save(page);
+  await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+  await expect(page.getByLabel("Name")).toHaveAttribute("readonly");
+  await expect(page.getByLabel("Terms checked on")).toHaveAttribute("readonly");
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(again).toBeFocused();
+
+  await again.click();
+  await expect(list(page).getByRole("listitem")).toHaveCount(1);
+  expect(await saved(page)).toHaveLength(1);
+});
+
+test("leaving a save with no answer asks, and then shows what was stored", async ({ page }) => {
+  await openSuppliers(page, {});
+  await loseTheFirstAnswer(page);
+  await changeButton(page, "Tukku").click();
+  await fill(page, { name: "Iso Tukku" });
+  await save(page);
+  await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+  await expect(page.getByRole("button", { name: "Checked today" })).toBeDisabled();
+
+  let question = "";
+  page.once("dialog", (dialog) => {
+    question = dialog.message();
+    void dialog.accept();
+  });
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(question).toBe("This supplier may or may not be saved. Leave anyway?");
+  await expect(row(page, "Iso Tukku")).toBeVisible();
+  await expect(changeButton(page, "Iso Tukku")).toBeFocused();
+});
+
+test("leaving with something typed asks first", async ({ page }) => {
+  await openSuppliers(page);
+  await addButton(page).click();
+  await fill(page, { name: "Tukku" });
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.message());
+    void dialog.dismiss();
+  });
+
+  await page.getByRole("button", { name: "Close the form" }).click();
+  await expect(page.getByLabel("Name")).toHaveValue("Tukku");
+  await page.getByRole("link", { name: "More", exact: true }).click();
+  await expect(page).toHaveURL(/#suppliers$/);
+  await expect(page.getByLabel("Name")).toHaveValue("Tukku");
+  expect(questions).toEqual([
+    "What you typed is not saved. Leave without saving it?",
+    "What you typed is not saved. Leave without saving it?",
+  ]);
+});
+
+test("a window with nothing changed closes without a question", async ({ page }) => {
+  await openSuppliers(page, {});
+  let asked = false;
+  page.on("dialog", (dialog) => {
+    asked = true;
+    void dialog.dismiss();
+  });
+  await changeButton(page, "Tukku").click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(changeButton(page, "Tukku")).toBeFocused();
+  expect(asked).toBe(false);
 });
