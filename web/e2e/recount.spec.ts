@@ -123,3 +123,108 @@ test("nothing is sent when nothing is typed, or a number is wrong", async ({ pag
   expect(sent).toHaveLength(1);
   expect(sent[0]).toContain('{"reason":"stocktake","counted":4}');
 });
+
+// Loses the answer to each movement of one item, which may or may not have reached the server.
+async function loseRecounts(page: Page, item: number, arrives: boolean) {
+  await page.route(`**/api/inventory/${itemId(item)}/movements/*`, async (route) => {
+    if (arrives) await route.fetch();
+    await route.abort();
+  });
+  return () => page.unroute(`**/api/inventory/${itemId(item)}/movements/*`);
+}
+
+// Another device throws some away.
+async function waste(page: Page, item: number, quantity: number) {
+  const response = await page.request.put(
+    `/api/inventory/${itemId(item)}/movements/${crypto.randomUUID()}`,
+    { data: { reason: "waste", quantity } },
+  );
+  expect(response.status()).toBe(204);
+}
+
+const tryAgain = (page: Page) => dialog(page).getByRole("button", { name: "Try again" });
+const typedRow = (page: Page, name: string) =>
+  dialog(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByLabel(name, { exact: true }) });
+
+for (const { what, arrives, left } of [
+  // Applied once: what was thrown away since stays thrown away.
+  { what: "lost its answer", arrives: true, left: 7 },
+  { what: "never arrived", arrives: false, left: 9 },
+]) {
+  test(`a count that ${what} is sent again with the same key`, async ({ page }) => {
+    await openInventory(page, gel, towels, scissors);
+    const restore = await loseRecounts(page, 2, arrives);
+    const sent = sentRecounts(page);
+    await recount(page).click();
+    await typed(page, "Gel polish").fill("3");
+    await typed(page, "Paper towels").fill("9");
+    await saveCounts(page).click();
+
+    await expect(typedRow(page, "Gel polish")).toContainText("Saved");
+    await expect(typedRow(page, "Gel polish")).not.toContainText("Not saved");
+    await expect(typedRow(page, "Paper towels")).toContainText("Not saved");
+    await expect(typedRow(page, "Paper towels").locator("svg.lucide-circle-alert")).toBeVisible();
+    await expect(typed(page, "Paper towels")).toHaveValue("9");
+    await expect(typed(page, "Paper towels")).toHaveAccessibleDescription(/Not saved$/);
+    for (const name of ["Gel polish", "Paper towels", "Scissors"]) {
+      await expect(typed(page, name)).not.toBeEditable();
+    }
+    await expect(dialog(page).getByRole("alert")).toHaveText(
+      "Could not confirm that everything is saved. Try again.",
+    );
+    await expect(tryAgain(page)).toBeFocused();
+    await expect(messageLines(page)).toHaveCount(0);
+    expect(sent).toHaveLength(2);
+    if (arrives) await waste(page, 2, 2);
+
+    await restore();
+    await tryAgain(page).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(messageLines(page)).toHaveText(["Saved, looking good!", "2 items counted"]);
+    await expect(recount(page)).toBeFocused();
+    await expect(count(page, "Gel polish")).toHaveText("3");
+    await expect(count(page, "Paper towels")).toHaveText("9");
+    // Only the one without an answer, with the same key and number.
+    expect(sent).toHaveLength(3);
+    expect(sent[2]).toContain(itemId(2));
+    expect(sent.slice(0, 2)).toContain(sent[2]);
+    expect(await savedCounts(page)).toEqual({
+      "Gel polish": 3,
+      "Paper towels": left,
+      Scissors: 4,
+    });
+  });
+}
+
+test("leaving a recount without an answer asks, and then loads the list again", async ({ page }) => {
+  await openInventory(page, gel, towels);
+  await loseRecounts(page, 2, true);
+  await recount(page).click();
+  await typed(page, "Gel polish").fill("3");
+  await typed(page, "Paper towels").fill("9");
+  await saveCounts(page).click();
+  await expect(typedRow(page, "Paper towels")).toContainText("Not saved");
+
+  const questions: string[] = [];
+  page.once("dialog", (question) => {
+    questions.push(question.message());
+    void question.dismiss();
+  });
+  const cancel = dialog(page).getByRole("button", { name: "Cancel" });
+  await cancel.click();
+  await expect(typed(page, "Paper towels")).toHaveValue("9");
+
+  page.once("dialog", (question) => {
+    questions.push(question.message());
+    void question.accept();
+  });
+  await cancel.click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(count(page, "Paper towels")).toHaveText("9");
+  await expect(count(page, "Gel polish")).toHaveText("3");
+  await expect(page.getByRole("region", { name: "Inventory" })).toBeFocused();
+  const question = "Some counts may or may not be saved. Leave anyway?";
+  expect(questions).toEqual([question, question]);
+});
