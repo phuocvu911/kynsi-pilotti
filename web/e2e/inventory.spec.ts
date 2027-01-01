@@ -373,6 +373,38 @@ test("a count that gets no answer at all ends as not saved", async ({ page }) =>
   await expect(more(page, "Gel polish")).toBeEnabled();
 });
 
+// Playwright can't hold back the body of an answer it has begun, so the app's fetch is answered
+// here: a save gets 200 and its headers, and a body that never ends. Giving up errors the body, as
+// it does for a real answer.
+const stallSaveBodies = `{
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    if (init?.method !== "PUT") return real(input, init);
+    const body = new ReadableStream({
+      start(controller) {
+        init.signal?.addEventListener("abort", () =>
+          controller.error(new DOMException("Aborted", "AbortError")),
+        );
+      },
+    });
+    return new Response(body, { status: 200 });
+  };
+}`;
+
+test("a count whose answer stops halfway ends as not saved", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.clock.install();
+  await page.addInitScript(stallSaveBodies);
+  await page.reload();
+
+  await more(page, "Gel polish").click();
+  await page.clock.runFor(3_000);
+  await expect(row(page, "Gel polish")).toContainText("Saving…");
+  await page.clock.runFor(20_000);
+  await expect(row(page, "Gel polish")).toContainText("Not saved");
+  await expect(more(page, "Gel polish")).toBeEnabled();
+});
+
 const tab = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name, exact: true });
 
