@@ -454,3 +454,31 @@ test("the window fits a narrow phone with large, wide text", async ({ page }) =>
     })()`),
   ).toEqual([360, 0]);
 });
+
+test("an unanswered count keeps its row when its item is gone from the list", async ({ page }) => {
+  await openInventory(page, gel, towels, scissors);
+  const restore = await loseRecounts(page, 3, false);
+  await recount(page).click();
+  await typed(page, "Gel polish").fill("3");
+  await typed(page, "Paper towels").fill("9");
+  await typed(page, "Scissors").fill("6");
+  // Two are removed elsewhere. One is answered so, the other gets no answer.
+  await removeElsewhere(page, 2);
+  await removeElsewhere(page, 3);
+  await saveCounts(page).click();
+  // The list behind the window has been loaded again, without both.
+  await expect(page.getByRole("heading", { name: "Files", includeHidden: true })).toBeAttached();
+
+  await expect(typed(page, "Scissors")).toHaveValue("6");
+  await expect(typedRow(page, "Scissors")).toContainText("Not saved");
+
+  await restore();
+  await tryAgain(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(messageLines(page)).toHaveText(["Saved, looking good!", "1 item counted"]);
+  await expect(page.getByRole("alert")).toHaveText([
+    removedNotice("Paper towels"),
+    removedNotice("Scissors"),
+  ]);
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 3, Files: 2 });
+});
