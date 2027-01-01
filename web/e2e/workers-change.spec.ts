@@ -299,7 +299,6 @@ test("a removed worker is confirmed in a pop-up for 1 second", async ({ page }) 
   }
   await openScreen(page, "Workers");
   await expect(rows(page)).toHaveCount(9);
-  await trigger(page, "Minna").evaluate((dots) => dots.scrollIntoView({ block: "center" }));
   await chooseAction(page, "Actions for Minna", "Remove");
   await expect(lastDay(page)).toHaveValue(soldOn);
   let letGo = () => {};
@@ -309,6 +308,9 @@ test("a removed worker is confirmed in a pop-up for 1 second", async ({ page }) 
     await route.fallback();
   });
   await confirmRemove(page).click();
+  // Only now, as the clicks above sometimes scroll Minna's row off the screen. Closing the question
+  // focuses the row's dots for a moment, which would then scroll the page to them.
+  await trigger(page, "Minna").evaluate((dots) => dots.scrollIntoView({ block: "center" }));
   const scrolled = await page.evaluate<number>("scrollY");
   expect(scrolled).toBeGreaterThan(0);
   await pauseClock(page);
