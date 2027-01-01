@@ -17,6 +17,7 @@ const groups: { kind: ItemKind; title: string }[] = [
 ];
 
 // Only what is used up has an alert point. Checked here too, as the count changes with each tap.
+// The count is compared, as nothing can be on order yet.
 const isLow = ({ count, alertPoint }: Item) => alertPoint !== null && count <= alertPoint;
 
 const counts = new Intl.NumberFormat("fi-FI");
