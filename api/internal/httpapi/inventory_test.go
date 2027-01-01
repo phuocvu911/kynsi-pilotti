@@ -38,8 +38,8 @@ func TestItemsOfBothKindsAreStoredAndListed(t *testing.T) {
 	api.saveItem(item2, `{"name":"Scissors","kind":"lasts","count":4,"warnAt":null}`)
 
 	api.wantInventory(`{"items":[` +
-		`{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"low":false},` +
-		`{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","unit":"pieces","count":4,"warnAt":null,"low":false}]}`)
+		`{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"low":false,"orderDetails":null},` +
+		`{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","unit":"pieces","count":4,"warnAt":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestInventoryNeedsALogin(t *testing.T) {
@@ -60,7 +60,7 @@ func TestSavingAnItemAgainReplacesIt(t *testing.T) {
 	// Sending it again after a lost answer must change nothing.
 	api.saveItem(item1, changed)
 
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel polish","kind":"usedUp","unit":"pieces","count":11,"warnAt":4,"low":false}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel polish","kind":"usedUp","unit":"pieces","count":11,"warnAt":4,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemChangesKind(t *testing.T) {
@@ -69,10 +69,10 @@ func TestItemChangesKind(t *testing.T) {
 	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"warnAt":3}`)
 
 	api.saveItem(item1, `{"name":"Files","kind":"lasts","count":12,"warnAt":null}`)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"lasts","unit":"pieces","count":12,"warnAt":null,"low":false}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"lasts","unit":"pieces","count":12,"warnAt":null,"low":false,"orderDetails":null}]}`)
 
 	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"warnAt":5}`)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"usedUp","unit":"pieces","count":12,"warnAt":5,"low":false}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"usedUp","unit":"pieces","count":12,"warnAt":5,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemIsDeleted(t *testing.T) {
@@ -84,7 +84,7 @@ func TestItemIsDeleted(t *testing.T) {
 	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
 	const noItem = `{"error":"there is no such item"}`
 	api.wantAnswer(http.MethodDelete, item1, "", http.StatusNotFound, noItem)
-	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","unit":"pieces","count":4,"warnAt":null,"low":false}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","unit":"pieces","count":4,"warnAt":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestUsedUpItemIsLowAtOrBelowItsWarningLimit(t *testing.T) {
@@ -103,7 +103,7 @@ func TestUsedUpItemIsLowAtOrBelowItsWarningLimit(t *testing.T) {
 			item := `"name":"Gel","kind":"` + test.kind + `","count":` + test.count + `,"warnAt":` + test.warnAt
 			api.saveItem(item1, `{`+item+`}`)
 			want := strings.Replace(item, `"count"`, `"unit":"pieces","count"`, 1)
-			api.wantInventory(`{"items":[{"id":"` + item1ID + `",` + want + `,"low":` + test.low + `}]}`)
+			api.wantInventory(`{"items":[{"id":"` + item1ID + `",` + want + `,"low":` + test.low + `,"orderDetails":null}]}`)
 		})
 	}
 }
@@ -154,8 +154,8 @@ func TestItemNameIsTrimmedAndOneToAHundredVisibleCharacters(t *testing.T) {
 	}
 
 	api.wantInventory(`{"items":[` +
-		`{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false},` +
-		`{"id":"` + item2ID + `","name":"` + longest + `","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false}]}`)
+		`{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false,"orderDetails":null},` +
+		`{"id":"` + item2ID + `","name":"` + longest + `","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemNameIsUsedOnlyOnce(t *testing.T) {
@@ -173,8 +173,8 @@ func TestItemNameIsUsedOnlyOnce(t *testing.T) {
 	api.saveItem(item1, `{"name":"ÄÄNETÖN viila","kind":"lasts","count":3}`)
 
 	api.wantInventory(`{"items":[` +
-		`{"id":"` + item2ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false},` +
-		`{"id":"` + item1ID + `","name":"ÄÄNETÖN viila","kind":"lasts","unit":"pieces","count":3,"warnAt":null,"low":false}]}`)
+		`{"id":"` + item2ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false,"orderDetails":null},` +
+		`{"id":"` + item1ID + `","name":"ÄÄNETÖN viila","kind":"lasts","unit":"pieces","count":3,"warnAt":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestNewItemsWithOneNameSentAtOnceAreStoredOnce(t *testing.T) {
@@ -253,8 +253,8 @@ func TestItemCountIsZeroToAHundredThousand(t *testing.T) {
 	api.saveItem(item1, `{"name":"Brush","kind":"lasts","count":0}`)
 	api.saveItem(item2, `{"name":"Cotton","kind":"lasts","count":100000}`)
 	api.wantInventory(`{"items":[` +
-		`{"id":"` + item1ID + `","name":"Brush","kind":"lasts","unit":"pieces","count":0,"warnAt":null,"low":false},` +
-		`{"id":"` + item2ID + `","name":"Cotton","kind":"lasts","unit":"pieces","count":100000,"warnAt":null,"low":false}]}`)
+		`{"id":"` + item1ID + `","name":"Brush","kind":"lasts","unit":"pieces","count":0,"warnAt":null,"low":false,"orderDetails":null},` +
+		`{"id":"` + item2ID + `","name":"Cotton","kind":"lasts","unit":"pieces","count":100000,"warnAt":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemHasAWarningLimitOnlyWhenItIsUsedUp(t *testing.T) {
@@ -270,7 +270,7 @@ func TestItemHasAWarningLimitOnlyWhenItIsUsedUp(t *testing.T) {
 		`{"name":"Scissors","kind":"lasts","count":1,"warnAt":3}`)
 
 	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":1,"warnAt":100000}`)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":1,"warnAt":100000,"low":true}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":1,"warnAt":100000,"low":true,"orderDetails":null}]}`)
 }
 
 func TestItemThatIsNotTheExpectedJSONIsRefused(t *testing.T) {
@@ -309,7 +309,7 @@ func TestDatabaseRefusesAnItemThatMakesNoSense(t *testing.T) {
 			api.wantStatus(http.MethodDelete, item2, http.StatusNoContent)
 		}
 	}
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemIsCountedInItsUnit(t *testing.T) {
@@ -317,7 +317,7 @@ func TestItemIsCountedInItsUnit(t *testing.T) {
 	api := newLoggedInAPI(t)
 	wantUnit := func(unit string) {
 		t.Helper()
-		api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"` + unit + `","count":1,"warnAt":null,"low":false}]}`)
+		api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"` + unit + `","count":1,"warnAt":null,"low":false,"orderDetails":null}]}`)
 	}
 
 	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":1}`)

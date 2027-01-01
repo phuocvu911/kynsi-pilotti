@@ -1,6 +1,10 @@
 package httpapi_test
 
-import "testing"
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+)
 
 const (
 	supplier1ID = "5a0b1e00-0000-4000-8000-000000000001"
@@ -65,4 +69,61 @@ func TestDatabaseRefusesOrderDetailsThatMakeNoSense(t *testing.T) {
 	if err := update(item1ID, all); err != nil {
 		t.Errorf("all five: %v", err)
 	}
+}
+
+// details is the order details of what is ordered from the first supplier.
+const details = `{"supplierId":"` + supplier1ID + `","safetyStock":2,"canOrderPoint":8,"targetLevel":20,` +
+	`"packSize":10,"packPriceCents":2490,"gelSystem":"LED gel","flammable":true}`
+
+const orderDetails1 = item1 + "/order-details"
+
+// newOrderedItem is a logged-in API with two suppliers and one used up item.
+func newOrderedItem(t *testing.T) *testAPI {
+	t.Helper()
+	api := newLoggedInAPI(t, at(t, supplierNow))
+	api.saveSupplier(supplier1, supplierBody("Tukku"))
+	api.saveSupplier(supplier2, supplierBody("Brush"))
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+	return api
+}
+
+func (a *testAPI) saveOrderDetails(path, body string) {
+	a.t.Helper()
+	a.wantAnswer(http.MethodPut, path, body, http.StatusNoContent, "")
+}
+
+// wantOrderDetails checks the order details of the only item.
+func (a *testAPI) wantOrderDetails(want string) {
+	a.t.Helper()
+	var answer struct {
+		Items []struct{ OrderDetails json.RawMessage }
+	}
+	a.get("/api/inventory", &answer)
+	if len(answer.Items) != 1 || string(answer.Items[0].OrderDetails) != want {
+		a.t.Errorf("got %s, want order details %s", answer.Items, want)
+	}
+}
+
+func TestOrderDetailsAreStoredAndReplaced(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.wantOrderDetails("null")
+
+	api.saveOrderDetails(orderDetails1, details)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"low":false,"orderDetails":` + details + `}]}`)
+
+	// All are replaced, and the gel system may be left out. Sending it again changes nothing.
+	const changed = `{"supplierId":"` + supplier2ID + `","safetyStock":0,"canOrderPoint":5,"targetLevel":30,"packSize":1,"packPriceCents":0,"flammable":false}`
+	api.saveOrderDetails(orderDetails1, changed)
+	api.saveOrderDetails(orderDetails1, changed)
+	api.wantOrderDetails(`{"supplierId":"` + supplier2ID + `","safetyStock":0,"canOrderPoint":5,"targetLevel":30,"packSize":1,"packPriceCents":0,"gelSystem":null,"flammable":false}`)
+	// None of this is a change to what is on hand.
+	api.wantMovements(item1ID, "stocktake 12 counted 12")
+}
+
+func TestOrderDetailsNeedALogin(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	api.wantStatusFor(http.MethodPut, orderDetails1, details, http.StatusUnauthorized)
+	api.wantStatus(http.MethodDelete, orderDetails1, http.StatusUnauthorized)
 }
