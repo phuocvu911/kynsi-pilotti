@@ -947,3 +947,18 @@ export async function saveSupplier({
     return "failed";
   }
 }
+
+export async function deleteSupplier(
+  id: string,
+  // "inUse" means that an item is ordered from it.
+): Promise<"ok" | "inUse" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/suppliers/${id}`, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    if (response.status === 409) return "inUse";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}

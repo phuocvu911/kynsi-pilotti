@@ -1,6 +1,10 @@
+import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { fetchSuppliers, type Supplier } from "@/api";
+import { deleteSupplier, fetchSuppliers, type Supplier } from "@/api";
 import { Button } from "@/components/ui/button";
+import { ErrorMessage } from "@/ErrorMessage";
+import { FormDialog } from "@/FormDialog";
+import { OutdatedWarning } from "@/OutdatedWarning";
 import { formatDate } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { cardClass, columnsClass } from "@/lib/styles";
@@ -8,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { SavedPopup, type Saved } from "@/SavedPopup";
 import { ScreenHeading } from "@/ScreenHeading";
 import { SupplierForm } from "@/SupplierForm";
-import { readyToLoad } from "@/useCounts";
+import { readyToLoad, track } from "@/useCounts";
 
 // The shops the salon orders from.
 export function Suppliers({
@@ -20,12 +24,27 @@ export function Suppliers({
 }) {
   const [suppliers, setSuppliers] = useState<Supplier[] | "loading" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
-  const [adding, setAdding] = useState(false);
+  // The last try to load it again failed, so what is shown may be old.
+  const [outdated, setOutdated] = useState(false);
+  // One form at a time, so that only one can hold something unsaved.
+  const [openForm, setOpenForm] = useState<Supplier | "new" | null>(null);
+  // The supplier whose deletion was refused or got no answer.
+  const [notDeleted, setNotDeleted] = useState<{ id: string; why: "inUse" | "failed" } | null>(
+    null,
+  );
   const [sending, setSending] = useState(false);
   // What the pop-up says about the last thing done.
   const [done, setDone] = useState<Saved | null>(null);
   const savedRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  // The button to give the focus again if loading the list again moves it off.
+  const focusAfterLoad = useRef<string | null>(null);
+
+  useEffect(() => {
+    const id = focusAfterLoad.current;
+    if (!id) return;
+    if (document.activeElement === document.body) document.getElementById(id)?.focus();
+  }, [suppliers]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,19 +54,75 @@ export function Suppliers({
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result === "loggedOut") return onLoginEnded();
-        setSuppliers(result);
+        // A list that is on the screen stays when loading it again fails.
+        setSuppliers((previous) =>
+          result === "failed" && typeof previous === "object" ? previous : result,
+        );
+        setOutdated(result === "failed");
       });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
 
-  function handleSaved({ name }: Supplier) {
-    setDone({ title: "All done, it’s in!", text: name });
-    setAdding(false);
-    setAttempt((previous) => previous + 1);
-    addRef.current?.focus();
+  // Keeps what is on the screen until the new list is here.
+  const reload = () => setAttempt((previous) => previous + 1);
+
+  const changing = typeof openForm === "object" ? openForm : null;
+
+  function toggle(form: Supplier | "new") {
+    if (sending) return;
+    setDone(null);
+    setNotDeleted(null);
+    const same = form === "new" ? openForm === "new" : changing?.id === form.id;
+    setOpenForm(same ? null : form);
   }
+
+  function handleSaved(saved: Supplier) {
+    const isNew = openForm === "new";
+    setDone({ title: isNew ? "All done, it’s in!" : "Saved, looking good!", text: saved.name });
+    // In its old place, or at the end, until the list is loaded again in the order of the names.
+    setSuppliers((previous) => {
+      if (typeof previous !== "object") return previous;
+      return isNew
+        ? [...previous, saved]
+        : previous.map((other) => (other.id === saved.id ? saved : other));
+    });
+    setOpenForm(null);
+    // A change's window gives the focus back to the row. A new supplier's form is just gone.
+    if (isNew) addRef.current?.focus();
+    focusAfterLoad.current = isNew ? null : `change-${saved.id}`;
+    reload();
+  }
+
+  async function handleDelete({ id, name }: Supplier) {
+    if (sending || !confirm(`Delete ${name}?`)) return;
+    setSending(true);
+    setDone(null);
+    setNotDeleted(null);
+    focusAfterLoad.current = null;
+    const result = await track(deleteSupplier(id));
+    // The owner has left the screen meanwhile.
+    if (!savedRef.current) return;
+    setSending(false);
+    if (result === "loggedOut") onLoginEnded();
+    else if (result !== "ok") setNotDeleted({ id, why: result });
+    else {
+      setSuppliers((previous) =>
+        typeof previous === "object" ? previous.filter((other) => other.id !== id) : previous,
+      );
+      setDone({ title: "Deleted", text: name, plain: true });
+      // The button that had the focus is gone. The page must not scroll to the message.
+      savedRef.current.focus({ preventScroll: true });
+    }
+  }
+
+  const formProps = {
+    sending,
+    onSendingChange: setSending,
+    onSaved: handleSaved,
+    onLoginEnded,
+  };
 
   return (
     <>
@@ -60,12 +135,21 @@ export function Suppliers({
       {typeof suppliers === "object" && (
         <div className={columnsClass}>
           <div className={cardClass}>
+            {outdated && <OutdatedWarning onRetry={reload} />}
             {suppliers.length === 0 ? (
               <p>Add the first shop you order from to keep its delivery terms here.</p>
             ) : (
               <ul role="list" aria-label="Suppliers" className="-my-3 divide-y">
                 {suppliers.map((supplier) => (
-                  <SupplierRow key={supplier.id} supplier={supplier} />
+                  <SupplierRow
+                    key={supplier.id}
+                    supplier={supplier}
+                    open={changing?.id === supplier.id}
+                    sending={sending}
+                    notDeleted={notDeleted?.id === supplier.id ? notDeleted.why : undefined}
+                    onChange={() => toggle(supplier)}
+                    onDelete={() => void handleDelete(supplier)}
+                  />
                 ))}
               </ul>
             )}
@@ -74,32 +158,34 @@ export function Suppliers({
             <Button
               ref={addRef}
               variant="outline"
-              aria-expanded={adding}
+              aria-expanded={openForm === "new"}
               disabled={sending}
               focusableWhenDisabled
               className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50"
-              onClick={() => {
-                setDone(null);
-                setAdding(!adding);
-              }}
+              onClick={() => toggle("new")}
             >
-              {adding ? "Close the form" : "Add a supplier"}
+              {openForm === "new" ? "Close the form" : "Add a supplier"}
             </Button>
-            {adding && (
+            {openForm === "new" && (
               <div className={cardClass}>
-                <SupplierForm
-                  formId="new-supplier"
-                  sending={sending}
-                  onSendingChange={setSending}
-                  onSaved={handleSaved}
-                  onLoginEnded={onLoginEnded}
-                />
+                <SupplierForm formId="new-supplier" {...formProps} />
               </div>
             )}
           </div>
         </div>
       )}
       <SavedPopup ref={savedRef} message={done} />
+      {changing && (
+        <FormDialog
+          key={changing.id}
+          title={`Change ${changing.name}`}
+          busy={sending}
+          onClose={() => toggle(changing)}
+          returnFocus={() => document.getElementById(`change-${changing.id}`)}
+        >
+          <SupplierForm formId={`supplier-${changing.id}`} supplier={changing} {...formProps} />
+        </FormDialog>
+      )}
     </>
   );
 }
@@ -109,15 +195,63 @@ const arrives = (days: number) => `Arrives in ${days} days`;
 const shipping = ({ shippingFeeCents, freeShippingCents }: Supplier) =>
   `Shipping ${formatEuros(shippingFeeCents)}, free from ${formatEuros(freeShippingCents ?? 0)}`;
 
-function SupplierRow({ supplier }: { supplier: Supplier }) {
+function SupplierRow({
+  supplier,
+  open,
+  sending,
+  notDeleted,
+  onChange,
+  onDelete,
+}: {
+  supplier: Supplier;
+  // Its window is open.
+  open: boolean;
+  sending: boolean;
+  notDeleted?: "inUse" | "failed";
+  onChange: () => void;
+  onDelete: () => void;
+}) {
+  const { id, name } = supplier;
   return (
     <li className="flex flex-col gap-1 py-3">
-      <h2 className="text-lg font-medium wrap-anywhere">{supplier.name}</h2>
+      <h2 className="text-lg font-medium wrap-anywhere">{name}</h2>
       <p>{arrives(supplier.leadTimeDays)}</p>
       <p>{shipping(supplier)}</p>
       <p className="text-sm text-muted-foreground">
         Terms checked {formatDate(supplier.termsCheckedOn)}
       </p>
+      <div className="flex flex-wrap gap-[8px]">
+        <Button
+          id={`change-${id}`}
+          variant="outline"
+          aria-label={`Change ${name}`}
+          aria-haspopup="dialog"
+          // Saving could bring back one whose deletion got no answer.
+          disabled={sending || notDeleted === "failed"}
+          focusableWhenDisabled
+          className="h-auto min-h-[48px] rounded-xl border-input bg-card px-[10px] text-base aria-disabled:opacity-50"
+          onClick={onChange}
+        >
+          Change
+        </Button>
+        <Button
+          variant="ghost"
+          aria-label={`Delete ${name}`}
+          disabled={sending || open}
+          focusableWhenDisabled
+          className="h-[48px] w-[44px] rounded-xl text-muted-foreground aria-disabled:opacity-50"
+          onClick={onDelete}
+        >
+          <Trash2 aria-hidden="true" className="size-5" />
+        </Button>
+      </div>
+      {notDeleted && (
+        <ErrorMessage>
+          {notDeleted === "inUse"
+            ? `Not deleted. Something in your inventory is ordered from ${name}.`
+            : "Could not confirm that this is deleted. Check your connection, then try again."}
+        </ErrorMessage>
+      )}
     </li>
   );
 }
