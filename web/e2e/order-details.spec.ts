@@ -745,3 +745,21 @@ test("an ended login in the suppliers' answer leads to the login screen", async 
   await openScreen(page, "Inventory");
   await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
 });
+
+for (const where of ["screen", "window"]) {
+  test(`suppliers that never answer are said to fail, in their ${where}`, async ({ page }) => {
+    await addItem(page);
+    await page.clock.install();
+    await page.reload();
+    await page.route(inventorySuppliers, () => {});
+    if (where === "screen") await openScreen(page, "Suppliers");
+    else {
+      await openScreen(page, "Inventory");
+      await chooseButton(page).click();
+    }
+    await expect(page.getByText("Loading…")).toBeVisible();
+
+    await page.clock.runFor(20_000);
+    await expect(page.getByRole("alert")).toContainText("The suppliers can’t be shown right now.");
+  });
+}
