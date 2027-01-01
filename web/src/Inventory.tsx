@@ -44,6 +44,8 @@ export function Inventory({
   const sectionRef = useRef<HTMLElement>(null);
   // For screen readers, which are not told about the numbers themselves.
   const [announcement, setAnnouncement] = useState("");
+  // The items whose counts the recount window has sent.
+  const recounting = useRef<string[]>([]);
   // The items whose "Try again" was pressed.
   const retried = useRef(new Set<string>());
 
@@ -82,8 +84,12 @@ export function Inventory({
 
   // Nothing means the usual question, about something typed.
   let question: string | undefined;
-  if (formState === "unconfirmed") question = "This item may or may not be saved. Leave anyway?";
-  else if (!formState && unconfirmed) question = "A count is not saved yet. Leave anyway?";
+  if (formState === "unconfirmed") {
+    question =
+      openForm === "recount"
+        ? "Some counts may or may not be saved. Leave anyway?"
+        : "This item may or may not be saved. Leave anyway?";
+  } else if (!formState && unconfirmed) question = "A count is not saved yet. Leave anyway?";
   const unsaved = formState !== null || unconfirmed;
 
   useEffect(() => {
@@ -135,8 +141,10 @@ export function Inventory({
     setOpenForm((previous) => (previous === form ? null : form));
     // The list may not show what the server has. Counting on from it could undo the save.
     if (formState === "unconfirmed" && openForm) {
-      forget(openForm);
-      focusAfterLoad.current = form === "new" ? "add-item" : `change-${form}`;
+      if (openForm === "recount") recounting.current.forEach(forget);
+      else forget(openForm);
+      focusAfterLoad.current =
+        form === "new" ? "add-item" : form === "recount" ? "recount" : `change-${form}`;
       load();
     }
   }
@@ -347,13 +355,17 @@ export function Inventory({
           title="Recount"
           busy={sending}
           onClose={() => toggle("recount")}
-          returnFocus={() => document.getElementById("recount")}
+          returnFocus={() =>
+            formState === "unconfirmed" ? sectionRef.current : document.getElementById("recount")
+          }
         >
           <RecountForm
             // In the order on screen.
             items={groups.flatMap(({ kind }) => shown.filter((item) => item.kind === kind))}
             sending={sending}
             onSendingChange={setSending}
+            onStateChange={setFormState}
+            onSending={(ids) => (recounting.current = ids)}
             onCounted={handleCounted}
             onDone={handleRecounted}
             onLoginEnded={onLoginEnded}

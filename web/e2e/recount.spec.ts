@@ -198,7 +198,9 @@ for (const { what, arrives, left } of [
   });
 }
 
-test("leaving a recount without an answer asks, and then loads the list again", async ({ page }) => {
+test("leaving a recount without an answer asks, and then loads the list again", async ({
+  page,
+}) => {
   await openInventory(page, gel, towels);
   await loseRecounts(page, 2, true);
   await recount(page).click();
@@ -224,7 +226,7 @@ test("leaving a recount without an answer asks, and then loads the list again", 
   await expect(dialog(page)).toHaveCount(0);
   await expect(count(page, "Paper towels")).toHaveText("9");
   await expect(count(page, "Gel polish")).toHaveText("3");
-  await expect(page.getByRole("region", { name: "Inventory" })).toBeFocused();
+  await expect(recount(page)).toBeFocused();
   const question = "Some counts may or may not be saved. Leave anyway?";
   expect(questions).toEqual([question, question]);
 });

@@ -1,6 +1,8 @@
-import { useRef, useState, type SubmitEvent } from "react";
+import { Check, CircleAlert } from "lucide-react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { recountItem, type Item, type ItemKind } from "@/api";
 import { ErrorMessage } from "@/ErrorMessage";
+import type { FormState } from "@/ItemForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,11 +14,21 @@ const kindTitles: Record<ItemKind, string> = { usedUp: "Used up", lasts: "Lasts"
 
 const singular = { ml: "ml", pieces: "piece", bottles: "bottle" };
 
+// What was sent for an item. The key goes with the number until they are answered.
+interface Sent {
+  id: string;
+  key: string;
+  count: number;
+  saved: boolean;
+}
+
 // Several items counted in one go. What is left empty is not sent.
 export function RecountForm({
   items,
   sending,
   onSendingChange,
+  onStateChange,
+  onSending,
   onCounted,
   onDone,
   onLoginEnded,
@@ -25,6 +37,9 @@ export function RecountForm({
   items: Item[];
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
+  onStateChange: (state: FormState) => void;
+  // The items whose counts are on their way.
+  onSending: (ids: string[]) => void;
   onCounted: (id: string, count: number) => void;
   // Every count is saved.
   onDone: (saved: number) => void;
@@ -33,7 +48,19 @@ export function RecountForm({
   const [typed, setTyped] = useState<Record<string, string>>({});
   // Without an id it is about the whole form.
   const [error, setError] = useState<{ text: string; id?: string } | null>(null);
+  // Until every one of these is answered, only the same may be sent again.
+  const [sent, setSent] = useState<Sent[] | null>(null);
+  // The last try left some without an answer.
+  const [unanswered, setUnanswered] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const locked = sent !== null;
+  const state: FormState = locked ? "unconfirmed" : null;
+
+  useEffect(() => {
+    onStateChange(state);
+    return () => onStateChange(null);
+  }, [state, onStateChange]);
   const inputs = useRef(new Map<string, HTMLInputElement>());
 
   // What was typed, or nothing when there is none or one of them can't be saved.
@@ -55,22 +82,45 @@ export function RecountForm({
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending) return;
-    const counted = read();
-    if (!counted) return;
+    const batch =
+      sent ?? read()?.map((count) => ({ ...count, key: crypto.randomUUID(), saved: false }));
+    if (!batch) return;
+    const rest = batch.filter(({ saved }) => !saved);
+    setSent(batch);
+    setUnanswered(false);
     onSendingChange(true);
+    onSending(rest.map(({ id }) => id));
     const results = await Promise.all(
-      counted.map(async ({ id, count }) => ({
+      rest.map(async ({ id, key, count }) => ({
         id,
         count,
-        result: await track(recountItem(id, crypto.randomUUID(), count)),
+        result: await track(recountItem(id, key, count)),
       })),
     );
     // The owner has left the screen meanwhile.
     if (!formRef.current) return;
     onSendingChange(false);
-    for (const { id, count, result } of results) if (result === "ok") onCounted(id, count);
+    const saved = new Set<string>();
+    for (const { id, count, result } of results) {
+      if (result !== "ok") continue;
+      saved.add(id);
+      onCounted(id, count);
+    }
+    const next = batch.map((one) => (saved.has(one.id) ? { ...one, saved: true } : one));
+    setSent(next);
     if (results.some(({ result }) => result === "loggedOut")) onLoginEnded();
-    else onDone(results.length);
+    else if (next.every((one) => one.saved)) onDone(next.length);
+    else {
+      setUnanswered(true);
+      submitRef.current?.focus();
+    }
+  }
+
+  // Said at an item once it is known what became of its count.
+  function status(id: string) {
+    const one = sent?.find((other) => other.id === id);
+    if (one?.saved) return "saved";
+    return one && unanswered ? "notSaved" : undefined;
   }
 
   const groups = (Object.keys(kindTitles) as ItemKind[])
@@ -114,6 +164,7 @@ export function RecountForm({
                   aria-invalid={error?.id === id}
                   aria-describedby={cn(
                     `recount-now-${id}`,
+                    status(id) && `recount-status-${id}`,
                     // The error about the whole form is read at the first field, which has the focus.
                     error && (error.id ?? items[0]!.id) === id && "recount-error",
                   )}
@@ -121,8 +172,30 @@ export function RecountForm({
                   onChange={(event) => setTyped({ ...typed, [id]: event.target.value })}
                   inputMode="numeric"
                   autoComplete="off"
-                  className={cn(inputClass, "ml-auto w-[7rem] max-w-full text-right tabular-nums")}
+                  readOnly={locked}
+                  className={cn(
+                    inputClass,
+                    "ml-auto w-[7rem] max-w-full text-right tabular-nums read-only:border-dashed read-only:bg-secondary",
+                  )}
                 />
+                {status(id) === "saved" && (
+                  <p
+                    id={`recount-status-${id}`}
+                    className="flex basis-full items-center justify-end gap-1.5 font-medium"
+                  >
+                    <Check aria-hidden="true" className="size-4 shrink-0" />
+                    Saved
+                  </p>
+                )}
+                {status(id) === "notSaved" && (
+                  <p
+                    id={`recount-status-${id}`}
+                    className="flex basis-full items-center justify-end gap-1.5 font-medium text-destructive"
+                  >
+                    <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+                    Not saved
+                  </p>
+                )}
                 {error?.id === id && (
                   <div className="basis-full">
                     <ErrorMessage id="recount-error">{error.text}</ErrorMessage>
@@ -134,13 +207,17 @@ export function RecountForm({
         </div>
       ))}
       {error && !error.id && <ErrorMessage id="recount-error">{error.text}</ErrorMessage>}
+      {unanswered && (
+        <ErrorMessage>Could not confirm that everything is saved. Try again.</ErrorMessage>
+      )}
       <Button
+        ref={submitRef}
         type="submit"
         disabled={sending}
         focusableWhenDisabled
         className="h-12 w-full shrink-0 rounded-xl text-base aria-disabled:opacity-50"
       >
-        {sending ? "Sending…" : "Save counts"}
+        {sending ? "Sending…" : unanswered ? "Try again" : "Save counts"}
       </Button>
     </form>
   );
