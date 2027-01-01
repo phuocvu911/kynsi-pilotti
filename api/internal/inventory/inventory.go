@@ -48,6 +48,8 @@ type Item struct {
 	ReorderPoint *int `json:"warnAt"`
 	// Low is worked out when the item is read.
 	Low bool `json:"low"`
+	// OrderDetails is nil for an item without a supplier. Saving an item leaves them alone.
+	OrderDetails *OrderDetails `json:"orderDetails"`
 }
 
 const (
@@ -159,7 +161,29 @@ func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.
 	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, reorder_point,
-		coalesce(count <= reorder_point, false) AS low
+		coalesce(count <= reorder_point, false) AS low,
+		supplier_id::text, safety_stock, can_order_point, target_level, pack_size, pack_price_cents,
+		gel_system, flammable
 		FROM inventory WHERE removed_at IS NULL ORDER BY low DESC, name, id`)
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
+	return pgx.CollectRows(rows, scanItem)
+}
+
+func scanItem(row pgx.CollectableRow) (Item, error) {
+	var item Item
+	var supplierID, gelSystem *string
+	var safetyStock int
+	var canOrderPoint, targetLevel, packSize *int
+	var packPriceCents *int64
+	var flammable bool
+	err := row.Scan(&item.ID, &item.Name, &item.Kind, &item.Unit, &item.Count, &item.ReorderPoint, &item.Low,
+		&supplierID, &safetyStock, &canOrderPoint, &targetLevel, &packSize, &packPriceCents, &gelSystem, &flammable)
+	// The database has all five of these or none.
+	if err == nil && supplierID != nil {
+		item.OrderDetails = &OrderDetails{
+			SupplierID: *supplierID, SafetyStock: safetyStock, CanOrderPoint: *canOrderPoint,
+			TargetLevel: *targetLevel, PackSize: *packSize, PackPriceCents: *packPriceCents,
+			GelSystem: gelSystem, Flammable: flammable,
+		}
+	}
+	return item, err
 }

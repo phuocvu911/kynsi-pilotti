@@ -11,6 +11,9 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/inventory"
 )
 
+const sendOrderDetails = "send supplierId, safetyStock, canOrderPoint, targetLevel, packSize, " +
+	"packPriceCents and flammable as JSON"
+
 func listInventory(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		list, err := inventory.List(r.Context(), db)
@@ -100,6 +103,25 @@ func enterMovement(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 		default:
 			internalError(w, r, err)
 		}
+	}
+}
+
+func saveOrderDetails(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := idInPath(w, r, inventory.ErrNoItem)
+		if !ok {
+			return
+		}
+		var details inventory.OrderDetails
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&details); err != nil {
+			writeError(w, http.StatusBadRequest, sendOrderDetails)
+			return
+		}
+		if err := inventory.SetOrderDetails(r.Context(), db, id, details); err != nil {
+			internalError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
