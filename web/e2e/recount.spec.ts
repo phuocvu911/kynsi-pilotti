@@ -79,3 +79,47 @@ test("the owner recounts two of three items in one go", async ({ page }) => {
   await expect(count(page, "Gel polish")).toHaveText("3");
   expect(await savedCounts(page)).toEqual({ "Gel polish": 3, "Paper towels": 9, Scissors: 4 });
 });
+
+// The movements the app sends, as their address and body.
+function sentRecounts(page: Page) {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.includes("/movements/")) sent.push(`${pathname} ${request.postData()}`);
+  });
+  return sent;
+}
+
+test("nothing is sent when nothing is typed, or a number is wrong", async ({ page }) => {
+  await openInventory(page, gel, scissors);
+  const sent = sentRecounts(page);
+  await recount(page).click();
+  const alert = dialog(page).getByRole("alert");
+
+  await saveCounts(page).click();
+  const nothing = "Nothing to save. Type a count first.";
+  await expect(alert).toHaveText(nothing);
+  await expect(typed(page, "Gel polish")).toBeFocused();
+  await expect(typed(page, "Gel polish")).toHaveAccessibleDescription(`Now 14 ml ${nothing}`);
+
+  const wrong = "Not saved. Enter a whole number from 0 to 100 000.";
+  await typed(page, "Gel polish").fill("3");
+  for (const value of ["1,5", "-1", "100001", "a"]) {
+    await typed(page, "Scissors").fill(value);
+    await saveCounts(page).click();
+    await expect(alert).toHaveText(wrong);
+    await expect(typed(page, "Scissors")).toBeFocused();
+    await expect(typed(page, "Scissors")).toHaveAttribute("aria-invalid", "true");
+    await expect(typed(page, "Scissors")).toHaveAccessibleDescription(`Now 4 pieces ${wrong}`);
+  }
+  await expect(typed(page, "Gel polish")).not.toHaveAttribute("aria-invalid", "true");
+  expect(sent).toEqual([]);
+
+  // The same number as now is a count too.
+  await typed(page, "Gel polish").fill("");
+  await typed(page, "Scissors").fill("4");
+  await saveCounts(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toContain('{"reason":"stocktake","counted":4}');
+});
