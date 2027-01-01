@@ -4,6 +4,7 @@ import { saveSupplier, type Supplier } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { todayInFinland } from "@/lib/day";
 import { centsToInput, inputToCents } from "@/lib/money";
 import { cleanName } from "@/lib/name";
 import { inputClass } from "@/lib/styles";
@@ -276,9 +277,4 @@ export function SupplierForm({
       </Button>
     </form>
   );
-}
-
-// The server takes no day after today in Finland, which a device elsewhere may be past.
-function todayInFinland(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format(new Date());
 }
