@@ -113,6 +113,8 @@ export function Suppliers({
       setSuppliers((previous) =>
         typeof previous === "object" ? previous.filter((other) => other.id !== id) : previous,
       );
+      // A list asked for earlier, and not here yet, would bring it back.
+      reload();
       setDone({ title: "Deleted", text: name, plain: true });
       // The button that had the focus is gone. The page must not scroll to the message.
       savedRef.current.focus({ preventScroll: true });
