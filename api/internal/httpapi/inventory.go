@@ -112,16 +112,59 @@ func saveOrderDetails(db *pgxpool.Pool) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		var details inventory.OrderDetails
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&details); err != nil {
+		var body struct {
+			inventory.OrderDetails
+			// Hide the fields in OrderDetails, to notice when they are missing: 0 and false are valid.
+			SafetyStock    *int   `json:"safetyStock"`
+			CanOrderPoint  *int   `json:"canOrderPoint"`
+			TargetLevel    *int   `json:"targetLevel"`
+			PackSize       *int   `json:"packSize"`
+			PackPriceCents *int64 `json:"packPriceCents"`
+			Flammable      *bool  `json:"flammable"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, sendOrderDetails)
 			return
 		}
-		if err := inventory.SetOrderDetails(r.Context(), db, id, details); err != nil {
-			internalError(w, r, err)
+		var missing error
+		switch {
+		case !uuidPattern.MatchString(body.SupplierID):
+			missing = inventory.ErrNoSupplier
+		case body.SafetyStock == nil:
+			missing = inventory.ErrInvalidSafetyStock
+		case body.CanOrderPoint == nil:
+			missing = inventory.ErrInvalidCanOrderPoint
+		case body.TargetLevel == nil:
+			missing = inventory.ErrInvalidTargetLevel
+		case body.PackSize == nil:
+			missing = inventory.ErrInvalidPackSize
+		case body.PackPriceCents == nil:
+			missing = inventory.ErrInvalidPackPrice
+		case body.Flammable == nil:
+			missing = inventory.ErrInvalidFlammable
+		}
+		if missing != nil {
+			writeError(w, http.StatusBadRequest, missing.Error())
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		details := body.OrderDetails
+		details.SafetyStock, details.CanOrderPoint = *body.SafetyStock, *body.CanOrderPoint
+		details.TargetLevel, details.PackSize = *body.TargetLevel, *body.PackSize
+		details.PackPriceCents, details.Flammable = *body.PackPriceCents, *body.Flammable
+		err := inventory.SetOrderDetails(r.Context(), db, id, details)
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, inventory.ErrNoSupplier), errors.Is(err, inventory.ErrNoOrderDetails),
+			errors.Is(err, inventory.ErrInvalidSafetyStock), errors.Is(err, inventory.ErrInvalidCanOrderPoint),
+			errors.Is(err, inventory.ErrInvalidTargetLevel), errors.Is(err, inventory.ErrInvalidPackSize),
+			errors.Is(err, inventory.ErrInvalidPackPrice), errors.Is(err, inventory.ErrInvalidGelSystem):
+			writeError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, inventory.ErrNoItem):
+			writeError(w, http.StatusNotFound, err.Error())
+		default:
+			internalError(w, r, err)
+		}
 	}
 }
 
