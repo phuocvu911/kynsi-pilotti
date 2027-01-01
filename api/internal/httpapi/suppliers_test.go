@@ -2,6 +2,8 @@ package httpapi_test
 
 import (
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -159,4 +161,48 @@ func TestSupplierIDThatIsNoUUIDIsNotFound(t *testing.T) {
 	api.wantAnswer(http.MethodPut, "/api/suppliers/1", supplierBody("Tukku"), http.StatusNotFound,
 		`{"error":"there is no such supplier"}`)
 	api.wantSuppliers(`{"suppliers":[]}`)
+}
+
+func TestSupplierNameIsUsedOnlyOnce(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, supplierNow))
+	const taken = `{"error":"there is already a supplier with that name"}`
+	api.saveSupplier(supplier1, supplierBody("Äänetön tukku"))
+	api.saveSupplier(supplier2, supplierBody("Brush"))
+
+	// A new supplier, and a new name for an old one.
+	api.wantAnswer(http.MethodPut, supplier3, supplierBody(" ÄÄNETÖN TUKKU "), http.StatusConflict, taken)
+	api.wantAnswer(http.MethodPut, supplier2, supplierBody("äänetön Tukku"), http.StatusConflict, taken)
+	// A supplier keeps its own name, in other letters too.
+	api.saveSupplier(supplier1, supplierBody("ÄÄNETÖN tukku"))
+
+	api.wantSuppliers(`{"suppliers":[` + listed(supplier2ID, "Brush") + `,` + listed(supplier1ID, "ÄÄNETÖN tukku") + `]}`)
+}
+
+func TestNewSuppliersWithOneNameSentAtOnceAreStoredOnce(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, supplierNow))
+	for round := range 10 {
+		body := supplierBody("Tukku " + strconv.Itoa(round))
+		statuses := api.atOnce(2, func(i int) (string, string) {
+			return "/api/suppliers/5a0b1e00-0000-4000-8000-00000001" + strconv.Itoa(10+round) + strconv.Itoa(10+i), body
+		})
+		slices.Sort(statuses)
+		if !slices.Equal(statuses, []int{http.StatusNoContent, http.StatusConflict}) {
+			t.Errorf("round %d: got %v, want one stored and one refused", round, statuses)
+		}
+	}
+}
+
+// The app may send a supplier again before the first answer has arrived.
+func TestOneNewSupplierSentManyTimesAtOnceIsStored(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, supplierNow))
+	for round := range 30 {
+		path := "/api/suppliers/5a0b1e00-0000-4000-8000-0000000002" + strconv.Itoa(10+round)
+		statuses := api.atOnce(4, func(int) (string, string) { return path, supplierBody("Tukku " + strconv.Itoa(round)) })
+		if !slices.Equal(statuses, slices.Repeat([]int{http.StatusNoContent}, 4)) {
+			t.Errorf("round %d: got %v, want 204 for all", round, statuses)
+		}
+	}
 }
