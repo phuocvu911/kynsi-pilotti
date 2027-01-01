@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { formatCount, inputToCount, notWhole, track } from "@/useCounts";
+import { changesAnswered, formatCount, inputToCount, notWhole, track } from "@/useCounts";
 
 const kindTitles: Record<ItemKind, string> = { usedUp: "Used up", lasts: "Lasts" };
 
@@ -90,6 +90,10 @@ export function RecountForm({
     setUnanswered(false);
     onSendingChange(true);
     onSending(rest.map(({ id }) => id));
+    // So that a tapped count can't arrive after these. Not inside track, which would wait for itself.
+    await changesAnswered();
+    // The owner has left the screen meanwhile, which they were asked about.
+    if (!formRef.current) return;
     const results = await Promise.all(
       rest.map(async ({ id, key, count }) => ({
         id,
