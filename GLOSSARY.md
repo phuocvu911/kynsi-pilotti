@@ -19,5 +19,22 @@
 - **Used up**: inventory that runs out, such as gel, paper and fake nails. It has a low-stock warning.
 - **Lasts**: inventory that is only counted, such as scissors.
 - **Low**: used up inventory with no more left than its warning limit, which the owner sets for each item.
+- **On hand**: how much of an item the salon has now. It can go below zero, because recipes are estimates, and then the owner is asked to recount.
+- **Stock movement**: one change to what is on hand, with its reason: service, receipt, waste or stocktake. Receipt here means goods received, not the paper from a shop. It is never changed or deleted.
+- **Recount**: the owner counts an item and enters the number. It is stored as a stocktake movement.
+- **Supplier**: a shop the salon orders from, with its lead time and shipping terms.
+- **Lead time**: the days from placing an order to getting it.
+- **Position**: on hand plus what is in placed orders that have not arrived.
+- **Reorder point**: the limit the owner sets for a used up item. It was called the warning limit.
+- **Safety stock**: what should be left when a delivery arrives.
+- **Booked use**: what the booked services are expected to use during the lead time.
+- **Alert point**: the larger of the reorder point, and booked use plus safety stock.
+- **Can-order point**: at or below it, an item that is not low is worth adding to an order.
+- **Target level**: how much an order should fill an item up to.
+- **Recipe**: how much of each item one service uses, as an estimate.
+- **Booking count**: how many of one service are booked on a day, typed in by the owner. It says nothing about customers.
+- **Alert**: says that an item is low, or that its order is late. It is open, snoozed, ordered or resolved.
+- **Bundle**: the items suggested for one order from one supplier.
+- **Top-up**: an optional item that helps a bundle reach free shipping.
 - **Theme**: how the app looks, Pinky or Aesthetic, chosen for each device.
 - **Profile**: the owner's email and the way to log out, on More on a phone and in the sidebar on a computer.
