@@ -900,3 +900,69 @@ export async function recountItem(
     return "failed";
   }
 }
+
+// A shop the salon orders from. The amounts include VAT.
+export interface Supplier {
+  // A UUID made here.
+  id: string;
+  name: string;
+  // The days from placing an order to getting it.
+  leadTimeDays: number;
+  // The order from which shipping is free, or null if it never is.
+  freeShippingCents: number | null;
+  shippingFeeCents: number;
+  // The day the owner checked these terms.
+  termsCheckedOn: string;
+}
+
+export async function fetchSuppliers(
+  signal: AbortSignal,
+): Promise<Supplier[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/suppliers", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { suppliers: Supplier[] }).suppliers;
+  } catch {
+    return "failed";
+  }
+}
+
+// Saving the same again with the same id changes nothing.
+export async function saveSupplier({
+  id,
+  ...values
+}: Supplier): Promise<"ok" | "invalid" | "invalidName" | "nameTaken" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/suppliers/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(values),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) {
+      // Only an answer about the name makes it certain which field is wrong.
+      const { error } = (await response.json()) as { error: string };
+      return error.startsWith("the name") ? "invalidName" : "invalid";
+    }
+    if (response.status === 401) return "loggedOut";
+    return response.status === 409 ? "nameTaken" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function removeSupplier(
+  id: string,
+  // "inUse" means that an item is ordered from it.
+): Promise<"ok" | "inUse" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/suppliers/${id}`, { method: "DELETE" });
+    // 404 means that it is already gone.
+    if (response.status === 204 || response.status === 404) return "ok";
+    if (response.status === 409) return "inUse";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}

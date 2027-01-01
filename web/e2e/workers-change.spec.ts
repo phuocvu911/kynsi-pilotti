@@ -8,6 +8,7 @@ import {
   outsidePopup,
   popupMessage,
   startFresh,
+  fullyVisible,
 } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
@@ -473,9 +474,9 @@ for (const { text, css } of narrowPhoneTexts) {
     await trigger(page, "Minna").click();
     for (const item of await items(page).all()) {
       await item.scrollIntoViewIfNeeded();
-      await expect(item).toBeInViewport({ ratio: 1 });
+      await expect(item).toBeInViewport(fullyVisible);
     }
-    await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("menu")).toBeInViewport(fullyVisible);
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
   });
 }

@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chooseAction, logIn, narrowPhoneTexts, openScreen, startFresh } from "./test-app.ts";
+import {
+  chooseAction,
+  logIn,
+  narrowPhoneTexts,
+  openScreen,
+  startFresh,
+  fullyVisible,
+} from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
 
@@ -292,7 +299,7 @@ for (const popupOf of popups) {
         })()`);
         expect(sideways).toEqual([0, 320]);
         await cancel(page, close).scrollIntoViewIfNeeded();
-        await expect(cancel(page, close)).toBeInViewport({ ratio: 1 });
+        await expect(cancel(page, close)).toBeInViewport(fullyVisible);
       });
     }
   });

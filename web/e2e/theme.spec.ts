@@ -10,6 +10,7 @@ import {
   owner,
   startFresh,
   themeButton,
+  fullyVisible,
 } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
@@ -153,8 +154,8 @@ test("the theme's menu fits 320 px with large, wide text", async ({ page }) => {
   await themeButton(page).click();
   for (const choice of await choices(page).all()) {
     await choice.scrollIntoViewIfNeeded();
-    await expect(choice).toBeInViewport({ ratio: 1 });
+    await expect(choice).toBeInViewport(fullyVisible);
   }
-  await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("menu")).toBeInViewport(fullyVisible);
   expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
 });

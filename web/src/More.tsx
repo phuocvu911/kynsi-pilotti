@@ -1,4 +1,4 @@
-import { Archive, Boxes, ChevronRight, Percent, ReceiptText, Users } from "lucide-react";
+import { Archive, Boxes, ChevronRight, Percent, ReceiptText, Truck, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,12 @@ const links = [
     label: "Inventory",
     line: "What you have, and what is running low",
     Icon: Boxes,
+  },
+  {
+    href: "#suppliers",
+    label: "Suppliers",
+    line: "Where you order, delivery days and shipping",
+    Icon: Truck,
   },
   { href: "#archive", label: "Archive", line: "Workers who have left, by year", Icon: Archive },
 ];

@@ -6,6 +6,7 @@ import {
   Percent,
   ReceiptText,
   TrendingUp,
+  Truck,
   Users,
   Wallet,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import { Profit } from "@/Profit";
 import { Rent } from "@/Rent";
 import { Sales } from "@/Sales";
 import { Split } from "@/Split";
+import { Suppliers } from "@/Suppliers";
 import { ThemeChooser } from "@/ThemeChooser";
 import { clearCounts, holdCounts, logOutAfterEverything, releaseCounts } from "@/useCounts";
 import { Vat } from "@/Vat";
@@ -40,6 +42,7 @@ const screens = {
   "#vat": { tab: "#more", Screen: Vat },
   "#workers": { tab: "#more", Screen: Workers, wide: true },
   "#inventory": { tab: "#more", Screen: Inventory, wide: true },
+  "#suppliers": { tab: "#more", Screen: Suppliers, wide: true },
   "#archive": { tab: "#more", Screen: Archive },
 };
 
@@ -55,6 +58,7 @@ const links = [
   { hash: "#vat", label: "VAT", Icon: Percent, only: "wide" },
   { hash: "#workers", label: "Workers", Icon: Users, only: "wide" },
   { hash: "#inventory", label: "Inventory", Icon: Boxes, only: "wide" },
+  { hash: "#suppliers", label: "Suppliers", Icon: Truck, only: "wide" },
   { hash: "#archive", label: "Archive", Icon: ArchiveIcon, only: "wide" },
 ];
 

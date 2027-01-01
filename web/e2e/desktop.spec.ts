@@ -7,6 +7,7 @@ import {
   owner,
   startFresh,
   themeButton,
+  fullyVisible,
 } from "./test-app.ts";
 
 test.use({ ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } });
@@ -27,6 +28,7 @@ const screens = [
   "VAT",
   "Workers",
   "Inventory",
+  "Suppliers",
   "Archive",
 ];
 
@@ -297,7 +299,7 @@ test("a failed log out is in view when a long page is scrolled down", async ({ p
   await page.route("**/api/logout", (route) => route.abort());
   await logOut(page);
   const message = page.getByRole("alert").filter({ hasText: "that you are logged out" });
-  await expect(message).toBeInViewport({ ratio: 1 });
+  await expect(message).toBeInViewport(fullyVisible);
   await expect(title(page, "Workers")).not.toBeInViewport();
 
   await sidebarLink(page, "Sales").click();
@@ -306,8 +308,8 @@ test("a failed log out is in view when a long page is scrolled down", async ({ p
 });
 
 test("the whole profile is in view without scrolling at 1280 by 800", async ({ page }) => {
-  await expect(email(page)).toBeInViewport({ ratio: 1 });
-  await expect(profile(page)).toBeInViewport({ ratio: 1 });
+  await expect(email(page)).toBeInViewport(fullyVisible);
+  await expect(profile(page)).toBeInViewport(fullyVisible);
 });
 
 test("the sidebar alone says that it is logging out", async ({ page }) => {
@@ -412,4 +414,15 @@ test("Recount opens a window with the items in the middle of the page", async ({
   await dialog.getByRole("button", { name: "Save counts" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(button).toBeFocused();
+});
+
+test("Suppliers shows the list beside the button that adds one", async ({ page }) => {
+  const response = await page.request.put("/api/suppliers/7c1d2a40-1111-4c8e-9a51-000000000001", {
+    data: { name: "Tukku", leadTimeDays: 3, shippingFeeCents: 990, termsCheckedOn: "2026-12-15" },
+  });
+  expect(response.status()).toBe(204);
+  await sidebarLink(page, "Suppliers").click();
+  const list = await box(page.getByRole("list", { name: "Suppliers" }));
+  const button = await box(page.getByRole("button", { name: "Add a supplier" }));
+  expect(list.x + list.width).toBeLessThan(button.x);
 });
