@@ -90,6 +90,8 @@ export function OrderDetailsForm({
   const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const supplierRef = useRef<HTMLSelectElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const suppliersLinkRef = useRef<HTMLAnchorElement>(null);
   const refs = {
     supplierId: supplierRef,
     safetyStock: useRef<HTMLInputElement>(null),
@@ -125,10 +127,15 @@ export function OrderDetailsForm({
   }, [attempt]);
 
   const loaded = typeof suppliers === "object";
+  const failed = suppliers === "failed";
+  const none = loaded && suppliers.length === 0;
   // As soon as it is there. Later would take the focus from a field that is typed in by then.
+  // Without a form, what can be done instead gets it, as what had it has gone.
   useLayoutEffect(() => {
-    if (loaded) supplierRef.current?.focus();
-  }, [loaded]);
+    if (failed) retryRef.current?.focus();
+    else if (none) suppliersLinkRef.current?.focus();
+    else if (loaded) supplierRef.current?.focus();
+  }, [loaded, none, failed]);
 
   function refuse(field: Field, text: string): undefined {
     setError({ field, text: `Not saved. ${text}` });
@@ -197,9 +204,13 @@ export function OrderDetailsForm({
       what === "remove" ? removeOrderDetails(item.id) : saveOrderDetails(item.id, what),
     );
     if (!formRef.current) return;
+    // Why it was refused is found out first, with the form still locked.
+    const list =
+      result === "noSupplier" ? await fetchSuppliers(new AbortController().signal) : undefined;
+    if (!formRef.current) return;
     setSaving(false);
     onSendingChange(false);
-    if (result === "loggedOut") onLoginEnded();
+    if (result === "loggedOut" || list === "loggedOut") onLoginEnded();
     else if (result === "gone") onGone(item);
     else if (result === "ok") onSaved(what === "remove");
     else if (result === "failed") {
@@ -209,7 +220,7 @@ export function OrderDetailsForm({
     } else {
       // The server has answered that it did not save it.
       setUnconfirmed(null);
-      if (result === "noSupplier" && what !== "remove") void explain(what.supplierId);
+      if (result === "noSupplier" && what !== "remove") refuseSupplier(what.supplierId, list);
       else {
         setError({
           text: "Not saved. Reload the page, as this item may have been changed elsewhere.",
@@ -218,17 +229,16 @@ export function OrderDetailsForm({
     }
   }
 
-  async function explain(supplierId: string) {
-    const list = await fetchSuppliers(new AbortController().signal);
-    if (!formRef.current) return;
-    if (list === "loggedOut") return onLoginEnded();
+  function refuseSupplier(supplierId: string, list?: Supplier[] | "failed") {
     // Without it, also when the list can't be loaded.
-    setSuppliers((previous) => {
-      const known = list === "failed" ? previous : list;
-      return typeof known === "object" ? known.filter(({ id }) => id !== supplierId) : known;
-    });
+    const known = Array.isArray(list) ? list : Array.isArray(suppliers) ? suppliers : [];
+    const left = known.filter(({ id }) => id !== supplierId);
+    setSuppliers(left);
     setTyped((previous) => ({ ...previous, supplierId: "" }));
-    refuse("supplierId", "That supplier was removed elsewhere. Choose another.");
+    refuse(
+      "supplierId",
+      `That supplier was removed elsewhere.${left.length > 0 ? " Choose another." : ""}`,
+    );
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -290,7 +300,12 @@ export function OrderDetailsForm({
     return (
       <>
         <ErrorMessage>The suppliers can’t be shown right now.</ErrorMessage>
-        <Button type="button" className="h-12 w-full shrink-0 rounded-xl text-base" onClick={retry}>
+        <Button
+          ref={retryRef}
+          type="button"
+          className="h-12 w-full shrink-0 rounded-xl text-base"
+          onClick={retry}
+        >
           Try again
         </Button>
       </>
@@ -302,6 +317,7 @@ export function OrderDetailsForm({
         {error && <ErrorMessage>{error.text}</ErrorMessage>}
         <p>Add the shop you order it from first.</p>
         <a
+          ref={suppliersLinkRef}
           href="#suppliers"
           className="flex min-h-11 items-center justify-center rounded-xl px-3 py-2 text-center font-medium text-primary underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/80"
         >
