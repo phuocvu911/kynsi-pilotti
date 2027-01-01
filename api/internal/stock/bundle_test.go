@@ -133,3 +133,16 @@ func TestLargestAmountsDoNotOverflow(t *testing.T) {
 		t.Errorf("got %t, items %d and total %d", ok, got.ItemsCents, got.TotalCents)
 	}
 }
+
+func TestAnItemWorthAddingThatNeedsNoPacksIsLeftOut(t *testing.T) {
+	t.Parallel()
+	// Its position is within the can-order point, and already at its target level.
+	full := stock.BundleItem{ID: "full", Levels: stock.Levels{OnHand: 8, ReorderPoint: 2},
+		CanOrderPoint: 10, TargetLevel: 8, PackSize: 10, PackPriceCents: 500}
+	got, ok := stock.NewBundle(append(oneLowItem(1000), full), 790, nil)
+	wantBundle(t, got, ok, stock.Bundle{
+		NeededNow:   []stock.BundleLine{{ID: "gel", Packs: 1, CostCents: 1000}},
+		WorthAdding: []stock.BundleLine{},
+		ItemsCents:  1000, ShippingCents: 790, TotalCents: 1790,
+	})
+}
