@@ -585,3 +585,25 @@ test("leaving an unanswered recount drops a tapped count from before it", async 
   await expect(count(page, "Gel polish")).toHaveText("3");
   await expect(tapAgain(page, "Gel polish")).toHaveCount(0);
 });
+
+test("closing a recount with every item removed leaves the focus on the screen", async ({
+  page,
+}) => {
+  await openInventory(page, gel);
+  // The tapped count is held back until the window is open.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  await removeElsewhere(page, 1);
+  await row(page, "Gel polish").getByRole("button", { name: "One more Gel polish" }).click();
+  await recount(page).click();
+  release();
+  await expect(dialog(page).getByRole("alert")).toHaveText(removedNotice("Gel polish"));
+
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Inventory" })).toBeFocused();
+});
