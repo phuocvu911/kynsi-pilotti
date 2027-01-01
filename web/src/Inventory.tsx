@@ -119,17 +119,19 @@ export function Inventory({
     const controller = new AbortController();
     // What had the focus has gone, also when it was a window that has closed since load().
     if (focusAfterLoad.current) sectionRef.current?.focus();
-    void readyToLoad()
-      .then(() =>
-        Promise.all([fetchItems(controller.signal), fetchSuppliers(controller.signal)] as const),
-      )
-      .then(([result, suppliers]) => {
-        if (controller.signal.aborted) return;
-        if (result === "loggedOut" || suppliers === "loggedOut") return onLoginEnded();
-        // Without the names the rows still open, so the list is shown.
+    const { signal } = controller;
+    void readyToLoad().then(() => {
+      // Not waited for, as the list can be used without the names. Without them the rows still open.
+      void fetchSuppliers(signal).then((suppliers) => {
+        if (signal.aborted) return;
+        if (suppliers === "loggedOut") return onLoginEnded();
         if (suppliers !== "failed") {
           setSupplierNames(new Map(suppliers.map(({ id, name }) => [id, name])));
         }
+      });
+      void fetchItems(signal).then((result) => {
+        if (signal.aborted) return;
+        if (result === "loggedOut") return onLoginEnded();
         setItems(result);
         if (result === "failed") return;
         refresh(result);
@@ -137,6 +139,7 @@ export function Inventory({
         focusAfterLoad.current = null;
         if (id) setFocus({ id });
       });
+    });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
