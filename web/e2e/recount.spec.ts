@@ -334,3 +334,103 @@ test("an item below zero asks for a recount instead of a plus or minus", async (
   await expect(count(page, "Scissors")).toHaveText("6");
   await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 14, Scissors: 6 });
 });
+
+// Another phone or tab removes an item, and adds another, after this one has loaded its list.
+async function removeElsewhere(page: Page, item: number) {
+  await expect(page.getByRole("heading", { level: 3 }).first()).toBeAttached();
+  expect((await page.request.delete(`/api/inventory/${itemId(item)}`)).status()).toBe(204);
+  const added = await page.request.put(`/api/inventory/${itemId(9)}`, {
+    data: { name: "Files", kind: "lasts", count: 2 },
+  });
+  expect(added.status()).toBe(200);
+}
+
+const removedNotice = (name: string) =>
+  `${name} was removed elsewhere, so nothing was saved for it.`;
+
+test("a count tapped for an item that is removed elsewhere is dropped and said", async ({
+  page,
+}) => {
+  await openInventory(page, gel, scissors);
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  await removeElsewhere(page, 1);
+
+  await row(page, "Gel polish").getByRole("button", { name: "One more Gel polish" }).click();
+  await expect(page.getByRole("alert")).toHaveText(removedNotice("Gel polish"));
+  await expect(page.getByRole("alert")).toBeInViewport();
+  await expect(row(page, "Gel polish")).toHaveCount(0);
+  // The list is loaded again.
+  await expect(row(page, "Files")).toBeVisible();
+  // Nothing is left to ask about.
+  await page.getByRole("link", { name: "Sales", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sales" })).toBeVisible();
+});
+
+test("a change to an item that is removed elsewhere closes the form and says so", async ({
+  page,
+}) => {
+  await openInventory(page, gel, scissors);
+  await row(page, "Gel polish").getByRole("button", { name: "Change Gel polish" }).click();
+  await page.getByLabel("Count", { exact: true }).fill("20");
+  await removeElsewhere(page, 1);
+  await page.getByRole("button", { name: "Save item" }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveText(removedNotice("Gel polish"));
+  await expect(row(page, "Gel polish")).toHaveCount(0);
+  await expect(row(page, "Files")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add an item" })).toBeEnabled();
+});
+
+test("a form waiting behind a count for a removed item does not stay sending", async ({ page }) => {
+  await openInventory(page, gel, scissors);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  await removeElsewhere(page, 1);
+  await row(page, "Gel polish").getByRole("button", { name: "One more Gel polish" }).click();
+  await row(page, "Gel polish").getByRole("button", { name: "Change Gel polish" }).click();
+  await page.getByRole("button", { name: "Save item" }).click();
+  await expect(page.getByRole("button", { name: "Sending…" })).toBeDisabled();
+
+  release();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveText(removedNotice("Gel polish"));
+  await expect(page.getByRole("button", { name: "Add an item" })).toBeEnabled();
+  await expect(
+    row(page, "Scissors").getByRole("button", { name: "Change Scissors" }),
+  ).toBeEnabled();
+});
+
+test("a recount keeps the other numbers when an item is removed elsewhere", async ({ page }) => {
+  await openInventory(page, gel, towels, scissors);
+  const restore = await loseRecounts(page, 3, false);
+  await recount(page).click();
+  await typed(page, "Gel polish").fill("3");
+  await typed(page, "Paper towels").fill("9");
+  await typed(page, "Scissors").fill("6");
+  await removeElsewhere(page, 2);
+  await saveCounts(page).click();
+
+  // Said in the window, which stays for the one without an answer.
+  await expect(dialog(page).getByRole("alert").first()).toHaveText(removedNotice("Paper towels"));
+  await expect(typed(page, "Paper towels")).toHaveCount(0);
+  await expect(typedRow(page, "Gel polish")).toContainText("Saved");
+  await expect(typed(page, "Scissors")).toHaveValue("6");
+  await expect(typedRow(page, "Scissors")).toContainText("Not saved");
+
+  await restore();
+  await tryAgain(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(messageLines(page)).toHaveText(["Saved, looking good!", "2 items counted"]);
+  await expect(page.getByRole("alert")).toHaveText(removedNotice("Paper towels"));
+  await expect(page.locator("#removed-notice")).toBeFocused();
+  await expect(count(page, "Gel polish")).toHaveText("3");
+  await expect(count(page, "Scissors")).toHaveText("6");
+  await expect(row(page, "Paper towels")).toHaveCount(0);
+  await expect(row(page, "Files")).toBeVisible();
+  expect(await savedCounts(page)).toEqual({ "Gel polish": 3, Scissors: 6, Files: 2 });
+});
