@@ -523,3 +523,101 @@ test("a list asked for before a removal does not bring the supplier back", async
   await page.evaluate("new Promise((done) => requestAnimationFrame(() => setTimeout(done)))");
   await expect(list(page).getByRole("heading")).toHaveText(["Brush"]);
 });
+
+// The next answers with the list wait until they are let go, or never come.
+async function holdTheList(page: Page, answer: "held" | "failed") {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/suppliers", async (route) => {
+    if (answer === "failed") return route.abort();
+    await released;
+    await route.fallback().catch(() => {});
+  });
+  return release;
+}
+
+for (const answer of ["held", "failed"] as const) {
+  for (const left of ["a change", "a new supplier"] as const) {
+    test(`after leaving ${left} with no answer, no old list is used while the new one is ${answer}`, async ({
+      page,
+    }) => {
+      await openSuppliers(page, {});
+      await loseTheFirstAnswer(page);
+      if (left === "a change") await changeButton(page, "Tukku").click();
+      else await addButton(page).click();
+      await fill(page, { ...tukku, name: "Iso Tukku" });
+      await save(page);
+      await expect(page.getByRole("alert")).toHaveText(unconfirmed);
+
+      const release = await holdTheList(page, answer);
+      page.once("dialog", (dialog) => void dialog.accept());
+      await page
+        .getByRole("button", { name: left === "a change" ? "Cancel" : "Close the form" })
+        .click();
+      await expect(
+        answer === "held"
+          ? page.getByRole("status").filter({ hasText: "Loading…" })
+          : page.getByRole("alert"),
+      ).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Change / })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Suppliers" })).toBeFocused();
+
+      if (answer === "held") release();
+      else {
+        await page.unroute("**/api/suppliers");
+        await page.getByRole("button", { name: "Try again" }).click();
+      }
+      await expect(row(page, "Iso Tukku")).toBeVisible();
+    });
+  }
+}
+
+const notConfirmed =
+  "Could not confirm that this is removed. Check your connection, then try again.";
+
+// The removal of the first supplier gets no answer, before or after the server did it.
+async function loseTheRemoval(page: Page, done: "not done" | "done") {
+  await page.route(`**/api/suppliers/${supplierId(1)}`, async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    if (done === "done") await route.fetch();
+    await route.abort();
+  });
+}
+
+for (const done of ["not done", "done"] as const) {
+  test(`a removal with no answer, ${done}, stays unchangeable whatever else is done`, async ({
+    page,
+  }) => {
+    await openSuppliers(page, { name: "Brush" }, { name: "Nail shop" });
+    await loseTheRemoval(page, done);
+    page.on("dialog", (dialog) => void dialog.accept());
+    await removeButton(page, "Brush").click();
+    await expect(row(page, "Brush").getByRole("alert")).toHaveText(notConfirmed);
+
+    await addButton(page).click();
+    await page.getByRole("button", { name: "Close the form" }).click();
+    await expect(changeButton(page, "Brush")).toBeDisabled();
+    await expect(row(page, "Brush").getByRole("alert")).toHaveText(notConfirmed);
+
+    await page.route("**/api/suppliers", (route) => route.abort());
+    await removeButton(page, "Nail shop").click();
+    await expect(row(page, "Nail shop")).toHaveCount(0);
+    await expect(changeButton(page, "Brush")).toBeDisabled();
+    await expect(row(page, "Brush").getByRole("alert")).toHaveText(notConfirmed);
+  });
+}
+
+test("a list loaded after a removal with no answer settles it", async ({ page }) => {
+  await openSuppliers(page, { name: "Brush" });
+  await loseTheRemoval(page, "not done");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await removeButton(page, "Brush").click();
+  await expect(changeButton(page, "Brush")).toBeDisabled();
+
+  await addButton(page).click();
+  await fill(page, tukku);
+  await save(page);
+  await expect(row(page, "Tukku")).toBeVisible();
+  await expect(changeButton(page, "Brush")).toBeEnabled();
+  await expect(row(page, "Brush").getByRole("alert")).toHaveCount(0);
+});
