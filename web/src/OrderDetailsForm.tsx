@@ -67,6 +67,10 @@ export function OrderDetailsForm({
   const [suppliers, setSuppliers] = useState<Supplier[] | "loading" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
+  // What was sent when no answer came back. It may be done, so only the same is sent again.
+  const [unconfirmed, setUnconfirmed] = useState<OrderDetails | "remove" | null>(null);
+  const locked = sending || unconfirmed !== null;
+  const submitRef = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const supplierRef = useRef<HTMLSelectElement>(null);
@@ -82,7 +86,7 @@ export function OrderDetailsForm({
   const changed = Object.entries(typed).some(
     ([key, value]) => value !== initial[key as keyof typeof initial],
   );
-  const state: FormState = changed ? "typed" : null;
+  const state: FormState = saving || unconfirmed ? "unconfirmed" : changed ? "typed" : null;
 
   useEffect(() => {
     onStateChange(state);
@@ -179,7 +183,14 @@ export function OrderDetailsForm({
     if (result === "loggedOut") onLoginEnded();
     else if (result === "gone") onGone(item);
     else if (result === "ok") onSaved(what === "remove");
-    else if (result === "invalid" && what !== "remove") void explain(what.supplierId);
+    else if (result === "failed") {
+      setUnconfirmed(what);
+      submitRef.current?.focus();
+    } else {
+      // The server has answered that it did not save it.
+      setUnconfirmed(null);
+      if (what !== "remove") void explain(what.supplierId);
+    }
   }
 
   // The app has checked the fields, so a refusal is most likely about the supplier.
@@ -198,7 +209,7 @@ export function OrderDetailsForm({
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending || typeof suppliers !== "object") return;
-    const details = read(suppliers);
+    const details = unconfirmed ?? read(suppliers);
     if (details) void send(details);
   }
 
@@ -213,7 +224,8 @@ export function OrderDetailsForm({
   }
 
   const hintId = (key: string) => `${formId}-${key}-hint`;
-  const fieldClass = inputClass;
+  // Read-only, not disabled, so that a screen reader can still read the fields.
+  const fieldClass = cn(inputClass, "read-only:border-dashed read-only:bg-secondary");
   // A field is described by its hint, and by what is wrong with it.
   const described = (key: Field) => ({
     "aria-invalid": error?.field === key,
@@ -227,6 +239,7 @@ export function OrderDetailsForm({
     value: typed[key],
     onChange: (event: ChangeEvent<HTMLInputElement>) =>
       setTyped({ ...typed, [key]: event.target.value }),
+    readOnly: locked,
     autoComplete: "off",
     ref: refs[key],
     ...described(key),
@@ -288,9 +301,16 @@ export function OrderDetailsForm({
           ref={supplierRef}
           id={`${formId}-supplierId`}
           value={typed.supplierId}
-          onChange={(event) => setTyped({ ...typed, supplierId: event.target.value })}
+          // Neither a select nor a checkbox can be read-only, so a change of a locked one is ignored.
+          onChange={(event) => {
+            if (!locked) setTyped({ ...typed, supplierId: event.target.value });
+          }}
+          aria-disabled={locked}
           {...described("supplierId")}
-          className={cn(fieldClass, "w-full min-w-0 border border-input text-base")}
+          className={cn(
+            fieldClass,
+            "w-full min-w-0 border border-input text-base aria-disabled:border-dashed aria-disabled:bg-secondary",
+          )}
         >
           <option value="">Choose a supplier</option>
           {suppliers.map(({ id, name }) => (
@@ -340,7 +360,10 @@ export function OrderDetailsForm({
           <input
             type="checkbox"
             checked={typed.flammable}
-            onChange={(event) => setTyped({ ...typed, flammable: event.target.checked })}
+            onChange={(event) => {
+              if (!locked) setTyped({ ...typed, flammable: event.target.checked });
+            }}
+            aria-disabled={locked}
             aria-describedby={hintId("flammable")}
             className="size-[20px] shrink-0 accent-primary outline-none"
           />
@@ -349,15 +372,22 @@ export function OrderDetailsForm({
         {hint("flammable", "Tick it if the pack says that it can catch fire.")}
       </div>
       {error && !error.field && <ErrorMessage>{error.text}</ErrorMessage>}
+      {unconfirmed && !saving && (
+        <ErrorMessage>
+          Could not confirm that this is {unconfirmed === "remove" ? "removed" : "saved"}. Try again
+          before you change anything.
+        </ErrorMessage>
+      )}
       <Button
+        ref={submitRef}
         type="submit"
         disabled={sending}
         focusableWhenDisabled
         className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
       >
-        {saving ? "Sending…" : "Save"}
+        {saving ? "Sending…" : unconfirmed ? "Try again" : "Save"}
       </Button>
-      {item.orderDetails && (
+      {item.orderDetails && !unconfirmed && (
         <Button
           type="button"
           variant="ghost"

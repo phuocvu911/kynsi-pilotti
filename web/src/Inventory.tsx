@@ -104,7 +104,9 @@ export function Inventory({
     question =
       openForm === "recount"
         ? "Some counts may or may not be saved. Leave anyway?"
-        : "This item may or may not be saved. Leave anyway?";
+        : openForm?.startsWith(orderForm(""))
+          ? "These order details may or may not be saved. Leave anyway?"
+          : "This item may or may not be saved. Leave anyway?";
   } else if (!formState && unconfirmed) question = "A count is not saved yet. Leave anyway?";
   const unsaved = formState !== null || unconfirmed;
 
