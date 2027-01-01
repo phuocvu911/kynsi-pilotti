@@ -8,10 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/months"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/suppliers"
 )
-
-var errNoSupplier = errors.New("there is no such supplier")
 
 func listSuppliers(db *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -24,13 +23,18 @@ func listSuppliers(db *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
-func saveSupplier(db *pgxpool.Pool) http.HandlerFunc {
+func saveSupplier(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idInPath(w, r, errNoSupplier)
+		id, ok := idInPath(w, r, suppliers.ErrNoSupplier)
 		if !ok {
 			return
 		}
-		var body suppliers.Supplier
+		var body struct {
+			suppliers.Supplier
+			// Hide the fields in Supplier, to notice when they are missing: 0 is a valid value.
+			LeadTimeDays     *int   `json:"leadTimeDays"`
+			ShippingFeeCents *int64 `json:"shippingFeeCents"`
+		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, "send name, leadTimeDays, freeShippingCents, shippingFeeCents and termsCheckedOn as JSON")
 			return
@@ -40,11 +44,26 @@ func saveSupplier(db *pgxpool.Pool) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, invalidDay)
 			return
 		}
-		body.ID = id
-		if err := suppliers.Save(r.Context(), db, body, checkedOn); err != nil {
-			internalError(w, r, err)
+		switch {
+		case body.LeadTimeDays == nil:
+			writeError(w, http.StatusBadRequest, suppliers.ErrInvalidLeadTime.Error())
+			return
+		case body.ShippingFeeCents == nil:
+			writeError(w, http.StatusBadRequest, suppliers.ErrInvalidShippingFee.Error())
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		body.ID = id
+		body.Supplier.LeadTimeDays, body.Supplier.ShippingFeeCents = *body.LeadTimeDays, *body.ShippingFeeCents
+		err = suppliers.Save(r.Context(), db, body.Supplier, checkedOn, months.Today(now()))
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, suppliers.ErrInvalidName), errors.Is(err, suppliers.ErrInvalidLeadTime),
+			errors.Is(err, suppliers.ErrInvalidShippingFee), errors.Is(err, suppliers.ErrInvalidFreeShipping),
+			errors.Is(err, suppliers.ErrInvalidCheckedOn):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
+			internalError(w, r, err)
+		}
 	}
 }

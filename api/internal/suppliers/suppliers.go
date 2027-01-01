@@ -3,8 +3,11 @@ package suppliers
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,9 +27,42 @@ type Supplier struct {
 	TermsCheckedOn string `json:"termsCheckedOn"`
 }
 
-// Save stores a supplier, replacing the one with the same id.
-func Save(ctx context.Context, pool *pgxpool.Pool, s Supplier, checkedOn time.Time) error {
+// The bounds of a supplier, as the migration has them.
+const (
+	maxNameLength   = 100
+	maxLeadTimeDays = 365
+	maxCents        = 10_000_000
+)
+
+// Reasons a change to the suppliers is refused.
+var (
+	ErrInvalidName         = errors.New("the name must be 1 to 100 visible characters")
+	ErrInvalidLeadTime     = errors.New("the lead time must be 0 to 365 days")
+	ErrInvalidShippingFee  = errors.New("the shipping fee must be 0 to 10000000 cents")
+	ErrInvalidFreeShipping = errors.New("the free shipping limit must be 1 to 10000000 cents, or empty")
+	ErrInvalidCheckedOn    = errors.New("the terms must be checked on a day from 2000-01-01 to today")
+	ErrNoSupplier          = errors.New("there is no such supplier")
+)
+
+var firstDay = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+// Save stores a supplier, replacing the one with the same id. The terms were checked on checkedOn,
+// which can't be after today.
+func Save(ctx context.Context, pool *pgxpool.Pool, s Supplier, checkedOn, today time.Time) error {
 	s.Name = strings.TrimSpace(s.Name)
+	switch {
+	case s.Name == "" || utf8.RuneCountInString(s.Name) > maxNameLength ||
+		strings.ContainsFunc(s.Name, func(r rune) bool { return !unicode.IsPrint(r) }):
+		return ErrInvalidName
+	case s.LeadTimeDays < 0 || s.LeadTimeDays > maxLeadTimeDays:
+		return ErrInvalidLeadTime
+	case s.ShippingFeeCents < 0 || s.ShippingFeeCents > maxCents:
+		return ErrInvalidShippingFee
+	case s.FreeShippingCents != nil && (*s.FreeShippingCents < 1 || *s.FreeShippingCents > maxCents):
+		return ErrInvalidFreeShipping
+	case checkedOn.Before(firstDay) || checkedOn.After(today):
+		return ErrInvalidCheckedOn
+	}
 	_, err := pool.Exec(ctx, `INSERT INTO suppliers
 		(id, name, lead_time_days, free_shipping_cents, shipping_fee_cents, terms_checked_on)
 		VALUES ($1, $2, $3, $4, $5, $6)
