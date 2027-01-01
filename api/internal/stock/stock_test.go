@@ -39,3 +39,26 @@ func TestAlertPointIsTheLargerOfTheReorderPointAndBookedUsePlusSafetyStock(t *te
 		}
 	}
 }
+
+func TestItemIsLowWhenItsPositionIsAtOrBelowItsAlertPoint(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name   string
+		levels stock.Levels
+		want   bool
+	}{
+		{"at the alert point", stock.Levels{OnHand: 5, ReorderPoint: 5}, true},
+		{"one above", stock.Levels{OnHand: 6, ReorderPoint: 5}, false},
+		{"one below", stock.Levels{OnHand: 4, ReorderPoint: 5}, true},
+		{"enough on order", stock.Levels{OnHand: 2, OnOrder: 5, ReorderPoint: 5}, false},
+		{"not enough on order", stock.Levels{OnHand: 2, OnOrder: 3, ReorderPoint: 5}, true},
+		{"Acetone", stock.Levels{OnHand: 700, ReorderPoint: 640, SafetyStock: 210, BookedUse: 570}, true},
+		{"Wipes", stock.Levels{OnHand: 240, ReorderPoint: 150, SafetyStock: 50, BookedUse: 100}, false},
+		{"Base coat", stock.Levels{OnHand: 3, ReorderPoint: 2, SafetyStock: 1}, false},
+		{"Files", stock.Levels{OnHand: 70, ReorderPoint: 40, SafetyStock: 10, BookedUse: 20}, false},
+	} {
+		if got := test.levels.Low(); got != test.want {
+			t.Errorf("%s: got %t, want %t", test.name, got, test.want)
+		}
+	}
+}
