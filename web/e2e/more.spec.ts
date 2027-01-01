@@ -34,6 +34,7 @@ test("More lists the other screens, and leads back to the list", async ({ page }
     ["VAT", "The estimate for a month"],
     ["Workers", "Employees, chair renters and percentages"],
     ["Inventory", "What you have, and what is running low"],
+    ["Low stock", "What is running low, shop by shop"],
     ["Suppliers", "Where you order, delivery days and shipping"],
     ["Archive", "Workers who have left, by year"],
   ] as const) {
@@ -106,7 +107,7 @@ test("each dividing line has the same space above and below it", async ({ page }
       return [above, below];
     });
   })()`);
-  expect(spaces).toHaveLength(5);
+  expect(spaces).toHaveLength(6);
   // The line itself takes a pixel.
   for (const [above = 0, below = 0] of spaces) {
     expect(Math.abs(above - below)).toBeLessThanOrEqual(1);

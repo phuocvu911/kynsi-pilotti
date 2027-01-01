@@ -28,6 +28,7 @@ const screens = [
   "VAT",
   "Workers",
   "Inventory",
+  "Low stock",
   "Suppliers",
   "Archive",
 ];
@@ -96,7 +97,7 @@ test("the sidebar lists every screen and opens each one", async ({ page }) => {
   // Sales is open already, so it comes last.
   for (const name of [...screens.slice(1), "Sales"]) {
     await sidebarLink(page, name).click();
-    await expect(page).toHaveURL(new RegExp(`#${name.toLowerCase()}$`));
+    await expect(page).toHaveURL(new RegExp(`#${name.toLowerCase().replace(" ", "-")}$`));
     await expect(title(page, name)).toBeFocused();
     await expect(currentLinks(page)).toHaveText([name]);
     await expect(sidebarLink(page, name)).toHaveAttribute("aria-current", "page");
