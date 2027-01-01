@@ -71,7 +71,7 @@ export type CountState = { count: number; failed: boolean; sending: boolean };
 
 // What the screen does about an answer.
 interface Screen {
-  onSaved: (item: Item, count: number) => void;
+  onSaved: (item: Item, count: number, alertPoint: number | null) => void;
   onFailed: (item: Item) => void;
   onLoginEnded: () => void;
 }
@@ -131,7 +131,8 @@ async function send(id: string) {
     screen?.onLoginEnded();
     return;
   }
-  if (result === "ok") screen?.onSaved(item, count);
+  const saved = typeof result === "object";
+  if (saved) screen?.onSaved(item, count, result.alertPoint);
   // Still waiting for more taps.
   if (entry.timer !== undefined) return publish();
   if (entry.count !== count) {
@@ -139,7 +140,7 @@ async function send(id: string) {
     if (held) publish();
     return send(id);
   }
-  if (result === "ok") entries.delete(id);
+  if (saved) entries.delete(id);
   else {
     entry.failed = true;
     screen?.onFailed(item);

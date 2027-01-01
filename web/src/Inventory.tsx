@@ -16,8 +16,8 @@ const groups: { kind: ItemKind; title: string }[] = [
   { kind: "lasts", title: "Lasts" },
 ];
 
-const isLow = ({ kind, count, warnAt }: Item) =>
-  kind === "usedUp" && warnAt !== null && count <= warnAt;
+// Only what is used up has an alert point. Checked here too, as the count changes with each tap.
+const isLow = ({ count, alertPoint }: Item) => alertPoint !== null && count <= alertPoint;
 
 const counts = new Intl.NumberFormat("fi-FI");
 const formatCount = (count: number) => counts.format(count);
@@ -61,10 +61,10 @@ export function Inventory({
   }, [focus]);
 
   const { counts, change, sendNow, sendWaiting, refresh, forget } = useCounts({
-    onSaved: ({ id, name }, count) => {
+    onSaved: ({ id, name }, count, alertPoint) => {
       setItems((previous) =>
         typeof previous === "object"
-          ? previous.map((item) => (item.id === id ? { ...item, count } : item))
+          ? previous.map((item) => (item.id === id ? { ...item, count, alertPoint } : item))
           : previous,
       );
       if (retried.current.delete(id)) setAnnouncement(`${name} is saved`);
@@ -378,7 +378,7 @@ function ItemRow({
           <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
           <span className="font-semibold">Low</span>{" "}
           <span className="text-sm text-muted-foreground">
-            Warns at {formatCount(item.warnAt ?? 0)}
+            Warns at {formatCount(item.alertPoint ?? 0)}
           </span>
         </p>
       )}

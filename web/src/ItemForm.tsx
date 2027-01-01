@@ -123,7 +123,7 @@ export function ItemForm({
     setSaving(false);
     onSendingChange(false);
     if (result === "loggedOut") onLoginEnded();
-    else if (result === "ok") onSaved({ id, ...values });
+    else if (typeof result === "object") onSaved({ id, ...values, ...result });
     else if (result === "failed") {
       setUnanswered(true);
       setError({
