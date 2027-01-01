@@ -30,8 +30,9 @@ type Bundle struct {
 	TotalCents          int64
 }
 
-// NewBundle is the bundle for a supplier's items, each group in their order. The shipping limit is
-// the items' sum from which shipping is free.
+// NewBundle is the bundle for a supplier's items, each group in their order, and false when none of
+// them is low. Shipping is free when the items cost at least freeShippingCents, and never when it is
+// nil.
 func NewBundle(items []BundleItem, shippingFeeCents int64, freeShippingCents *int64) (Bundle, bool) {
 	b := Bundle{NeededNow: []BundleLine{}, WorthAdding: []BundleLine{}}
 	for _, item := range items {
@@ -47,6 +48,9 @@ func NewBundle(items []BundleItem, shippingFeeCents int64, freeShippingCents *in
 		} else {
 			b.WorthAdding = append(b.WorthAdding, line)
 		}
+	}
+	if len(b.NeededNow) == 0 {
+		return Bundle{}, false
 	}
 	if freeShippingCents == nil || b.ItemsCents < *freeShippingCents {
 		b.ShippingCents = shippingFeeCents
