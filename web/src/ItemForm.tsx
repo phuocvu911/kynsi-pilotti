@@ -44,7 +44,8 @@ export function ItemForm({
   const [initial] = useState(() => ({
     name: item?.name ?? "",
     kind: item?.kind ?? "",
-    count: item ? String(item.count) : "",
+    // Below zero is a number that nobody can have counted.
+    count: item && item.count >= 0 ? String(item.count) : "",
     warnAt: item?.warnAt == null ? "" : String(item.warnAt),
   }));
   const [typed, setTyped] = useState(initial);

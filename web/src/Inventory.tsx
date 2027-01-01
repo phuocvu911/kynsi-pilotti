@@ -44,6 +44,8 @@ export function Inventory({
   const sectionRef = useRef<HTMLElement>(null);
   // For screen readers, which are not told about the numbers themselves.
   const [announcement, setAnnouncement] = useState("");
+  // The item whose row opened the recount window.
+  const [recountAt, setRecountAt] = useState<string>();
   // The items whose counts the recount window has sent.
   const recounting = useRef<string[]>([]);
   // The items whose "Try again" was pressed.
@@ -147,6 +149,11 @@ export function Inventory({
         form === "new" ? "add-item" : form === "recount" ? "recount" : `change-${form}`;
       load();
     }
+  }
+
+  function openRecount(at?: string) {
+    setRecountAt(at);
+    toggle("recount");
   }
 
   function handleSaved(saved: Item) {
@@ -271,7 +278,7 @@ export function Inventory({
                 disabled={sending}
                 focusableWhenDisabled
                 className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50 lg:w-auto lg:self-start lg:px-6"
-                onClick={() => toggle("recount")}
+                onClick={() => openRecount()}
               >
                 <ClipboardList aria-hidden="true" className="size-5" />
                 Recount
@@ -317,6 +324,7 @@ export function Inventory({
                               removing={removing === item.id}
                               notRemoved={notRemoved.has(item.id)}
                               onToggle={() => toggle(item.id)}
+                              onRecount={() => openRecount(item.id)}
                               onRemove={() => void handleRemove(item)}
                             />
                           ))}
@@ -356,12 +364,16 @@ export function Inventory({
           busy={sending}
           onClose={() => toggle("recount")}
           returnFocus={() =>
-            formState === "unconfirmed" ? sectionRef.current : document.getElementById("recount")
+            formState === "unconfirmed"
+              ? sectionRef.current
+              : (document.getElementById(`recount-item-${recountAt}`) ??
+                document.getElementById("recount"))
           }
         >
           <RecountForm
             // In the order on screen.
             items={groups.flatMap(({ kind }) => shown.filter((item) => item.kind === kind))}
+            focusId={recountAt}
             sending={sending}
             onSendingChange={setSending}
             onStateChange={setFormState}
@@ -417,6 +429,7 @@ function ItemRow({
   removing,
   notRemoved,
   onToggle,
+  onRecount,
   onRemove,
 }: {
   item: Item;
@@ -431,6 +444,7 @@ function ItemRow({
   // Its removal got no answer, so saving it could bring it back.
   notRemoved: boolean;
   onToggle: () => void;
+  onRecount: () => void;
   onRemove: () => void;
 }) {
   const low = isLow(item);
@@ -450,6 +464,26 @@ function ItemRow({
             Warns at {formatCount(item.alertPoint ?? 0)}
           </span>
         </p>
+      )}
+      {item.count < 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="flex items-center gap-1.5 font-medium text-destructive">
+            <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+            Below zero. Recount it.
+          </p>
+          <Button
+            id={`recount-item-${item.id}`}
+            variant="outline"
+            aria-label={`Recount ${item.name}`}
+            aria-haspopup="dialog"
+            disabled={sending || notRemoved}
+            focusableWhenDisabled
+            className="ml-auto h-auto min-h-[48px] rounded-xl border-input bg-card px-4 text-base aria-disabled:opacity-50"
+            onClick={onRecount}
+          >
+            Recount
+          </Button>
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-[8px]">
         <div className="flex flex-wrap gap-[8px]">
@@ -495,7 +529,7 @@ function ItemRow({
           <Button
             variant="outline"
             aria-label={`One more ${item.name}`}
-            disabled={fixed || item.count >= maxCount}
+            disabled={fixed || item.count < 0 || item.count >= maxCount}
             focusableWhenDisabled
             className={stepClass}
             onClick={() => onStep(1)}

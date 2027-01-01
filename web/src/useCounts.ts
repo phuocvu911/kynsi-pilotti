@@ -211,6 +211,8 @@ export function useCounts({ onSaved, onFailed, onLoginEnded }: Screen) {
       const { id } = item;
       let entry = entries.get(id);
       const before = entry?.count ?? item.count;
+      // Counting on from below zero would save a number that nobody counted. It takes a recount.
+      if (before < 0) return;
       const count = Math.min(maxCount, Math.max(0, before + step));
       if (count === before) return;
       entry ??= { item, count, failed: false, sending: false };

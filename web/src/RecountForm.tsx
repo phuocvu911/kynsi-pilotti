@@ -25,6 +25,7 @@ interface Sent {
 // Several items counted in one go. What is left empty is not sent.
 export function RecountForm({
   items,
+  focusId,
   sending,
   onSendingChange,
   onStateChange,
@@ -35,6 +36,8 @@ export function RecountForm({
 }: {
   // With the counts on screen, used up first.
   items: Item[];
+  // The one to count first, instead of the first in the list.
+  focusId?: string;
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
   onStateChange: (state: FormState) => void;
@@ -57,6 +60,11 @@ export function RecountForm({
   const locked = sent !== null;
   const hasTyped = Object.values(typed).some((value) => value !== "");
   const state: FormState = locked ? "unconfirmed" : hasTyped ? "typed" : null;
+
+  // After the window has focused its first field.
+  useEffect(() => {
+    if (focusId) inputs.current.get(focusId)?.focus();
+  }, [focusId]);
 
   useEffect(() => {
     onStateChange(state);
