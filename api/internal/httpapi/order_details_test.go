@@ -114,7 +114,7 @@ func TestOrderDetailsAreStoredAndReplaced(t *testing.T) {
 	api.wantOrderDetails("null")
 
 	api.saveOrderDetails(orderDetails1, details)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"low":false,"orderDetails":` + details + `}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"alertPoint":3,"low":false,"orderDetails":` + details + `}]}`)
 
 	// All are replaced, and the gel system may be left out. Sending it again changes nothing.
 	const changed = `{"supplierId":"` + supplier2ID + `","safetyStock":0,"canOrderPoint":5,"targetLevel":30,"packSize":1,"packPriceCents":0,"flammable":false}`
@@ -222,7 +222,7 @@ func TestOrderDetailsAreCleared(t *testing.T) {
 	api.wantOrderDetails("null")
 	api.wantCleared(item1ID)
 	// The reorder point stays.
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"low":false,"orderDetails":null}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"alertPoint":3,"low":false,"orderDetails":null}]}`)
 	api.wantMovements(item1ID, "stocktake 12 counted 12")
 
 	const noItem = `{"error":"there is no such item"}`
