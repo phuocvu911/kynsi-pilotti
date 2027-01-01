@@ -932,7 +932,7 @@ export async function fetchSuppliers(
 export async function saveSupplier({
   id,
   ...values
-}: Supplier): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+}: Supplier): Promise<"ok" | "invalid" | "invalidName" | "nameTaken" | "loggedOut" | "failed"> {
   try {
     const response = await sendWithTimeout(`/api/suppliers/${id}`, {
       method: "PUT",
@@ -940,7 +940,11 @@ export async function saveSupplier({
       body: JSON.stringify(values),
     });
     if (response.status === 204) return "ok";
-    if (response.status === 400) return "invalid";
+    if (response.status === 400) {
+      // Only an answer about the name makes it certain which field is wrong.
+      const { error } = (await response.json()) as { error: string };
+      return error.startsWith("the name") ? "invalidName" : "invalid";
+    }
     if (response.status === 401) return "loggedOut";
     return response.status === 409 ? "nameTaken" : "failed";
   } catch {

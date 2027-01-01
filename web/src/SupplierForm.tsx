@@ -50,7 +50,7 @@ export function SupplierForm({
     checked: supplier?.termsCheckedOn ?? todayInFinland(),
   }));
   const [typed, setTyped] = useState(initial);
-  const [error, setError] = useState<{ text: string; field: Field } | null>(null);
+  const [error, setError] = useState<{ text: string; field?: Field } | null>(null);
   const refs = {
     name: useRef<HTMLInputElement>(null),
     days: useRef<HTMLInputElement>(null),
@@ -151,13 +151,18 @@ export function SupplierForm({
     if (result === "ok") return onSaved(sent);
     // The server has answered that it did not save it.
     setUnconfirmed(null);
-    refuse(
-      "name",
-      result === "nameTaken"
-        ? `There is already a supplier called ${sent.name}.`
-        : "The name has a character that can’t be saved.",
-    );
+    if (result === "nameTaken") refuse("name", `There is already a supplier called ${sent.name}.`);
+    else if (result === "invalidName") {
+      refuse("name", "The name has a character that can’t be saved.");
+    } else setError({ text: "Not saved. Check what you typed, and the day your device shows." });
   }
+
+  // Their hints, which stay beside an error.
+  const hinted: Partial<Record<Field, boolean>> = { days: true, fee: true, freeFrom: true };
+  const describedBy = (key: Field) =>
+    [error?.field === key && `${formId}-error`, hinted[key] && `${formId}-${key}-hint`]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
   const field = (key: Field) => ({
     ref: refs[key],
@@ -170,15 +175,16 @@ export function SupplierForm({
     readOnly: locked,
     autoComplete: "off",
     "aria-invalid": error?.field === key,
-    "aria-describedby": error?.field === key ? `${formId}-error` : undefined,
+    "aria-describedby": describedBy(key),
   });
   // Read-only, not disabled, so that a screen reader can still read the fields.
   const fieldClass = cn(inputClass, "read-only:border-dashed read-only:bg-secondary");
   const numberClass = cn(fieldClass, "text-right tabular-nums");
   const suffixClass =
     "pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-muted-foreground";
-  const errorFor = (key: Field) =>
-    error?.field === key && <ErrorMessage id={`${formId}-error`}>{error.text}</ErrorMessage>;
+  const errorFor = (key?: Field) =>
+    error &&
+    error.field === key && <ErrorMessage id={`${formId}-error`}>{error.text}</ErrorMessage>;
 
   return (
     <form
@@ -197,29 +203,41 @@ export function SupplierForm({
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${formId}-days`}>Delivery time in days</Label>
         <Input {...field("days")} inputMode="numeric" className={numberClass} />
-        <p className="text-sm text-muted-foreground">From your order until it arrives.</p>
+        <p id={`${formId}-days-hint`} className="text-sm text-muted-foreground">
+          From your order until it arrives.
+        </p>
         {errorFor("days")}
       </div>
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${formId}-fee`}>Shipping fee</Label>
+        <Label htmlFor={`${formId}-fee`}>
+          Shipping fee
+          {/* The sign in the field is not read out. */}
+          <span className="sr-only"> in euros</span>
+        </Label>
         <div className="relative">
           <Input {...field("fee")} inputMode="decimal" className={cn(numberClass, "pr-9")} />
           <span aria-hidden="true" className={suffixClass}>
             €
           </span>
         </div>
-        <p className="text-sm text-muted-foreground">With VAT.</p>
+        <p id={`${formId}-fee-hint`} className="text-sm text-muted-foreground">
+          With VAT.
+        </p>
         {errorFor("fee")}
       </div>
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${formId}-freeFrom`}>Free shipping from</Label>
+        <Label htmlFor={`${formId}-freeFrom`}>
+          Free shipping from
+          {/* The sign in the field is not read out. */}
+          <span className="sr-only"> in euros</span>
+        </Label>
         <div className="relative">
           <Input {...field("freeFrom")} inputMode="decimal" className={cn(numberClass, "pr-9")} />
           <span aria-hidden="true" className={suffixClass}>
             €
           </span>
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p id={`${formId}-freeFrom-hint`} className="text-sm text-muted-foreground">
           With VAT. Leave empty if shipping is never free.
         </p>
         {errorFor("freeFrom")}
@@ -241,6 +259,7 @@ export function SupplierForm({
         )}
         {errorFor("checked")}
       </div>
+      {errorFor()}
       {unconfirmed && !saving && (
         <ErrorMessage>
           Could not confirm that this is saved. Try again before you change anything.
