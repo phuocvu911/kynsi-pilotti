@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
 import {
   fetchSuppliers,
+  removeOrderDetails,
   saveOrderDetails,
   type Item,
   type OrderDetails,
@@ -37,7 +38,8 @@ export function OrderDetailsForm({
   sending: boolean;
   onSendingChange: (sending: boolean) => void;
   onStateChange: (state: FormState) => void;
-  onSaved: () => void;
+  // Saved, or removed.
+  onSaved: (removed: boolean) => void;
   // The item has been removed elsewhere.
   onGone: (item: { id: string; name: string }) => void;
   onLoginEnded: () => void;
@@ -119,23 +121,34 @@ export function OrderDetailsForm({
     };
   }
 
-  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (sending) return;
-    const details = read();
-    if (!details) return;
+  // Sends the details, or "remove" to take them away.
+  async function send(what: OrderDetails | "remove") {
     setSaving(true);
     onSendingChange(true);
     await changesAnswered();
     // The owner has left the screen meanwhile.
     if (!formRef.current) return;
-    const result = await track(saveOrderDetails(item.id, details));
+    const result = await track(
+      what === "remove" ? removeOrderDetails(item.id) : saveOrderDetails(item.id, what),
+    );
     if (!formRef.current) return;
     setSaving(false);
     onSendingChange(false);
     if (result === "loggedOut") onLoginEnded();
     else if (result === "gone") onGone(item);
-    else if (result === "ok") onSaved();
+    else if (result === "ok") onSaved(what === "remove");
+  }
+
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending) return;
+    const details = read();
+    if (details) void send(details);
+  }
+
+  function handleRemove() {
+    if (sending || !confirm(`Remove the order details of ${item.name}?`)) return;
+    void send("remove");
   }
 
   const hintId = (key: string) => `${formId}-${key}-hint`;
@@ -173,7 +186,7 @@ export function OrderDetailsForm({
       aria-label={`Ordering ${item.name}`}
       noValidate
       className="flex flex-col gap-4"
-      onSubmit={(event) => void handleSubmit(event)}
+      onSubmit={handleSubmit}
     >
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${formId}-supplierId`}>Supplier</Label>
@@ -246,6 +259,18 @@ export function OrderDetailsForm({
       >
         {saving ? "Sending…" : "Save"}
       </Button>
+      {item.orderDetails && (
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={sending}
+          focusableWhenDisabled
+          className="h-auto min-h-11 w-full rounded-xl py-2 text-base whitespace-normal text-destructive aria-disabled:opacity-50"
+          onClick={handleRemove}
+        >
+          Remove order details
+        </Button>
+      )}
     </form>
   );
 }

@@ -229,9 +229,13 @@ export function Inventory({
   }
 
   // The alert point may be another now, and only the server works it out.
-  function handleOrdered(item: Item) {
+  function handleOrdered(item: Item, removed: boolean) {
     setOpenForm(null);
-    setDone({ title: "Saved, looking good!", text: item.name });
+    setDone(
+      removed
+        ? { title: "Removed", text: `Order details of ${item.name}`, plain: true }
+        : { title: "Saved, looking good!", text: item.name },
+    );
     focusAfterLoad.current = orderForm(item.id);
     load();
   }
@@ -501,7 +505,7 @@ export function Inventory({
             sending={sending}
             onSendingChange={setSending}
             onStateChange={setFormState}
-            onSaved={() => handleOrdered(ordering)}
+            onSaved={(removed) => handleOrdered(ordering, removed)}
             onGone={handleFormGone}
             onLoginEnded={onLoginEnded}
           />

@@ -919,6 +919,21 @@ export async function saveOrderDetails(
   }
 }
 
+export async function removeOrderDetails(
+  id: string,
+): Promise<"ok" | "gone" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/inventory/${id}/order-details`, {
+      method: "DELETE",
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 404) return "gone";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
 // Stores what the owner counted. A key is applied once, so sending it again after a lost answer
 // counts nothing twice.
 export async function recountItem(
