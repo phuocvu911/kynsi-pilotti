@@ -54,10 +54,10 @@ func saveItem(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 			}
 			body.Item.Unit = *body.Unit
 		}
-		err := inventory.Save(r.Context(), db, body.Item, now())
+		alertPoint, err := inventory.Save(r.Context(), db, body.Item, now())
 		switch {
 		case err == nil:
-			w.WriteHeader(http.StatusNoContent)
+			writeJSON(w, http.StatusOK, map[string]*int{"alertPoint": alertPoint})
 		case errors.Is(err, inventory.ErrInvalidName), errors.Is(err, inventory.ErrInvalidKind),
 			errors.Is(err, inventory.ErrInvalidUnit), errors.Is(err, inventory.ErrInvalidCount),
 			errors.Is(err, inventory.ErrInvalidReorderPoint), errors.Is(err, inventory.ErrNoReorderPoint):
