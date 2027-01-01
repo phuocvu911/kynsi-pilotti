@@ -42,15 +42,6 @@ export function Suppliers({
   const savedRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
-  // The button to give the focus again if loading the list again moves it off.
-  const focusAfterLoad = useRef<string | null>(null);
-
-  useEffect(() => {
-    const id = focusAfterLoad.current;
-    if (!id) return;
-    if (document.activeElement === document.body) document.getElementById(id)?.focus();
-  }, [suppliers]);
-
   useEffect(() => {
     const controller = new AbortController();
     // Not before a change is answered, or the list could show what was there before it.
@@ -104,7 +95,6 @@ export function Suppliers({
     setOpenForm(null);
     // A change's window gives the focus back to the row. A new supplier's form is just gone.
     if (isNew) addRef.current?.focus();
-    focusAfterLoad.current = isNew ? null : `change-${saved.id}`;
     reload();
   }
 
@@ -113,7 +103,6 @@ export function Suppliers({
     setSending(true);
     setDone(null);
     setNotDeleted(null);
-    focusAfterLoad.current = null;
     const result = await track(deleteSupplier(id));
     // The owner has left the screen meanwhile.
     if (!savedRef.current) return;
@@ -134,10 +123,7 @@ export function Suppliers({
     sending,
     onSendingChange: setSending,
     onSaved: handleSaved,
-    onSent: () => {
-      if (changing) focusAfterLoad.current = `change-${changing.id}`;
-      reload();
-    },
+    onSent: reload,
     onUnsavedChange,
     onLoginEnded,
   };
