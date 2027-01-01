@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, openScreen, popupMessage, startFresh } from "./test-app.ts";
+import { largeWideText, logIn, openScreen, popupMessage, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -433,4 +433,24 @@ test("a recount keeps the other numbers when an item is removed elsewhere", asyn
   await expect(row(page, "Paper towels")).toHaveCount(0);
   await expect(row(page, "Files")).toBeVisible();
   expect(await savedCounts(page)).toEqual({ "Gel polish": 3, Scissors: 6, Files: 2 });
+});
+
+test("the window fits a narrow phone with large, wide text", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openInventory(page, { ...gel, name: "Gel polish, rose pink" });
+  await waste(page, 1, 20);
+  await page.reload();
+  await page.addStyleTag({ content: largeWideText });
+  await page.getByRole("button", { name: "Recount Gel polish, rose pink" }).click();
+  await loseRecounts(page, 1, false);
+  await typed(page, "Gel polish, rose pink").fill("100000");
+  await saveCounts(page).click();
+  await expect(tryAgain(page)).toBeVisible();
+  // Neither the page nor the window scrolls sideways.
+  expect(
+    await page.evaluate(`(() => {
+      const window = document.querySelector("dialog");
+      return [document.documentElement.scrollWidth, window.scrollWidth - window.clientWidth];
+    })()`),
+  ).toEqual([360, 0]);
 });
