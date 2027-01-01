@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { changesAnswered, maxCount, track } from "@/useCounts";
+import { changesAnswered, inputToCount, track } from "@/useCounts";
 
 const maxNameLength = 100;
 
@@ -21,12 +21,6 @@ type Field = "name" | "kind" | "count" | "warnAt";
 
 // What would be lost by leaving the form: something typed, or a save that may or may not be done.
 export type FormState = "typed" | "unconfirmed" | null;
-
-// Reads 1310 or 1 310. Anything else is null, such as 1,5.
-function inputToCount(text: string): number | null {
-  const digits = text.replaceAll(/\s/g, "");
-  return /^\d+$/.test(digits) && Number(digits) <= maxCount ? Number(digits) : null;
-}
 
 // A new item, or the changes to one.
 export function ItemForm({
@@ -123,7 +117,8 @@ export function ItemForm({
     setSaving(false);
     onSendingChange(false);
     if (result === "loggedOut") onLoginEnded();
-    else if (typeof result === "object") onSaved({ id, ...values, ...result });
+    else if (typeof result === "object")
+      onSaved({ id, unit: item?.unit ?? "pieces", ...values, ...result });
     else if (result === "failed") {
       setUnanswered(true);
       setError({

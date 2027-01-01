@@ -1,15 +1,23 @@
-import { CircleAlert, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { CircleAlert, ClipboardList, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { fetchItems, removeItem, type Item, type ItemKind } from "@/api";
 import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/ErrorMessage";
 import { FormDialog } from "@/FormDialog";
 import { ItemForm, type FormState } from "@/ItemForm";
+import { RecountForm } from "@/RecountForm";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { SavedPopup, type Saved } from "@/SavedPopup";
 import { ScreenHeading } from "@/ScreenHeading";
-import { maxCount, readyToLoad, sendAfterChanges, useCounts, type CountState } from "@/useCounts";
+import {
+  formatCount,
+  maxCount,
+  readyToLoad,
+  sendAfterChanges,
+  useCounts,
+  type CountState,
+} from "@/useCounts";
 
 const groups: { kind: ItemKind; title: string }[] = [
   { kind: "usedUp", title: "Used up" },
@@ -19,9 +27,6 @@ const groups: { kind: ItemKind; title: string }[] = [
 // Only what is used up has an alert point. Checked here too, as the count changes with each tap.
 // The count is compared, as nothing can be on order yet.
 const isLow = ({ count, alertPoint }: Item) => alertPoint !== null && count <= alertPoint;
-
-const counts = new Intl.NumberFormat("fi-FI");
-const formatCount = (count: number) => counts.format(count);
 
 export function Inventory({
   focusOnOpen,
@@ -177,6 +182,25 @@ export function Inventory({
     }
   }
 
+  function handleCounted(id: string, count: number) {
+    setItems((previous) =>
+      typeof previous === "object"
+        ? previous.map((item) => (item.id === id ? { ...item, count } : item))
+        : previous,
+    );
+    // The recount is newer than a count that was tapped before.
+    forget(id);
+  }
+
+  function handleRecounted(saved: number) {
+    setOpenForm(null);
+    setDone({
+      title: "Saved, looking good!",
+      text: saved === 1 ? "1 item counted" : `${saved} items counted`,
+    });
+    setFocus({ id: "recount" });
+  }
+
   const formProps = {
     sending,
     onSendingChange: setSending,
@@ -230,6 +254,20 @@ export function Inventory({
               <p className={cn(cardClass, "lg:max-w-xl")}>
                 Add your first item to keep count of it here.
               </p>
+            )}
+            {shown.length > 0 && (
+              <Button
+                id="recount"
+                variant="outline"
+                aria-haspopup="dialog"
+                disabled={sending}
+                focusableWhenDisabled
+                className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50 lg:w-auto lg:self-start lg:px-6"
+                onClick={() => toggle("recount")}
+              >
+                <ClipboardList aria-hidden="true" className="size-5" />
+                Recount
+              </Button>
             )}
             {shown.length > 0 && (
               <div
@@ -304,6 +342,24 @@ export function Inventory({
         </p>
       </section>
       <SavedPopup ref={savedRef} message={done} />
+      {openForm === "recount" && (
+        <FormDialog
+          title="Recount"
+          busy={sending}
+          onClose={() => toggle("recount")}
+          returnFocus={() => document.getElementById("recount")}
+        >
+          <RecountForm
+            // In the order on screen.
+            items={groups.flatMap(({ kind }) => shown.filter((item) => item.kind === kind))}
+            sending={sending}
+            onSendingChange={setSending}
+            onCounted={handleCounted}
+            onDone={handleRecounted}
+            onLoginEnded={onLoginEnded}
+          />
+        </FormDialog>
+      )}
       {changing && (
         <FormDialog
           key={changing.id}

@@ -6,6 +6,15 @@ const tapPause = 500;
 
 export const maxCount = 100_000;
 
+const numbers = new Intl.NumberFormat("fi-FI");
+export const formatCount = (count: number) => numbers.format(count);
+
+// Reads 1310 or 1 310. Anything else is null, such as 1,5.
+export function inputToCount(text: string): number | null {
+  const digits = text.replaceAll(/\s/g, "");
+  return /^\d+$/.test(digits) && Number(digits) <= maxCount ? Number(digits) : null;
+}
+
 // The changes that are on their way. A list is loaded only after they have answered, or it could
 // show what was there before them.
 const onTheirWay = new Set<Promise<unknown>>();
