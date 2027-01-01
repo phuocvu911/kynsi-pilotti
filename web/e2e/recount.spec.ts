@@ -544,3 +544,44 @@ test("a new item removed before it is sent again closes its form", async ({ page
   await expect(page.getByLabel("Name", { exact: true })).toBeEditable();
   await expect(page.getByRole("button", { name: "Save item" })).toBeEnabled();
 });
+
+// A tapped count that gets no answer, so that its row offers to send it again.
+async function loseTap(page: Page, name: string) {
+  await page.route("**/api/inventory/*", (route) => route.abort());
+  await row(page, name)
+    .getByRole("button", { name: `One more ${name}` })
+    .click();
+  await expect(row(page, name)).toContainText("Not saved");
+  await page.unroute("**/api/inventory/*");
+}
+
+const tapAgain = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Try again to save ${name}` });
+
+test("a recount replaces a tapped count that was not saved", async ({ page }) => {
+  await openInventory(page, gel);
+  await loseTap(page, "Gel polish");
+  await recount(page).click();
+  await typed(page, "Gel polish").fill("3");
+  await saveCounts(page).click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(count(page, "Gel polish")).toHaveText("3");
+  await expect(row(page, "Gel polish")).not.toContainText("Not saved");
+  await expect(tapAgain(page, "Gel polish")).toHaveCount(0);
+});
+
+test("leaving an unanswered recount drops a tapped count from before it", async ({ page }) => {
+  await openInventory(page, gel);
+  await loseTap(page, "Gel polish");
+  await loseRecounts(page, 1, true);
+  await recount(page).click();
+  await typed(page, "Gel polish").fill("3");
+  await saveCounts(page).click();
+  await expect(typedRow(page, "Gel polish")).toContainText("Not saved");
+  page.once("dialog", (question) => void question.accept());
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+
+  await expect(count(page, "Gel polish")).toHaveText("3");
+  await expect(tapAgain(page, "Gel polish")).toHaveCount(0);
+});
