@@ -4,7 +4,9 @@ import {
   logIn,
   logOut,
   openScreen,
+  outsidePopup,
   owner,
+  popupMessage,
   startFresh,
   wideWindow,
 } from "./test-app.ts";
@@ -432,7 +434,10 @@ const usedUp = (page: Page) => page.getByRole("radio", { name: "Used up, such as
 const lasts = (page: Page) => page.getByRole("radio", { name: "Lasts, such as scissors" });
 const save = (page: Page) => page.getByRole("button", { name: "Save item" });
 const cancel = (page: Page) => page.getByRole("button", { name: "Cancel" });
-const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
+const added = "All done, it’s in!";
+const changed = "Saved, looking good!";
+// What a screen reader gets of the pop-up, line by line.
+const messageLines = (page: Page) => popupMessage(page).getByRole("paragraph");
 
 async function savedItems(page: Page) {
   const response = await page.request.get("/api/inventory");
@@ -450,7 +455,7 @@ test("the owner adds an item of each kind", async ({ page }) => {
   await warnField(page).fill("5");
   await save(page).click();
 
-  await expect(status(page, "Nail tips is added.")).toBeVisible();
+  await expect(messageLines(page)).toHaveText([added, "Nail tips"]);
   await expect(add(page)).toBeFocused();
   await expect(row(page, "Nail tips")).toContainText("Warns at 5");
   await expect(save(page)).toHaveCount(0);
@@ -519,7 +524,7 @@ test("the owner changes an item, and its kind both ways", async ({ page }) => {
   await save(page).click();
   await expect(group(page, "Lasts").getByRole("heading")).toHaveText(["Gel polish"]);
   await expect(change(page, "Gel polish")).toBeFocused();
-  await expect(status(page, "Gel polish is saved.")).toBeVisible();
+  await expect(messageLines(page)).toHaveText([changed, "Gel polish"]);
   await expect(more(page, "Gel polish")).toBeEnabled();
   expect(await savedItems(page)).toEqual([
     { name: "Gel polish", kind: "lasts", count: 14, warnAt: null },
@@ -641,7 +646,7 @@ test("an item changed while its count is being saved is sent after it", async ({
   expect(sent).toEqual(["save 15"]);
 
   release();
-  await expect(status(page, "Gel polish is saved.")).toBeVisible();
+  await expect(messageLines(page)).toHaveText([changed, "Gel polish"]);
   await expect(count(page, "Gel polish")).toHaveText("20");
   expect(sent).toEqual(["save 15", "save 16", "save 20"]);
   expect(await savedCounts(page)).toEqual({ "Gel polish": 20 });
@@ -659,7 +664,7 @@ test("a form is saved also when the count before it got no answer", async ({ pag
   await save(page).click();
 
   release((route) => route.abort());
-  await expect(status(page, "Gel polish is saved.")).toBeVisible();
+  await expect(messageLines(page)).toHaveText([changed, "Gel polish"]);
   await expect(count(page, "Gel polish")).toHaveText("20");
   await expect(row(page, "Gel polish")).not.toContainText("Not saved");
   expect(sent).toEqual(["save 15", "save 20"]);
@@ -729,7 +734,8 @@ test("an item removed while its count is being saved stays removed", async ({ pa
   expect(sent).toEqual(["save 15"]);
 
   release();
-  await expect(status(page, "Gel polish is removed.")).toBeFocused();
+  await expect(messageLines(page)).toHaveText(["Removed", "Gel polish"]);
+  await expect(popupMessage(page)).toBeFocused();
   await expect(row(page, "Gel polish")).toHaveCount(0);
   expect(sent).toEqual(["save 15", "save 16", "remove"]);
   expect(await savedItems(page)).toEqual([]);
@@ -747,7 +753,8 @@ test("removing an item asks first", async ({ page }) => {
     void dialog.accept();
   });
   await remove(page, "Gel polish").click();
-  await expect(status(page, "Gel polish is removed.")).toBeFocused();
+  await expect(messageLines(page)).toHaveText(["Removed", "Gel polish"]);
+  await expect(popupMessage(page)).toBeFocused();
   await expect(row(page, "Gel polish")).toHaveCount(0);
   await expect(page.getByText("Add your first item")).toBeVisible();
   expect(question).toBe("Remove Gel polish?");
@@ -773,7 +780,8 @@ test("a removal without an answer can be repeated, and counts 404 as removed", a
   const answer = page.waitForResponse((response) => response.request().method() === "DELETE");
   await remove(page, "Gel polish").click();
   expect((await answer).status()).toBe(404);
-  await expect(status(page, "Gel polish is removed.")).toBeFocused();
+  await expect(messageLines(page)).toHaveText(["Removed", "Gel polish"]);
+  await expect(popupMessage(page)).toBeFocused();
   await expect(row(page, "Gel polish")).toHaveCount(0);
 });
 
@@ -917,7 +925,7 @@ for (const { what, arrives } of [
     await page.unroute("**/api/inventory/*");
     await tryAgain(page).click();
 
-    await expect(status(page, "Scissors is added.")).toBeVisible();
+    await expect(messageLines(page)).toHaveText([added, "Scissors"]);
     await expect(row(page, "Scissors")).toBeVisible();
     expect(sent).toHaveLength(3);
     expect(new Set(sent).size).toBe(1);
@@ -1537,4 +1545,120 @@ test("an answer that finds the login ended does not take over another screen", a
   await page.getByRole("link", { name: "Inventory", exact: true }).click();
   await logInAgain(page);
   await expectNotSaved(page, "Gel polish", "15");
+});
+
+const popup = (page: Page) => page.getByTestId("saved-popup");
+const card = (page: Page) => page.getByRole("region", { name: "Inventory" });
+const cardHeight = async (page: Page) => (await card(page).boundingBox())!.height;
+const scrollY = (page: Page) => page.evaluate<number>("scrollY");
+
+// From here on time passes only when the test says so.
+async function pauseClock(page: Page) {
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 60_000);
+}
+
+// Holds the changes to the inventory back until let go.
+async function holdChanges(page: Page) {
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  return letGo;
+}
+
+// Enough items that the page can be scrolled.
+const many = ["Brushes", "Cotton pads", "Files", "Gel polish", "Lamps", "Masks", "Towels"].map(
+  (name) => ({ name, count: 4 }),
+);
+
+// The pop-up shows for 1 second, and the message stays for screen readers. Nothing moves.
+async function expectPopupForASecond(page: Page, title: string, name: string) {
+  await expect(popup(page)).toContainText(title);
+  await expect(popup(page)).toContainText(name);
+  const scrolled = await scrollY(page);
+  const during = await cardHeight(page);
+  await page.clock.runFor(900);
+  await expect(popup(page)).toBeVisible();
+  await page.clock.runFor(200);
+  await expect(popup(page)).toBeHidden();
+  await expect(messageLines(page)).toHaveText([title, name]);
+  expect(await cardHeight(page)).toBe(during);
+  expect(await scrollY(page)).toBe(scrolled);
+}
+
+test("a new item is confirmed in a pop-up for 1 second", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await openInventory(page, ...many);
+  await add(page).click();
+  await nameField(page).fill("Nail tips");
+  await lasts(page).check();
+  await countField(page).fill("3");
+  const letGo = await holdChanges(page);
+  await save(page).click();
+  await pauseClock(page);
+  letGo();
+
+  await expect(popup(page).locator("svg")).toHaveCount(1);
+  await expect(add(page)).toBeFocused();
+  await expect(add(page)).toBeInViewport();
+  await expectPopupForASecond(page, added, "Nail tips");
+  await expect(add(page)).toBeFocused();
+});
+
+test("a changed item is confirmed in a pop-up for 1 second", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await openInventory(page, ...many);
+  await change(page, "Gel polish").click();
+  await countField(page).fill("6");
+  const scrolled = await scrollY(page);
+  expect(scrolled).toBeGreaterThan(0);
+  const letGo = await holdChanges(page);
+  await save(page).click();
+  await pauseClock(page);
+  letGo();
+
+  await expect(popup(page).locator("svg")).toHaveCount(1);
+  await expect(change(page, "Gel polish")).toBeFocused();
+  expect(await scrollY(page)).toBe(scrolled);
+  await expectPopupForASecond(page, changed, "Gel polish");
+  await expect(change(page, "Gel polish")).toBeFocused();
+});
+
+test("a removed item is confirmed in a pop-up for 1 second", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await openInventory(page, ...many);
+  await remove(page, "Gel polish").evaluate((button) => button.scrollIntoView({ block: "center" }));
+  const letGo = await holdChanges(page);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove(page, "Gel polish").click();
+  const scrolled = await scrollY(page);
+  expect(scrolled).toBeGreaterThan(0);
+  await pauseClock(page);
+  letGo();
+
+  await expect(popup(page).locator("svg")).toHaveCount(0);
+  await expect(popupMessage(page)).toBeFocused();
+  await expect(row(page, "Gel polish")).toHaveCount(0);
+  expect(await scrollY(page)).toBe(scrolled);
+  await expectPopupForASecond(page, "Removed", "Gel polish");
+  await expect(popupMessage(page)).toBeFocused();
+});
+
+test("a long name of a removed item stays inside the pop-up at 320 px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const name = "Gel".repeat(33) + "s";
+  await openInventory(page, { name, count: 4 });
+  await page.addStyleTag({ content: largeWideText });
+  const letGo = await holdChanges(page);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await remove(page, name).click();
+  await pauseClock(page);
+  letGo();
+  await expect(popup(page)).toContainText("Removed");
+  expect(await outsidePopup(page)).toEqual([]);
+  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
 });
