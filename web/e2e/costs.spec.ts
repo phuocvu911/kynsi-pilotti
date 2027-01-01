@@ -367,6 +367,9 @@ test("a cost moved to another month leaves the focus on the message", async ({ p
   await openCosts(page);
   await change(page);
   await fill(page, { day: "2027-01-05" });
+  // The clicks above sometimes scroll Gel's row off the screen. The browser would then rightly move
+  // scrollY when the row leaves the list.
+  await page.evaluate("scrollTo(0, 0)");
   const scrolled = await page.evaluate<number>("scrollY");
   await save(page);
   await expect(costs(page)).toHaveCount(6);
@@ -460,10 +463,12 @@ test("a removed cost is confirmed in a pop-up for 1 second", async ({ page }) =>
   await putPapers(page, "2027-02-08", 6, 3);
   await openCosts(page);
   await expect(costs(page)).toHaveCount(9);
-  await gelDots(page).evaluate((dots) => dots.scrollIntoView({ block: "center" }));
   const answer = await hold(page, "**/api/costs/*-*-*-*-*");
   page.once("dialog", (dialog) => void dialog.accept());
   await remove(page);
+  // Only now, as the clicks above scroll by varying amounts. With the row wholly above the screen,
+  // the browser would rightly move scrollY when it goes.
+  await gelDots(page).evaluate((dots) => dots.scrollIntoView({ block: "center" }));
   const scrolled = await page.evaluate<number>("scrollY");
   expect(scrolled).toBeGreaterThan(0);
   await pauseClock(page);
