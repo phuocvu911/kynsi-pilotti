@@ -25,7 +25,6 @@ Tests go only at seams Hoang has confirmed. For a new seam, propose it with what
 - **The Go HTTP API against real PostgreSQL**: login rules, amounts, database behaviour.
 - **One full run in a phone-sized browser**: log in, enter a day's sales, reload, see them saved. It lives in `web/e2e/`; each new screen extends it.
 - **A desktop-sized browser**: the sidebar and the layout from 1024 px wide, in `web/e2e/desktop.spec.ts`. It misses how it looks, and the forms, which are tested at phone size.
-
 - **The stock and bundle calculations, as pure Go functions**: wrong sums and limits. It misses database and locking errors.
 - **The scheduled jobs, with a fake clock and a fake mailer, against real PostgreSQL**: emails sent twice, missed or not retried. It misses real delivery.
 

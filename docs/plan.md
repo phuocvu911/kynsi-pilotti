@@ -83,16 +83,19 @@ The app is not deployed and the owner does not use it yet. So day 8 is fixes fro
 
 Hoang approved this on 2027-01-01. It is not part of version 1, and the day 8 fixes go first if the two compete. The owner approves every order, and places it with the supplier outside the app.
 
-An item is low when its position is at or below its alert point. `GLOSSARY.md` has the terms.
+A used up item is low when its position is at or below its alert point. `GLOSSARY.md` has the terms.
 
 | Subject | We build with |
 | --- | --- |
 | Bookings | The owner types how many of each service are booked on a day, then marks the day done. Nothing comes from Timma, and no customer data is stored |
-| Daily use | What services used in the last 28 days, divided by 28. Without any, it is unknown and sorts last |
+| Daily use | What services used in the last 28 days, divided by 28. Without any, it is unknown |
+| Days left | On hand divided by daily use. A bundle lists the fewest first and the unknown last |
+| Resolving an alert | On hand must be above the alert point, and at least the alert point plus 20% of it, rounded up |
+| Emails | One digest a day after 07:00 in Helsinki, grouped by supplier, and one at once when an item runs out before delivery. Nothing is sent when there is nothing to report |
 | Runs out before delivery | On hand is less than the booked use during the lead time, or the days left are fewer than the lead time |
 | Received, but still too low to resolve | The alert opens again |
 | Late order | It still counts in the position. Its alert opens again and asks the owner to receive or cancel the order |
-| Prices | Pack prices and the free-shipping limit include VAT. Receiving an order adds no cost, because the owner enters the receipt |
+| Prices | Pack prices and the free-shipping limit include VAT. Receiving an order adds no cost, because the owner enters the shop's receipt as a cost |
 | Removing an item | It is hidden, and its movements are kept |
 
 ## Not in version 1
