@@ -43,6 +43,9 @@ func NewBundle(items []BundleItem, shippingFeeCents int64, freeShippingCents *in
 		// An order that stops at the alert point would leave the item low.
 		level := max(item.TargetLevel, item.AlertPoint()+1)
 		packs := packsToFill(level-item.Position(), item.PackSize)
+		if packs == 0 {
+			continue
+		}
 		line := BundleLine{ID: item.ID, Packs: packs, CostCents: int64(packs) * item.PackPriceCents}
 		b.ItemsCents += line.CostCents
 		if low {
