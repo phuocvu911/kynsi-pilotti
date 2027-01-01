@@ -332,3 +332,32 @@ test("a window with nothing changed closes without a question", async ({ page })
   await expect(changeButton(page, "Tukku")).toBeFocused();
   expect(asked).toBe(false);
 });
+
+test("a failed load is said, and can be tried again", async ({ page }) => {
+  await page.route("**/api/suppliers", (route) => route.abort());
+  await openScreen(page, "Suppliers");
+  await expect(page.getByRole("alert")).toContainText("The suppliers can’t be shown right now.");
+
+  await page.unroute("**/api/suppliers");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Add the first shop you order from")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Suppliers" })).toBeFocused();
+});
+
+test("a list that can't be loaded again after a save stays, and says it may be old", async ({
+  page,
+}) => {
+  await openSuppliers(page, {});
+  await expect(row(page, "Tukku")).toBeVisible();
+  await page.route("**/api/suppliers", (route) => route.abort());
+  await addButton(page).click();
+  await fill(page, { ...tukku, name: "Brush" });
+  await save(page);
+  await expect(page.getByRole("alert")).toHaveText("This list may be out of date.");
+  await expect(list(page).getByRole("listitem")).toHaveCount(2);
+
+  await page.unroute("**/api/suppliers");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(list(page).getByRole("heading")).toHaveText(["Brush", "Tukku"]);
+});
