@@ -256,3 +256,29 @@ test("a count tapped just before does not overwrite the recount", async ({ page 
   await expect(count(page, "Gel polish")).toHaveText("3");
   expect(await savedCounts(page)).toEqual({ "Gel polish": 3 });
 });
+
+test("closing or leaving with something typed asks first", async ({ page }) => {
+  await openInventory(page, gel);
+  await recount(page).click();
+  await typed(page, "Gel polish").fill("3");
+  const questions: string[] = [];
+  page.on("dialog", (question) => {
+    questions.push(question.message());
+    void question.dismiss();
+  });
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await page.keyboard.press("Escape");
+  await page.goBack();
+  await expect.poll(() => questions.length).toBe(3);
+  await expect(typed(page, "Gel polish")).toHaveValue("3");
+  expect(new Set(questions)).toEqual(
+    new Set(["What you typed is not saved. Leave without saving it?"]),
+  );
+
+  // Nothing typed, nothing to ask.
+  await typed(page, "Gel polish").fill("");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(recount(page)).toBeFocused();
+  expect(questions).toHaveLength(3);
+});
