@@ -22,13 +22,26 @@ const (
 	Lasts  Kind = "lasts"
 )
 
+// Unit is what an item is counted in.
+type Unit string
+
+// The units.
+const (
+	Millilitres Unit = "ml"
+	Pieces      Unit = "pieces"
+	Bottles     Unit = "bottles"
+)
+
 // Item is something the salon has in stock.
 type Item struct {
 	// ID is a UUID that the app makes.
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Kind  Kind   `json:"kind"`
-	Count int    `json:"count"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind Kind   `json:"kind"`
+	// Unit is empty in a change that leaves it as it was.
+	Unit Unit `json:"unit"`
+	// Count is what is on hand.
+	Count int `json:"count"`
 	// WarnAt is nil for what lasts.
 	WarnAt *int `json:"warnAt"`
 	// Low is worked out when the item is read.
@@ -45,6 +58,7 @@ const (
 var (
 	ErrInvalidName   = errors.New("the name must be 1 to 100 visible characters")
 	ErrInvalidKind   = errors.New(`the kind must be "usedUp" or "lasts"`)
+	ErrInvalidUnit   = errors.New(`the unit must be "ml", "pieces" or "bottles"`)
 	ErrInvalidCount  = errors.New("the count must be 0 to 100000")
 	ErrInvalidWarnAt = errors.New("the warning limit must be 0 to 100000")
 	ErrNoWarnAt      = errors.New("only what is used up has a warning limit")
@@ -61,6 +75,11 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 	}
 	if item.Kind != UsedUp && item.Kind != Lasts {
 		return ErrInvalidKind
+	}
+	switch item.Unit {
+	case "", Millilitres, Pieces, Bottles:
+	default:
+		return ErrInvalidUnit
 	}
 	if item.Count < 0 || item.Count > maxCount {
 		return ErrInvalidCount
@@ -84,10 +103,13 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item) error {
 }
 
 func upsert(ctx context.Context, pool *pgxpool.Pool, item Item) error {
-	_, err := pool.Exec(ctx, `INSERT INTO inventory (id, name, kind, count, warn_at) VALUES ($1, $2, $3, $4, $5)
+	// A new item without a unit is counted in pieces, and an old one keeps its own.
+	_, err := pool.Exec(ctx, `INSERT INTO inventory (id, name, kind, unit, count, warn_at)
+		VALUES ($1, $2, $3, coalesce(nullif($4, ''), 'pieces'), $5, $6)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
+			unit = coalesce(nullif($4, ''), inventory.unit),
 			count = excluded.count, warn_at = excluded.warn_at`,
-		item.ID, item.Name, item.Kind, item.Count, item.WarnAt)
+		item.ID, item.Name, item.Kind, item.Unit, item.Count, item.WarnAt)
 	return err
 }
 
@@ -115,7 +137,7 @@ func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 // List returns every item, the low ones first.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.
-	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, count, warn_at,
+	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, warn_at,
 		coalesce(count <= warn_at, false) AS low
 		FROM inventory ORDER BY low DESC, name, id`)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
