@@ -17,6 +17,8 @@ const singular = { ml: "ml", pieces: "piece", bottles: "bottle" };
 // What was sent for an item. The key goes with the number until they are answered.
 interface Sent {
   id: string;
+  // As it was when sent, as the list may no longer have it when the answer comes.
+  item: Item;
   key: string;
   count: number;
   // Nothing until there is an answer.
@@ -62,11 +64,17 @@ export function RecountForm({
   const [typed, setTyped] = useState<Record<string, string>>({});
   // The rows keep their places while the window is open, also when the list is loaded again.
   const [order] = useState(() => items.map(({ id }) => id));
-  const rows = order.flatMap((id) => items.find((item) => item.id === id) ?? []);
   // Without an id it is about the whole form.
   const [error, setError] = useState<{ text: string; id?: string } | null>(null);
   // Until every one of these is answered, only the same may be sent again.
   const [sent, setSent] = useState<Sent[] | null>(null);
+  // Until its count is answered, a row also stays for an item that the list no longer has.
+  const rows = order.flatMap(
+    (id) =>
+      items.find((item) => item.id === id) ??
+      sent?.find((one) => one.id === id && !one.answer)?.item ??
+      [],
+  );
   // The last try left some without an answer.
   const [unanswered, setUnanswered] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -98,7 +106,7 @@ export function RecountForm({
       inputs.current.get(rows[0]?.id ?? "")?.focus();
     } else {
       setError(null);
-      return filled.map(({ id }) => ({ id, count: inputToCount(typed[id]!)! }));
+      return filled.map((item) => ({ id: item.id, item, count: inputToCount(typed[item.id]!)! }));
     }
   }
 
@@ -118,8 +126,9 @@ export function RecountForm({
     // The owner has left the screen meanwhile, which they were asked about.
     if (!formRef.current) return;
     const results = await Promise.all(
-      rest.map(async ({ id, key, count }) => ({
+      rest.map(async ({ id, item, key, count }) => ({
         id,
+        item,
         count,
         result: await track(recountItem(id, key, count)),
       })),
@@ -128,13 +137,13 @@ export function RecountForm({
     if (!formRef.current) return;
     onSendingChange(false);
     const answers = new Map<string, Sent["answer"]>();
-    for (const { id, count, result } of results) {
+    for (const { id, item, count, result } of results) {
       if (result === "ok") {
         answers.set(id, "saved");
         onCounted(id, count);
       } else if (result === "gone") {
         answers.set(id, "gone");
-        onGone({ id, name: items.find((item) => item.id === id)!.name });
+        onGone(item);
       }
     }
     const next = batch.map((one) => ({ ...one, answer: one.answer ?? answers.get(one.id) }));
