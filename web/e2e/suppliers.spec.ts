@@ -480,3 +480,12 @@ for (const { text, css } of [
     ).toBe(0);
   });
 }
+
+test("a renamed supplier moves to its place by name, and keeps the focus", async ({ page }) => {
+  await openSuppliers(page, { name: "Brush" }, { name: "Nail shop" });
+  await changeButton(page, "Brush").click();
+  await fill(page, { name: "Tukku" });
+  await save(page);
+  await expect(list(page).getByRole("heading")).toHaveText(["Nail shop", "Tukku"]);
+  await expect(changeButton(page, "Tukku")).toBeFocused();
+});
