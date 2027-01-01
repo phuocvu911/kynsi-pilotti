@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"net/http"
 	"slices"
 	"testing"
 
@@ -67,4 +68,22 @@ func TestANewItemWithNoneStillHasAnOpeningMovement(t *testing.T) {
 	api := newLoggedInAPI(t)
 	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":0}`)
 	api.wantMovements(item1ID, "stocktake 0 counted 0")
+}
+
+func TestARemovedItemIsHiddenAndItsMovementsAreKept(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":4}`)
+	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
+	api.wantInventory(`{"items":[]}`)
+
+	const noItem = `{"error":"there is no such item"}`
+	api.wantAnswer(http.MethodDelete, item1, "", http.StatusNotFound, noItem)
+	// A late save of the removed item must not bring it back.
+	api.wantAnswer(http.MethodPut, item1, `{"name":"Gel","kind":"lasts","count":5}`, http.StatusNotFound, noItem)
+
+	// Its name is free for another item.
+	api.saveItem(item2, `{"name":"gel","kind":"lasts","count":1}`)
+	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false}]}`)
+	api.wantMovements(item1ID, "stocktake 4 counted 4")
 }
