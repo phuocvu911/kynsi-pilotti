@@ -489,3 +489,37 @@ test("a renamed supplier moves to its place by name, and keeps the focus", async
   await expect(list(page).getByRole("heading")).toHaveText(["Nail shop", "Tukku"]);
   await expect(changeButton(page, "Tukku")).toBeFocused();
 });
+
+test("a list asked for before a deletion does not bring the supplier back", async ({ page }) => {
+  await openSuppliers(page, { name: "Brush" }, { name: "Nail shop" });
+  await expect(list(page).getByRole("listitem")).toHaveCount(2);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let answered = () => {};
+  const held = new Promise<void>((resolve) => (answered = resolve));
+  let asked = false;
+  await page.route("**/api/suppliers", async (route) => {
+    if (asked) return route.fallback();
+    asked = true;
+    // The answer as it was then, sent only later.
+    const response = await route.fetch();
+    await released;
+    // The app may have given up on it.
+    await route.fulfill({ response }).catch(() => {});
+    answered();
+  });
+  await changeButton(page, "Brush").click();
+  await fill(page, { days: "5" });
+  await save(page);
+  await expect.poll(() => asked).toBe(true);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await deleteButton(page, "Nail shop").click();
+  await expect(list(page).getByRole("listitem")).toHaveCount(1);
+  release();
+  await held;
+  // The held answer has been handled by the time a later one is.
+  await page.evaluate("fetch('/api/suppliers').then((response) => response.text())");
+  await page.evaluate("new Promise((done) => requestAnimationFrame(() => setTimeout(done)))");
+  await expect(list(page).getByRole("heading")).toHaveText(["Brush"]);
+});
