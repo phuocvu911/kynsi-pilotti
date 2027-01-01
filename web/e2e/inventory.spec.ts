@@ -612,7 +612,7 @@ test("a value that can't be saved is said at its field", async ({ page }) => {
   await countField(page).fill("2");
   // Its hint is read with it.
   const warnHint = "It shows as low when this many or fewer are left.";
-  await refused(warnField(page), wholeNumber, `${warnHint} ${wholeNumber}`);
+  await refused(warnField(page), wholeNumber, `${wholeNumber} ${warnHint}`);
   expect(sent).toEqual([]);
 
   await warnField(page).fill("0");

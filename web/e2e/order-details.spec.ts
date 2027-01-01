@@ -119,6 +119,7 @@ test("the owner enters an item's order details, and they are kept", async ({ pag
   for (const label of ["Keep at least", "Worth adding at", "Fill up to", "In one pack"]) {
     await expect(field(page, label)).toHaveAccessibleName(`${label} (bottles)`);
   }
+  await expect(field(page, "Pack price")).toHaveAccessibleName("Pack price in euros");
   await expect(field(page, "Gel system")).toHaveAccessibleDescription(
     "Leave empty if it fits every gel system.",
   );
@@ -253,8 +254,9 @@ test("a wrong field is said at the field, and nothing is sent", async ({ page })
     await expect(alert).toHaveText(`Not saved. ${message}`);
     await expect(field(page, label)).toBeFocused();
     await expect(field(page, label)).toHaveAttribute("aria-invalid", "true");
+    // Before its hint, as on the other forms.
     await expect(field(page, label)).toHaveAccessibleDescription(
-      new RegExp(`${message.replaceAll(".", "\\.")}$`),
+      new RegExp(`^Not saved\\. ${message.replaceAll(".", "\\.")} `),
     );
   };
 
@@ -625,4 +627,74 @@ test("a refusal that is not about the supplier is said by the button", async ({ 
     "Not saved. Reload the page, as this item may have been changed elsewhere.",
   );
   await expect(field(page, "Pack price")).toHaveValue("24,90");
+});
+
+for (const what of ["save", "removal"]) {
+  test(`leaving an unanswered ${what} never leaves an old list`, async ({ page }) => {
+    await openOrdered(page);
+    await fromButton(page).click();
+    await fill(page, { safety: "9" });
+    await loseAnswers(page);
+    page.on("dialog", (question) => void question.accept());
+    await (what === "save" ? save(page) : removeDetails(page)).click();
+    await expect(tryAgain(page)).toBeVisible();
+
+    await page.route("**/api/inventory", (route) => route.abort());
+    await cancel(page).click();
+    await expect(page.getByRole("alert")).toContainText("The inventory can’t be shown right now.");
+    await expect(page.getByRole("listitem")).toHaveCount(0);
+  });
+}
+
+test("a save refused after no answer still loads the list when it is left", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page, 1, "Tukku");
+  await addSupplier(page, 2, "Aalto Nails");
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await fill(page, full);
+  // Neither the request arrives nor an answer.
+  await page.route("**/order-details", (route) => route.abort());
+  await save(page).click();
+  await expect(tryAgain(page)).toBeVisible();
+  await page.unroute("**/order-details");
+  expect((await page.request.delete(`/api/suppliers/${supplierId(1)}`)).status()).toBe(204);
+  await tryAgain(page).click();
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "That supplier was removed elsewhere.",
+  );
+
+  // Whether the first try arrived is still not known.
+  const questions: string[] = [];
+  page.on("dialog", (question) => {
+    questions.push(question.message());
+    void question.accept();
+  });
+  await page.route("**/api/inventory", (route) => route.abort());
+  await cancel(page).click();
+  await expect(page.getByRole("alert")).toContainText("The inventory can’t be shown right now.");
+  expect(questions).toEqual([leaveQuestion]);
+});
+
+test("the supplier is blamed only when the refusal is about it", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page, 1, "Tukku");
+  await addSupplier(page, 2, "Aalto Nails");
+  await openScreen(page, "Inventory");
+  await chooseButton(page).click();
+  await fill(page, full);
+  expect((await page.request.delete(`/api/suppliers/${supplierId(1)}`)).status()).toBe(204);
+  await page.route("**/order-details", (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: "the pack size must be 1 to 100000" },
+    }),
+  );
+
+  await save(page).click();
+  await expect(dialog(page).getByRole("alert")).toHaveText(
+    "Not saved. Reload the page, as this item may have been changed elsewhere.",
+  );
+  await expect(supplierSelect(page)).toHaveValue(supplierId(1));
+  await expect(supplierSelect(page)).not.toHaveAttribute("aria-invalid", "true");
 });
