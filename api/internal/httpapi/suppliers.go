@@ -69,3 +69,21 @@ func saveSupplier(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 		}
 	}
 }
+
+func deleteSupplier(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := idInPath(w, r, suppliers.ErrNoSupplier)
+		if !ok {
+			return
+		}
+		err := suppliers.Delete(r.Context(), db, id)
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, suppliers.ErrNoSupplier):
+			writeError(w, http.StatusNotFound, err.Error())
+		default:
+			internalError(w, r, err)
+		}
+	}
+}

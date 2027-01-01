@@ -100,3 +100,12 @@ func List(ctx context.Context, pool *pgxpool.Pool) ([]Supplier, error) {
 		FROM suppliers ORDER BY name, id`)
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Supplier])
 }
+
+// Delete removes a supplier.
+func Delete(ctx context.Context, pool *pgxpool.Pool, id string) error {
+	tag, err := pool.Exec(ctx, "DELETE FROM suppliers WHERE id = $1", id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNoSupplier
+	}
+	return err
+}
