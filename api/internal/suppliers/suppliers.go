@@ -102,6 +102,13 @@ func List(ctx context.Context, pool *pgxpool.Pool) ([]Supplier, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Supplier])
 }
 
+// Any reports whether there is a supplier.
+func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var found bool
+	err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM suppliers)").Scan(&found)
+	return found, err
+}
+
 // Delete removes a supplier that no item has.
 func Delete(ctx context.Context, pool *pgxpool.Pool, id string) error {
 	tag, err := pool.Exec(ctx, "DELETE FROM suppliers WHERE id = $1", id)

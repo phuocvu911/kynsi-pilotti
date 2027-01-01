@@ -22,6 +22,7 @@ import (
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/sales"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/shares"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/splits"
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/suppliers"
 	"github.com/phuocvu911/kynsi-pilotti/api/internal/workers"
 )
 
@@ -29,7 +30,7 @@ import (
 var ErrNotLocal = errors.New("the database is not on this computer")
 
 // ErrNotEmpty means that the database may hold a real salon's data.
-var ErrNotEmpty = errors.New("the database already has workers, business details, costs, inventory or a closed month")
+var ErrNotEmpty = errors.New("the database already has workers, business details, costs, inventory, suppliers or a closed month")
 
 type employee struct {
 	name string
@@ -110,6 +111,31 @@ var stock = []inventory.Item{
 	{Name: "UV lamps", Kind: inventory.Lasts, Unit: inventory.Pieces, Count: 3},
 }
 
+// shops are invented suppliers.
+var shops = []suppliers.Supplier{
+	{ID: "5a3b1e00-0000-4000-8000-000000000301", Name: "Example Nail Wholesale", LeadTimeDays: 3,
+		FreeShippingCents: new(int64(150_00)), ShippingFeeCents: 9_90},
+	{ID: "5a3b1e00-0000-4000-8000-000000000302", Name: "Example Salon Supplies", LeadTimeDays: 7,
+		ShippingFeeCents: 14_50},
+}
+
+// orders are the order details of some items in stock, by name. Their supplier is an index in shops.
+var orders = map[string]struct {
+	shop    int
+	details inventory.OrderDetails
+}{
+	"Acetone": {shop: 1, details: inventory.OrderDetails{
+		SafetyStock: 1, CanOrderPoint: 3, TargetLevel: 6, PackSize: 1, PackPriceCents: 12_90, Flammable: true,
+	}},
+	"Fake nails": {details: inventory.OrderDetails{
+		SafetyStock: 2, CanOrderPoint: 10, TargetLevel: 30, PackSize: 10, PackPriceCents: 8_50,
+	}},
+	"Gel polish": {details: inventory.OrderDetails{
+		SafetyStock: 3, CanOrderPoint: 8, TargetLevel: 20, PackSize: 1, PackPriceCents: 16_90,
+		GelSystem: new("LED gel"),
+	}},
+}
+
 // Fill adds invented data that ends on the day before now: two months and the current one.
 func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	if err := checkLocal(pool); err != nil {
@@ -140,6 +166,10 @@ func Fill(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 		return err
 	}
 	if err := addCosts(ctx, pool, first, today); err != nil {
+		return err
+	}
+	// Before the inventory, which is ordered from them.
+	if err := addSuppliers(ctx, pool, today); err != nil {
 		return err
 	}
 	if err := addInventory(ctx, pool, now); err != nil {
@@ -195,7 +225,11 @@ func checkEmpty(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("look for inventory: %w", err)
 	}
-	if len(list) > 0 || business != nil || closed != nil || hasCosts || hasInventory {
+	hasSuppliers, err := suppliers.Any(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("look for suppliers: %w", err)
+	}
+	if len(list) > 0 || business != nil || closed != nil || hasCosts || hasInventory || hasSuppliers {
 		return ErrNotEmpty
 	}
 	return nil
@@ -303,11 +337,30 @@ func addCosts(ctx context.Context, pool *pgxpool.Pool, first, today time.Time) e
 	return nil
 }
 
+// addSuppliers adds the shops, their terms checked yesterday.
+func addSuppliers(ctx context.Context, pool *pgxpool.Pool, today time.Time) error {
+	yesterday := today.AddDate(0, 0, -1)
+	for _, shop := range shops {
+		if err := suppliers.Save(ctx, pool, shop, yesterday, today); err != nil {
+			return fmt.Errorf("save %s: %w", shop.Name, err)
+		}
+	}
+	return nil
+}
+
 func addInventory(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	for i, item := range stock {
 		item.ID = fmt.Sprintf("5a3b1e00-0000-4000-8000-%012d", 200+i)
 		if err := inventory.Save(ctx, pool, item, now); err != nil {
 			return fmt.Errorf("save %s: %w", item.Name, err)
+		}
+		order, ok := orders[item.Name]
+		if !ok {
+			continue
+		}
+		order.details.SupplierID = shops[order.shop].ID
+		if err := inventory.SetOrderDetails(ctx, pool, item.ID, order.details); err != nil {
+			return fmt.Errorf("save the order details of %s: %w", item.Name, err)
 		}
 	}
 	return nil
