@@ -121,7 +121,7 @@ func TestPacksFillUpToTheTargetLevelAndEndTheWarning(t *testing.T) {
 		{"target below the alert point", stock.Levels{OnHand: 5, ReorderPoint: 8}, 2, 1, 4},
 		{"target at the position", stock.Levels{OnHand: 5, ReorderPoint: 5}, 5, 10, 1},
 		{"below zero", stock.Levels{OnHand: -15, ReorderPoint: 5}, 20, 10, 4},
-		{"some on order", stock.Levels{OnHand: 1, OnOrder: 4, ReorderPoint: 5}, 20, 10, 2},
+		{"some on order", stock.Levels{OnHand: 1, OnOrder: 4, ReorderPoint: 5}, 20, 1, 15},
 		{"booked use", stock.Levels{OnHand: 5, ReorderPoint: 1, SafetyStock: 2, BookedUse: 30}, 20, 10, 3},
 		// The largest values the app allows, with what is on hand as low as waste can take it.
 		{
@@ -161,6 +161,21 @@ func TestAnItemWorthAddingThatNeedsNoPacksIsLeftOut(t *testing.T) {
 		CanOrderPoint: 10, TargetLevel: 8, PackSize: 10, PackPriceCents: 500,
 	}
 	got, ok := stock.NewBundle(append(oneLowItem(1000), full), 790, nil)
+	wantBundle(t, got, ok, stock.Bundle{
+		NeededNow:   []stock.BundleLine{{ID: "gel", Packs: 1, CostCents: 1000}},
+		WorthAdding: []stock.BundleLine{},
+		ItemsCents:  1000, ShippingCents: 790, TotalCents: 1790,
+	})
+}
+
+func TestAnItemWorthAddingWellAboveItsTargetLevelTakesNothingOffTheSum(t *testing.T) {
+	t.Parallel()
+	// More than a pack above its target level, and still within the can-order point.
+	over := stock.BundleItem{
+		ID: "over", Levels: stock.Levels{OnHand: 30, ReorderPoint: 2},
+		CanOrderPoint: 50, TargetLevel: 5, PackSize: 10, PackPriceCents: 500,
+	}
+	got, ok := stock.NewBundle(append(oneLowItem(1000), over), 790, nil)
 	wantBundle(t, got, ok, stock.Bundle{
 		NeededNow:   []stock.BundleLine{{ID: "gel", Packs: 1, CostCents: 1000}},
 		WorthAdding: []stock.BundleLine{},
