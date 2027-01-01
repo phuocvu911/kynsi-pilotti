@@ -1,0 +1,251 @@
+import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
+import {
+  fetchSuppliers,
+  saveOrderDetails,
+  type Item,
+  type OrderDetails,
+  type Supplier,
+} from "@/api";
+import type { FormState } from "@/ItemForm";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { centsToInput, inputToCents } from "@/lib/money";
+import { cleanName } from "@/lib/name";
+import { inputClass } from "@/lib/styles";
+import { cn } from "@/lib/utils";
+import { changesAnswered, formatCount, inputToCount, readyToLoad, track } from "@/useCounts";
+
+const units = { ml: "ml", pieces: "pieces", bottles: "bottles" };
+
+type NumberField = "safetyStock" | "canOrderPoint" | "targetLevel" | "packSize";
+type Field = "supplierId" | NumberField | "price" | "gelSystem";
+
+// Which supplier a used up item comes from, its limits and its pack.
+export function OrderDetailsForm({
+  formId,
+  item,
+  sending,
+  onSendingChange,
+  onStateChange,
+  onSaved,
+  onGone,
+  onLoginEnded,
+}: {
+  formId: string;
+  item: Item;
+  sending: boolean;
+  onSendingChange: (sending: boolean) => void;
+  onStateChange: (state: FormState) => void;
+  onSaved: () => void;
+  // The item has been removed elsewhere.
+  onGone: (item: { id: string; name: string }) => void;
+  onLoginEnded: () => void;
+}) {
+  const [initial] = useState(() => {
+    const details = item.orderDetails;
+    const number = (value?: number) => (value === undefined ? "" : String(value));
+    return {
+      supplierId: details?.supplierId ?? "",
+      safetyStock: number(details?.safetyStock),
+      canOrderPoint: number(details?.canOrderPoint),
+      targetLevel: number(details?.targetLevel),
+      packSize: number(details?.packSize),
+      price: details ? centsToInput(details.packPriceCents) : "",
+      gelSystem: details?.gelSystem ?? "",
+      flammable: details?.flammable ?? false,
+    };
+  });
+  const [typed, setTyped] = useState(initial);
+  const [suppliers, setSuppliers] = useState<Supplier[] | "loading">("loading");
+  const [saving, setSaving] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const supplierRef = useRef<HTMLSelectElement>(null);
+  const changed = Object.entries(typed).some(
+    ([key, value]) => value !== initial[key as keyof typeof initial],
+  );
+  const state: FormState = changed ? "typed" : null;
+
+  useEffect(() => {
+    onStateChange(state);
+    return () => onStateChange(null);
+  }, [state, onStateChange]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void readyToLoad()
+      .then(() => fetchSuppliers(controller.signal))
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result === "loggedOut") return onLoginEnded();
+        if (result !== "failed") setSuppliers(result);
+      });
+    return () => controller.abort();
+    // onLoginEnded changes on every render of App, and must not fetch again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const loaded = typeof suppliers === "object";
+  useEffect(() => {
+    if (loaded) supplierRef.current?.focus();
+  }, [loaded]);
+
+  // The details as typed, or nothing when a field can't be saved.
+  function read(): OrderDetails | undefined {
+    const safetyStock = inputToCount(typed.safetyStock);
+    const canOrderPoint = inputToCount(typed.canOrderPoint);
+    const targetLevel = inputToCount(typed.targetLevel);
+    const packSize = inputToCount(typed.packSize);
+    const packPriceCents = inputToCents(typed.price);
+    const gelSystem = cleanName(typed.gelSystem);
+    if (
+      safetyStock === null ||
+      canOrderPoint === null ||
+      targetLevel === null ||
+      packSize === null ||
+      packPriceCents === null
+    ) {
+      return;
+    }
+    return {
+      supplierId: typed.supplierId,
+      safetyStock,
+      canOrderPoint,
+      targetLevel,
+      packSize,
+      packPriceCents,
+      gelSystem: gelSystem || null,
+      flammable: typed.flammable,
+    };
+  }
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending) return;
+    const details = read();
+    if (!details) return;
+    setSaving(true);
+    onSendingChange(true);
+    await changesAnswered();
+    // The owner has left the screen meanwhile.
+    if (!formRef.current) return;
+    const result = await track(saveOrderDetails(item.id, details));
+    if (!formRef.current) return;
+    setSaving(false);
+    onSendingChange(false);
+    if (result === "loggedOut") onLoginEnded();
+    else if (result === "gone") onGone(item);
+    else if (result === "ok") onSaved();
+  }
+
+  const hintId = (key: string) => `${formId}-${key}-hint`;
+  const fieldClass = inputClass;
+  const numberClass = cn(fieldClass, "text-right tabular-nums");
+  const field = (key: Exclude<Field, "supplierId">) => ({
+    id: `${formId}-${key}`,
+    value: typed[key],
+    onChange: (event: ChangeEvent<HTMLInputElement>) =>
+      setTyped({ ...typed, [key]: event.target.value }),
+    autoComplete: "off",
+    "aria-describedby": hintId(key),
+  });
+  const hint = (key: string, text: string) => (
+    <p id={hintId(key)} className="text-sm text-muted-foreground">
+      {text}
+    </p>
+  );
+  const numberField = (key: NumberField, label: string, text: string) => (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={`${formId}-${key}`}>
+        {label} ({units[item.unit]})
+      </Label>
+      <Input {...field(key)} inputMode="numeric" className={numberClass} />
+      {hint(key, text)}
+    </div>
+  );
+
+  if (!loaded) return <p role="status">Loading…</p>;
+
+  return (
+    <form
+      ref={formRef}
+      id={formId}
+      aria-label={`Ordering ${item.name}`}
+      noValidate
+      className="flex flex-col gap-4"
+      onSubmit={(event) => void handleSubmit(event)}
+    >
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${formId}-supplierId`}>Supplier</Label>
+        <select
+          ref={supplierRef}
+          id={`${formId}-supplierId`}
+          value={typed.supplierId}
+          onChange={(event) => setTyped({ ...typed, supplierId: event.target.value })}
+          aria-describedby={hintId("supplierId")}
+          className={cn(fieldClass, "w-full min-w-0 border border-input text-base")}
+        >
+          <option value="">Choose a supplier</option>
+          {suppliers.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        {hint("supplierId", "The shop you order it from.")}
+      </div>
+      {item.reorderPoint !== null && (
+        <p className="rounded-xl bg-secondary px-[14px] py-3">
+          “Warn me at” is {formatCount(item.reorderPoint)} {units[item.unit]}.
+        </p>
+      )}
+      {numberField("safetyStock", "Keep at least", "What should be left when a delivery arrives.")}
+      {numberField(
+        "canOrderPoint",
+        "Worth adding at",
+        "At this or below, it may be added to an order you are placing anyway.",
+      )}
+      {numberField("targetLevel", "Fill up to", "How many you want to have after an order.")}
+      {numberField("packSize", "In one pack", "How many come in one pack.")}
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${formId}-price`}>Pack price</Label>
+        <div className="relative">
+          <Input {...field("price")} inputMode="decimal" className={cn(numberClass, "pr-9")} />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-muted-foreground"
+          >
+            €
+          </span>
+        </div>
+        {hint("price", "What one pack costs, with VAT.")}
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${formId}-gelSystem`}>Gel system</Label>
+        <Input {...field("gelSystem")} className={fieldClass} />
+        {hint("gelSystem", "Leave empty if it fits every gel system.")}
+      </div>
+      <div className="flex flex-col gap-2">
+        <label className="flex min-h-14 cursor-pointer items-center gap-[12px] rounded-xl border border-input px-[12px] py-2.5 has-checked:border-primary has-checked:bg-secondary has-focus-visible:ring-3 has-focus-visible:ring-ring/80">
+          <input
+            type="checkbox"
+            checked={typed.flammable}
+            onChange={(event) => setTyped({ ...typed, flammable: event.target.checked })}
+            aria-describedby={hintId("flammable")}
+            className="size-[20px] shrink-0 accent-primary outline-none"
+          />
+          <span className="min-w-0 font-medium wrap-anywhere">Flammable</span>
+        </label>
+        {hint("flammable", "Tick it if the pack says that it can catch fire.")}
+      </div>
+      <Button
+        type="submit"
+        disabled={sending}
+        focusableWhenDisabled
+        className="h-12 w-full rounded-xl text-base aria-disabled:opacity-50"
+      >
+        {saving ? "Sending…" : "Save"}
+      </Button>
+    </form>
+  );
+}

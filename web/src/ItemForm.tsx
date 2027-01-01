@@ -121,7 +121,13 @@ export function ItemForm({
     if (result === "loggedOut") onLoginEnded();
     else if (result === "gone") onGone({ id, name: item?.name ?? values.name });
     else if (typeof result === "object")
-      onSaved({ id, unit: item?.unit ?? "pieces", ...values, ...result });
+      onSaved({
+        id,
+        unit: item?.unit ?? "pieces",
+        orderDetails: item?.orderDetails ?? null,
+        ...values,
+        ...result,
+      });
     else if (result === "failed") {
       setUnanswered(true);
       setError({

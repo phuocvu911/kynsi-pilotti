@@ -822,6 +822,23 @@ export interface ItemValues {
   reorderPoint: number | null;
 }
 
+// What ordering a used up item needs, besides its reorder point. Amounts are in the item's unit.
+export interface OrderDetails {
+  supplierId: string;
+  // What should be left when a delivery arrives.
+  safetyStock: number;
+  // At this or below, it may be added to an order that is placed anyway.
+  canOrderPoint: number;
+  // How much an order should fill it up to.
+  targetLevel: number;
+  packSize: number;
+  // With VAT.
+  packPriceCents: number;
+  // Null if it fits every gel system.
+  gelSystem: string | null;
+  flammable: boolean;
+}
+
 export interface Item extends ItemValues {
   // A UUID made here, so that sending it again after a lost answer adds nothing twice.
   id: string;
@@ -829,6 +846,8 @@ export interface Item extends ItemValues {
   unit: ItemUnit;
   // At this count or below, what is used up is low. Null for what lasts. The server works it out.
   alertPoint: number | null;
+  // Null for what has no supplier.
+  orderDetails: OrderDetails | null;
 }
 
 export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedOut" | "failed"> {
@@ -873,6 +892,27 @@ export async function removeItem(id: string): Promise<"ok" | "loggedOut" | "fail
     const response = await sendWithTimeout(`/api/inventory/${id}`, { method: "DELETE" });
     // 404 means that it is already gone.
     if (response.status === 204 || response.status === 404) return "ok";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+// Replaces an item's order details. Saving the same again changes nothing.
+export async function saveOrderDetails(
+  id: string,
+  details: OrderDetails,
+  // "invalid" is also the answer when the supplier has been removed.
+): Promise<"ok" | "invalid" | "gone" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/inventory/${id}/order-details`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(details),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) return "invalid";
+    if (response.status === 404) return "gone";
     return response.status === 401 ? "loggedOut" : "failed";
   } catch {
     return "failed";
