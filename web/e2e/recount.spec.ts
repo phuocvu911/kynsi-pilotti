@@ -482,3 +482,12 @@ test("an unanswered count keeps its row when its item is gone from the list", as
   ]);
   expect(await savedCounts(page)).toEqual({ "Gel polish": 3, Files: 2 });
 });
+
+test("a recount that finds the login ended leads to the login screen", async ({ page }) => {
+  await openInventory(page, gel);
+  await recount(page).click();
+  await typed(page, "Gel polish").fill("3");
+  await page.context().clearCookies();
+  await saveCounts(page).click();
+  await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+});
