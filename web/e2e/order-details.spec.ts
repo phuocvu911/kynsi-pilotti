@@ -228,3 +228,101 @@ test("the owner changes the order details, and removes them after a question", a
   await expect(supplierSelect(page)).toHaveValue("");
   await expect(removeDetails(page)).toHaveCount(0);
 });
+
+// The requests that would change order details.
+function sentDetails(page: Page) {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/order-details") && request.method() !== "GET") {
+      sent.push(request.method());
+    }
+  });
+  return sent;
+}
+
+test("a wrong field is said at the field, and nothing is sent", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await openScreen(page, "Inventory");
+  const sent = sentDetails(page);
+  await chooseButton(page).click();
+
+  const alert = dialog(page).getByRole("alert");
+  const refused = async (label: string, message: string) => {
+    await save(page).click();
+    await expect(alert).toHaveText(`Not saved. ${message}`);
+    await expect(field(page, label)).toBeFocused();
+    await expect(field(page, label)).toHaveAttribute("aria-invalid", "true");
+    await expect(field(page, label)).toHaveAccessibleDescription(
+      new RegExp(`${message.replaceAll(".", "\\.")}$`),
+    );
+  };
+
+  await refused("Supplier", "Choose which supplier it comes from.");
+  await fill(page, { ...full, safety: "", canOrder: "", target: "", pack: "", price: "" });
+  const number = "Enter a whole number from 0 to 100 000.";
+  for (const [label, key] of [
+    ["Keep at least", "safety"],
+    ["Worth adding at", "canOrder"],
+    ["Fill up to", "target"],
+  ] as const) {
+    for (const wrong of ["", "1,5", "-1", "100001"]) {
+      await fill(page, { [key]: wrong });
+      await refused(label, number);
+    }
+    await fill(page, { [key]: full[key] });
+  }
+  for (const wrong of ["", "0", "1,5", "100001"]) {
+    await fill(page, { pack: wrong });
+    await refused("In one pack", "Enter a whole number from 1 to 100 000.");
+  }
+  await fill(page, { pack: "6" });
+  for (const wrong of ["", "1.310", "-1", "100000,01"]) {
+    await fill(page, { price: wrong });
+    await refused("Pack price", "Enter a price like 12,50, at most 100 000 €.");
+  }
+  await fill(page, { price: "0" });
+  await fill(page, { gel: "a".repeat(51) });
+  await refused("Gel system", "Keep the gel system to 50 characters.");
+  // A zero-width space, which the server refuses.
+  await fill(page, { gel: "Kynsi\u200bPro" });
+  await refused("Gel system", "The gel system has a character that can’t be saved.");
+  expect(sent).toEqual([]);
+
+  // 100 000 € and 50 characters are the most that is taken.
+  await fill(page, { price: "100000", gel: "a".repeat(50) });
+  await save(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await savedDetails(page)).toMatchObject({
+    packPriceCents: 10_000_000,
+    gelSystem: "a".repeat(50),
+  });
+});
+
+test("an order must be able to end the warning", async ({ page }) => {
+  await addItem(page, { reorderPoint: 5 });
+  await addSupplier(page);
+  await openScreen(page, "Inventory");
+  const sent = sentDetails(page);
+  await chooseButton(page).click();
+  const alert = dialog(page).getByRole("alert");
+
+  for (const [safety, target, least] of [
+    // The reorder point is the larger one.
+    ["2", "4", "5"],
+    // The safety stock is.
+    ["9", "8", "9"],
+  ]) {
+    await fill(page, { ...full, safety, target });
+    await save(page).click();
+    await expect(alert).toHaveText(
+      `Not saved. Fill up to ${least} or more, or an order could never end the low warning.`,
+    );
+    await expect(field(page, "Fill up to")).toBeFocused();
+  }
+  expect(sent).toEqual([]);
+
+  await fill(page, { target: "9" });
+  await save(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
