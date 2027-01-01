@@ -900,3 +900,50 @@ export async function recountItem(
     return "failed";
   }
 }
+
+// A shop the salon orders from. The amounts include VAT.
+export interface Supplier {
+  // A UUID made here.
+  id: string;
+  name: string;
+  // The days from placing an order to getting it.
+  leadTimeDays: number;
+  // The order from which shipping is free, or null if it never is.
+  freeShippingCents: number | null;
+  shippingFeeCents: number;
+  // The day the owner checked these terms.
+  termsCheckedOn: string;
+}
+
+export async function fetchSuppliers(
+  signal: AbortSignal,
+): Promise<Supplier[] | "loggedOut" | "failed"> {
+  try {
+    const response = await fetchPrivate("/api/suppliers", { signal });
+    if (response.status === 401) return "loggedOut";
+    if (response.status !== 200) return "failed";
+    return ((await response.json()) as { suppliers: Supplier[] }).suppliers;
+  } catch {
+    return "failed";
+  }
+}
+
+// Saving the same again with the same id changes nothing.
+export async function saveSupplier({
+  id,
+  ...values
+}: Supplier): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/suppliers/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(values),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) return "invalid";
+    if (response.status === 401) return "loggedOut";
+    return response.status === 409 ? "nameTaken" : "failed";
+  } catch {
+    return "failed";
+  }
+}
