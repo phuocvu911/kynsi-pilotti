@@ -296,3 +296,46 @@ func TestOrderDetailsSavedWhileTheItemChangesToLasts(t *testing.T) {
 		api.wantCleared(item1ID)
 	}
 }
+
+func TestASupplierThatAnItemHasIsNotDeleted(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.saveOrderDetails(orderDetails1, details)
+	const inUse = `{"error":"an item is still ordered from this supplier"}`
+	api.wantAnswer(http.MethodDelete, supplier1, "", http.StatusConflict, inUse)
+	api.wantSuppliers(`{"suppliers":[` + listed(supplier2ID, "Brush") + `,` + listed(supplier1ID, "Tukku") + `]}`)
+	api.wantOrderDetails(details)
+
+	// A removed item doesn't hold its supplier, and neither does one without order details.
+	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
+	api.wantAnswer(http.MethodDelete, supplier1, "", http.StatusNoContent, "")
+}
+
+func TestASupplierDeletedWhileAnItemIsSavedWithIt(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	for round := range 30 {
+		api.saveSupplier(supplier1, supplierBody("Tukku"))
+		// In every other round the item already has the supplier.
+		api.wantAnswer(http.MethodDelete, orderDetails1, "", http.StatusNoContent, "")
+		if round%2 == 1 {
+			api.saveOrderDetails(orderDetails1, details)
+		}
+		saved := make(chan int)
+		go func() {
+			status, _ := api.do(http.MethodPut, orderDetails1, details)
+			saved <- status
+		}()
+		deleted, _ := api.do(http.MethodDelete, supplier1, "")
+		switch status := <-saved; {
+		case status == http.StatusNoContent && deleted == http.StatusConflict:
+			api.wantOrderDetails(details)
+		case status == http.StatusBadRequest && deleted == http.StatusNoContent && round%2 == 0:
+			api.wantOrderDetails("null")
+		default:
+			t.Fatalf("round %d: saving got %d and deleting %d", round, status, deleted)
+		}
+		api.wantAnswer(http.MethodDelete, orderDetails1, "", http.StatusNoContent, "")
+		api.do(http.MethodDelete, supplier1, "")
+	}
+}
