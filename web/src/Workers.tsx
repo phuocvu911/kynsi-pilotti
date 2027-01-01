@@ -28,10 +28,9 @@ export function Workers({
   const [outdated, setOutdated] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [removingId, setRemovingId] = useState<number | null>(null);
-  // What was last done to a worker: a removal, or what the pop-up says about a new name.
-  const [done, setDone] = useState<string | Saved | null>(null);
-  const removal = typeof done === "string" ? done : null;
-  const doneRef = useRef<HTMLParagraphElement>(null);
+  // What the pop-up says about the last thing done to a worker.
+  const [done, setDone] = useState<Saved | null>(null);
+  const savedRef = useRef<HTMLDivElement>(null);
   // Two forms can hold something unsaved here: the new worker's and one percentage.
   const unsaved = useRef({ name: false, percentage: false });
   const report = useCallback(
@@ -83,15 +82,19 @@ export function Workers({
 
   // The button that had the focus is gone. A new name keeps its row, so its dots have the focus.
   useEffect(() => {
-    if (removal) doneRef.current?.focus();
-  }, [removal]);
+    if (done?.plain) savedRef.current?.focus({ preventScroll: true });
+  }, [done]);
 
   const workers = typeof loaded === "object" ? loaded.workers : [];
   const removing = workers.find(({ id }) => id === removingId);
   // Also when the answer got lost, and the list shows that they are removed.
   if (removing?.lastDay) {
     setRemovingId(null);
-    setDone(`${removing.name} is removed. Their last day was ${formatDate(removing.lastDay)}.`);
+    setDone({
+      title: "Removed",
+      text: `${removing.name}’s last day was ${formatDate(removing.lastDay)}.`,
+      plain: true,
+    });
   }
 
   return (
@@ -143,15 +146,6 @@ export function Workers({
               onLoginEnded={onLoginEnded}
             />
           )}
-          {/* Stays on the page while empty, or screen readers miss it. The margin undoes the gap. */}
-          <p
-            ref={doneRef}
-            role="status"
-            tabIndex={-1}
-            className="text-center font-medium wrap-anywhere outline-none empty:-mt-5"
-          >
-            {removal}
-          </p>
         </section>
         {removing && !removing.lastDay && (
           <RemoveDialog
@@ -168,7 +162,7 @@ export function Workers({
           onLoginEnded={onLoginEnded}
         />
       </div>
-      <SavedPopup message={typeof done === "object" ? done : null} />
+      <SavedPopup ref={savedRef} message={done} />
     </>
   );
 }

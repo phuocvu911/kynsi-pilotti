@@ -358,3 +358,40 @@ test("a chair renter's details open in a pop-up window in the middle of the page
   expect(Math.abs(window.x + window.width / 2 - size.width / 2)).toBeLessThan(2);
   expect(Math.abs(window.y + window.height / 2 - size.height / 2)).toBeLessThan(2);
 });
+
+test("a removed item is confirmed in the middle of the screen", async ({ page }) => {
+  const added = await page.request.put("/api/inventory/5a3b1e00-0000-4000-8000-000000000001", {
+    data: { name: "Scissors", kind: "lasts", count: 4 },
+  });
+  expect(added.status()).toBe(204);
+  await sidebarLink(page, "Inventory").click();
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route("**/api/inventory/*", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Remove Scissors" }).click();
+  // So that the 1 second passes only when the test says so.
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 60_000);
+  letGo();
+
+  const popup = page.getByTestId("saved-popup");
+  await expect(popup).toContainText("Removed");
+  await expect(popup).toContainText("Scissors");
+  const size = page.viewportSize()!;
+  await expect
+    .poll(async () => {
+      const panel = await box(popup.locator("> div"));
+      return Math.max(
+        Math.abs(panel.x + panel.width / 2 - size.width / 2),
+        Math.abs(panel.y + panel.height / 2 - size.height / 2),
+      );
+    })
+    .toBeLessThan(1);
+  await page.clock.runFor(1100);
+  await expect(popup).toBeHidden();
+});
