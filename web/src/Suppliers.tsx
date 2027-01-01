@@ -190,10 +190,16 @@ export function Suppliers({
   );
 }
 
-const arrives = (days: number) => `Arrives in ${days} days`;
+function arrives(days: number): string {
+  if (days === 0) return "Arrives the same day";
+  return days === 1 ? "Arrives in 1 day" : `Arrives in ${days} days`;
+}
 
-const shipping = ({ shippingFeeCents, freeShippingCents }: Supplier) =>
-  `Shipping ${formatEuros(shippingFeeCents)}, free from ${formatEuros(freeShippingCents ?? 0)}`;
+function shipping({ shippingFeeCents, freeShippingCents }: Supplier): string {
+  if (shippingFeeCents === 0) return "Free shipping";
+  const fee = `Shipping ${formatEuros(shippingFeeCents)}`;
+  return freeShippingCents === null ? fee : `${fee}, free from ${formatEuros(freeShippingCents)}`;
+}
 
 function SupplierRow({
   supplier,
