@@ -82,6 +82,8 @@ func deleteSupplier(db *pgxpool.Pool) http.HandlerFunc {
 			w.WriteHeader(http.StatusNoContent)
 		case errors.Is(err, suppliers.ErrNoSupplier):
 			writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, suppliers.ErrInUse):
+			writeError(w, http.StatusConflict, err.Error())
 		default:
 			internalError(w, r, err)
 		}

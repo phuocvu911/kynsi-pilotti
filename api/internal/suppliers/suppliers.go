@@ -44,6 +44,7 @@ var (
 	ErrInvalidCheckedOn    = errors.New("the terms must be checked on a day from 2000-01-01 to today")
 	ErrNameTaken           = errors.New("there is already a supplier with that name")
 	ErrNoSupplier          = errors.New("there is no such supplier")
+	ErrInUse               = errors.New("an item is still ordered from this supplier")
 )
 
 var firstDay = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
@@ -101,9 +102,13 @@ func List(ctx context.Context, pool *pgxpool.Pool) ([]Supplier, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Supplier])
 }
 
-// Delete removes a supplier.
+// Delete removes a supplier that no item has.
 func Delete(ctx context.Context, pool *pgxpool.Pool, id string) error {
 	tag, err := pool.Exec(ctx, "DELETE FROM suppliers WHERE id = $1", id)
+	// The database looks for the items, so one saved at the same moment is not missed.
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "inventory_supplier_id_fkey" {
+		return ErrInUse
+	}
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNoSupplier
 	}
