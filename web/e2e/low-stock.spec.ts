@@ -153,3 +153,11 @@ test("what has no supplier comes last, with a way to choose one", async ({ page 
   await link.click();
   await expect(page).toHaveURL(/#inventory$/);
 });
+
+test("with nothing low, the screen says so", async ({ page }) => {
+  await addSupplier(page, 1, "Tukku", 3);
+  await addItem(page, 1, { name: "Gel polish", count: 14, reorderPoint: 5, from: 1 });
+  await openScreen(page, "Low stock");
+  await expect(page.getByText("Nothing is running low.")).toBeVisible();
+  await expect(groupTitles(page)).toHaveCount(0);
+});
