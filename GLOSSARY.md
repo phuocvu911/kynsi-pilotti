@@ -18,7 +18,7 @@
 - **Receipt scan**: a photo of a receipt read by an AI model to fill in a cost, which the owner checks before saving. The photo is not kept.
 - **Used up**: inventory that runs out, such as gel, paper and fake nails. It has a low-stock warning.
 - **Lasts**: inventory that is only counted, such as scissors.
-- **Low**: used up inventory with no more left than its warning limit, which the owner sets for each item.
+- **Low**: used up inventory whose position is at or below its alert point.
 - **On hand**: how much of an item the salon has now. It can go below zero, because recipes are estimates, and then the owner is asked to recount.
 - **Stock movement**: one change to what is on hand, with its reason: service, receipt, waste or stocktake. Receipt here means goods received, not the paper from a shop. It is never changed or deleted.
 - **Recount**: the owner counts an item and enters the number. It is stored as a stocktake movement.

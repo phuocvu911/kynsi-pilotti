@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -13,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/stock"
 )
 
 // Kind says whether an item runs out.
@@ -46,8 +49,9 @@ type Item struct {
 	Count int `json:"count"`
 	// ReorderPoint is nil for what lasts. The web app still calls it the warning limit.
 	ReorderPoint *int `json:"warnAt"`
-	// Low is worked out when the item is read.
-	Low bool `json:"low"`
+	// AlertPoint is nil for what lasts. It and Low are worked out when the item is read.
+	AlertPoint *int `json:"alertPoint"`
+	Low        bool `json:"low"`
 	// OrderDetails is nil for an item without a supplier. Saving an item leaves them alone.
 	OrderDetails *OrderDetails `json:"orderDetails"`
 }
@@ -71,31 +75,39 @@ var (
 )
 
 // Save stores an item, replacing the one with the same id. A count that differs from what is on
-// hand is recorded as counted at now.
-func Save(ctx context.Context, pool *pgxpool.Pool, item Item, now time.Time) error {
+// hand is recorded as counted at now. It returns the item's alert point, nil for what lasts.
+func Save(ctx context.Context, pool *pgxpool.Pool, item Item, now time.Time) (*int, error) {
 	item.Name = strings.TrimSpace(item.Name)
 	if item.Name == "" || utf8.RuneCountInString(item.Name) > maxNameLength ||
 		strings.ContainsFunc(item.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
-		return ErrInvalidName
+		return nil, ErrInvalidName
 	}
 	if item.Kind != UsedUp && item.Kind != Lasts {
-		return ErrInvalidKind
+		return nil, ErrInvalidKind
 	}
 	switch item.Unit {
 	case "", Millilitres, Pieces, Bottles:
 	default:
-		return ErrInvalidUnit
+		return nil, ErrInvalidUnit
 	}
 	if item.Count < 0 || item.Count > maxCount {
-		return ErrInvalidCount
+		return nil, ErrInvalidCount
 	}
 	switch {
 	case item.Kind == Lasts && item.ReorderPoint != nil:
-		return ErrNoReorderPoint
+		return nil, ErrNoReorderPoint
 	case item.Kind == UsedUp && (item.ReorderPoint == nil || *item.ReorderPoint < 0 || *item.ReorderPoint > maxLimit):
-		return ErrInvalidReorderPoint
+		return nil, ErrInvalidReorderPoint
 	}
-	store := func(tx pgx.Tx) error { return upsert(ctx, tx, item, now) }
+	var point *int
+	store := func(tx pgx.Tx) error {
+		if err := upsert(ctx, tx, item, now); err != nil {
+			return err
+		}
+		var err error
+		point, err = storedAlertPoint(ctx, tx, item.ID)
+		return err
+	}
 	err := pgx.BeginFunc(ctx, pool, store)
 	if isNameTaken(err) {
 		// The name's index can also stop the same item sent twice at once. By now the other
@@ -103,9 +115,12 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item, now time.Time) err
 		err = pgx.BeginFunc(ctx, pool, store)
 	}
 	if isNameTaken(err) {
-		return ErrNameTaken
+		return nil, ErrNameTaken
 	}
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return point, nil
 }
 
 func upsert(ctx context.Context, tx pgx.Tx, item Item, now time.Time) error {
@@ -142,6 +157,19 @@ func upsert(ctx context.Context, tx pgx.Tx, item Item, now time.Time) error {
 	return Apply(ctx, tx, item.ID, count)
 }
 
+// storedAlertPoint is the alert point of an item as it is now stored in tx, nil for what lasts.
+func storedAlertPoint(ctx context.Context, tx pgx.Tx, itemID string) (*int, error) {
+	var onHand, safetyStock int
+	var reorderPoint *int
+	err := tx.QueryRow(ctx, "SELECT count, reorder_point, safety_stock FROM inventory WHERE id = $1", itemID).
+		Scan(&onHand, &reorderPoint, &safetyStock)
+	if err != nil || reorderPoint == nil {
+		return nil, err
+	}
+	point := levels(onHand, *reorderPoint, safetyStock).AlertPoint()
+	return &point, nil
+}
+
 func isNameTaken(err error) bool {
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	return ok && pgErr.ConstraintName == "inventory_name"
@@ -169,11 +197,27 @@ func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.
 	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, reorder_point,
-		coalesce(count <= reorder_point, false) AS low,
 		supplier_id::text, safety_stock, can_order_point, target_level, pack_size, pack_price_cents,
 		gel_system, flammable
-		FROM inventory WHERE removed_at IS NULL ORDER BY low DESC, name, id`)
-	return pgx.CollectRows(rows, scanItem)
+		FROM inventory WHERE removed_at IS NULL ORDER BY name, id`)
+	items, err := pgx.CollectRows(rows, scanItem)
+	// Stable, so that names keep the database's order, which is the Finnish one.
+	slices.SortStableFunc(items, func(a, b Item) int {
+		switch {
+		case a.Low == b.Low:
+			return 0
+		case a.Low:
+			return -1
+		}
+		return 1
+	})
+	return items, err
+}
+
+// levels are the numbers of a used up item. Nothing can be on order before there are orders, and
+// there is no booked use before there are bookings.
+func levels(onHand, reorderPoint, safetyStock int) stock.Levels {
+	return stock.Levels{OnHand: onHand, ReorderPoint: reorderPoint, SafetyStock: safetyStock}
 }
 
 func scanItem(row pgx.CollectableRow) (Item, error) {
@@ -183,8 +227,13 @@ func scanItem(row pgx.CollectableRow) (Item, error) {
 	var canOrderPoint, targetLevel, packSize *int
 	var packPriceCents *int64
 	var flammable bool
-	err := row.Scan(&item.ID, &item.Name, &item.Kind, &item.Unit, &item.Count, &item.ReorderPoint, &item.Low,
+	err := row.Scan(&item.ID, &item.Name, &item.Kind, &item.Unit, &item.Count, &item.ReorderPoint,
 		&supplierID, &safetyStock, &canOrderPoint, &targetLevel, &packSize, &packPriceCents, &gelSystem, &flammable)
+	if err == nil && item.ReorderPoint != nil {
+		l := levels(item.Count, *item.ReorderPoint, safetyStock)
+		alertPoint := l.AlertPoint()
+		item.AlertPoint, item.Low = &alertPoint, l.Low()
+	}
 	// The database has all five of these or none.
 	if err == nil && supplierID != nil {
 		item.OrderDetails = &OrderDetails{

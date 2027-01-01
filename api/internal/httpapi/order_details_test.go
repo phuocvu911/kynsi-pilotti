@@ -114,7 +114,7 @@ func TestOrderDetailsAreStoredAndReplaced(t *testing.T) {
 	api.wantOrderDetails("null")
 
 	api.saveOrderDetails(orderDetails1, details)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"low":false,"orderDetails":` + details + `}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"alertPoint":3,"low":false,"orderDetails":` + details + `}]}`)
 
 	// All are replaced, and the gel system may be left out. Sending it again changes nothing.
 	const changed = `{"supplierId":"` + supplier2ID + `","safetyStock":0,"canOrderPoint":5,"targetLevel":30,"packSize":1,"packPriceCents":0,"flammable":false}`
@@ -222,7 +222,7 @@ func TestOrderDetailsAreCleared(t *testing.T) {
 	api.wantOrderDetails("null")
 	api.wantCleared(item1ID)
 	// The reorder point stays.
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"low":false,"orderDetails":null}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"alertPoint":3,"low":false,"orderDetails":null}]}`)
 	api.wantMovements(item1ID, "stocktake 12 counted 12")
 
 	const noItem = `{"error":"there is no such item"}`
@@ -291,8 +291,8 @@ func TestOrderDetailsSavedWhileTheItemChangesToLasts(t *testing.T) {
 			return item1, `{"name":"Gel","kind":"lasts","count":12}`
 		})
 		slices.Sort(statuses)
-		// Saved before the change, or refused after it.
-		if statuses[0] != http.StatusNoContent || statuses[1] != http.StatusNoContent && statuses[1] != http.StatusBadRequest {
+		// The item is saved. The details are saved before the change, or refused after it.
+		if statuses[0] != http.StatusOK || statuses[1] != http.StatusNoContent && statuses[1] != http.StatusBadRequest {
 			t.Fatalf("round %d: got %v", round, statuses)
 		}
 		api.wantCleared(item1ID)
@@ -396,8 +396,8 @@ func TestASupplierDeletedWhileItsItemGetsANewCount(t *testing.T) {
 			return 0
 		}
 	}
-	if save, remove := answer(saved), answer(deleted); save != http.StatusNoContent || remove != http.StatusConflict {
-		t.Fatalf("saving got %d and deleting %d, want 204 and 409", save, remove)
+	if save, remove := answer(saved), answer(deleted); save != http.StatusOK || remove != http.StatusConflict {
+		t.Fatalf("saving got %d and deleting %d, want 200 and 409", save, remove)
 	}
 	api.wantOrderDetails(details)
 	api.wantOnHand(7)

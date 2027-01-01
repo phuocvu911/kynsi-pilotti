@@ -124,7 +124,7 @@ The decisions are in [the plan](plan.md#low-stock-and-restock-bundles). Each lat
 - [x] `docs`: the decisions, terms and test seams
 - [x] `feat(inventory)`: the API changes what is on hand only through stock movements
 - [x] `feat(inventory)`: the API keeps suppliers and each item's order details
-- [ ] `feat(inventory)`: an item is low at or below its alert point
+- [x] `feat(inventory)`: an item is low at or below its alert point
 - [ ] `feat(inventory)`: the owner recounts items on the inventory screen
   - It must also treat a 404 on saving an item as removed elsewhere and load the list again, instead of showing "Not saved" or "Could not confirm".
   - Plus on an item below zero must not save a count of 0 that nobody counted.

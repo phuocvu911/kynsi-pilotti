@@ -355,7 +355,7 @@ func addSuppliers(ctx context.Context, pool *pgxpool.Pool, today time.Time) erro
 func addInventory(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 	for i, item := range stock {
 		item.ID = fmt.Sprintf("5a3b1e00-0000-4000-8000-%012d", 200+i)
-		if err := inventory.Save(ctx, pool, item, now); err != nil {
+		if _, err := inventory.Save(ctx, pool, item, now); err != nil {
 			return fmt.Errorf("save %s: %w", item.Name, err)
 		}
 		order, ok := orders[item.Name]

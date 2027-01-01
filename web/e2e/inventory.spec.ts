@@ -33,7 +33,7 @@ async function openInventory(page: Page, ...items: NewItem[]) {
     const response = await page.request.put(`/api/inventory/${itemId(index + 1)}`, {
       data: { name, kind, count, warnAt },
     });
-    expect(response.status()).toBe(204);
+    expect(response.status()).toBe(200);
   }
   await openScreen(page, "Inventory");
 }
@@ -226,6 +226,80 @@ test("low comes and goes while counting, and the item stays where it is", async 
   await expect(names).toHaveText(["Acetone", "Gel polish"]);
 });
 
+// Gives the first item a supplier and this safety stock.
+async function setSafetyStock(page: Page, safetyStock: number) {
+  const supplier = "5a0b1e00-0000-4000-8000-000000000001";
+  const added = await page.request.put(`/api/suppliers/${supplier}`, {
+    data: {
+      name: "Tukku",
+      leadTimeDays: 3,
+      freeShippingCents: null,
+      shippingFeeCents: 0,
+      termsCheckedOn: new Date().toLocaleDateString("sv"),
+    },
+  });
+  expect(added.status()).toBe(204);
+  const saved = await page.request.put(`/api/inventory/${itemId(1)}/order-details`, {
+    data: {
+      supplierId: supplier,
+      safetyStock,
+      canOrderPoint: 20,
+      targetLevel: 30,
+      packSize: 1,
+      packPriceCents: 100,
+      flammable: false,
+    },
+  });
+  expect(saved.status()).toBe(204);
+}
+
+test("an item is low at or below its safety stock, also after it is changed", async ({ page }) => {
+  await openInventory(page, { ...gel, count: 8 });
+  await setSafetyStock(page, 9);
+  await page.reload();
+  const item = row(page, "Gel polish");
+  await expect(item).toContainText("Low");
+  await expect(item).toContainText("Warns at 9");
+
+  await more(page, "Gel polish").click();
+  await expect(count(page, "Gel polish")).toHaveText("9");
+  await expect(item).toContainText("Low");
+  await more(page, "Gel polish").click();
+  await expect(item).not.toContainText("Low");
+  await expect(announced(page)).toHaveText("Gel polish: 10, no longer low");
+  await expect.poll(() => savedCounts(page)).toEqual({ "Gel polish": 10 });
+
+  await change(page, "Gel polish").click();
+  await warnField(page).fill("12");
+  await save(page).click();
+  await expect(item).toContainText("Warns at 12");
+
+  // Below the safety stock, which then decides.
+  await change(page, "Gel polish").click();
+  await warnField(page).fill("3");
+  await countField(page).fill("9");
+  await save(page).click();
+  await expect(item).toContainText("Low");
+  await expect(item).toContainText("Warns at 9");
+});
+
+test("a saved count brings the alert point as it is by then", async ({ page }) => {
+  await openInventory(page, { ...gel, count: 8 });
+  await expect(row(page, "Gel polish")).not.toContainText("Low");
+  // The safety stock changes elsewhere, after the list was loaded.
+  await setSafetyStock(page, 9);
+  await more(page, "Gel polish").click();
+  await expect(count(page, "Gel polish")).toHaveText("9");
+  await expect(row(page, "Gel polish")).toContainText("Warns at 9");
+});
+
+test("a save answered with something unreadable counts as not saved", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.route("**/api/inventory/*", (route) => route.fulfill({ status: 200, body: "{}" }));
+  await more(page, "Gel polish").click();
+  await expect(row(page, "Gel polish")).toContainText("Not saved");
+});
+
 test("one request at a time for an item, and the newest count goes next", async ({ page }) => {
   await openInventory(page, gel);
   const sent = sentCounts(page);
@@ -293,6 +367,38 @@ test("a count that gets no answer at all ends as not saved", async ({ page }) =>
   await page.clock.runFor(600);
   await request;
   await page.clock.runFor(2_000);
+  await expect(row(page, "Gel polish")).toContainText("Saving…");
+  await page.clock.runFor(20_000);
+  await expect(row(page, "Gel polish")).toContainText("Not saved");
+  await expect(more(page, "Gel polish")).toBeEnabled();
+});
+
+// Playwright can't hold back the body of an answer it has begun, so the app's fetch is answered
+// here: a save gets 200 and its headers, and a body that never ends. Giving up errors the body, as
+// it does for a real answer.
+const stallSaveBodies = `{
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    if (init?.method !== "PUT") return real(input, init);
+    const body = new ReadableStream({
+      start(controller) {
+        init.signal?.addEventListener("abort", () =>
+          controller.error(new DOMException("Aborted", "AbortError")),
+        );
+      },
+    });
+    return new Response(body, { status: 200 });
+  };
+}`;
+
+test("a count whose answer stops halfway ends as not saved", async ({ page }) => {
+  await openInventory(page, gel);
+  await page.clock.install();
+  await page.addInitScript(stallSaveBodies);
+  await page.reload();
+
+  await more(page, "Gel polish").click();
+  await page.clock.runFor(3_000);
   await expect(row(page, "Gel polish")).toContainText("Saving…");
   await page.clock.runFor(20_000);
   await expect(row(page, "Gel polish")).toContainText("Not saved");

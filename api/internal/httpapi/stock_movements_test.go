@@ -85,7 +85,7 @@ func TestARemovedItemIsHiddenAndItsMovementsAreKept(t *testing.T) {
 
 	// Its name is free for another item.
 	api.saveItem(item2, `{"name":"gel","kind":"lasts","count":1}`)
-	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"low":false,"orderDetails":null}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 	api.wantMovements(item1ID, "stocktake 4 counted 4")
 }
 
@@ -134,7 +134,7 @@ func TestWasteCanTakeWhatIsOnHandBelowZero(t *testing.T) {
 	api := newItemWith(t, 1)
 
 	api.move(item1, key1, `{"reason":"waste","quantity":3}`)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":-2,"warnAt":3,"low":true,"orderDetails":null}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":-2,"warnAt":3,"alertPoint":3,"low":true,"orderDetails":null}]}`)
 
 	api.move(item1, key2, `{"reason":"stocktake","counted":0}`)
 	api.wantOnHand(0)

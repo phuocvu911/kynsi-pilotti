@@ -101,7 +101,13 @@ async function sendWithTimeout(path: string, options: RequestInit): Promise<Resp
       signal: controller.signal,
       keepalive: true,
     });
-    return await Promise.race([answer, gaveUp]);
+    // The time covers the body too, which can stop after the headers. The clone leaves it unread
+    // for the caller.
+    const whole = answer.then(async (response) => {
+      await response.clone().arrayBuffer();
+      return response;
+    });
+    return await Promise.race([whole, gaveUp]);
   } finally {
     clearTimeout(timer);
   }
@@ -811,13 +817,15 @@ export interface ItemValues {
   name: string;
   kind: ItemKind;
   count: number;
-  // At this count or below, what is used up is low. Null for what lasts.
+  // The reorder point of what is used up, null for what lasts.
   warnAt: number | null;
 }
 
 export interface Item extends ItemValues {
   // A UUID made here, so that sending it again after a lost answer adds nothing twice.
   id: string;
+  // At this count or below, what is used up is low. Null for what lasts. The server works it out.
+  alertPoint: number | null;
 }
 
 export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedOut" | "failed"> {
@@ -835,14 +843,18 @@ export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedO
 export async function saveItem(
   id: string,
   values: ItemValues,
-): Promise<"ok" | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
+): Promise<Pick<Item, "alertPoint"> | "invalid" | "nameTaken" | "loggedOut" | "failed"> {
   try {
     const response = await sendWithTimeout(`/api/inventory/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(values),
     });
-    if (response.status === 204) return "ok";
+    if (response.status === 200) {
+      const body = (await response.json()) as { alertPoint?: unknown } | null;
+      const alertPoint = body?.alertPoint;
+      return alertPoint === null || typeof alertPoint === "number" ? { alertPoint } : "failed";
+    }
     if (response.status === 400) return "invalid";
     if (response.status === 401) return "loggedOut";
     return response.status === 409 ? "nameTaken" : "failed";
