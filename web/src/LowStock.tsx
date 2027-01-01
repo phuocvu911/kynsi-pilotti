@@ -1,6 +1,6 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleAlert } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { fetchItems, fetchSuppliers, type Item, type Supplier } from "@/api";
+import { fetchItems, fetchSuppliers, type Item, type ItemUnit, type Supplier } from "@/api";
 import { arrives } from "@/lib/arrives";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -131,13 +131,26 @@ function Group({
   );
 }
 
+const oneOf: Record<ItemUnit, string> = { ml: "ml", pieces: "piece", bottles: "bottle" };
+
+function left(count: number, unit: ItemUnit): string {
+  if (count === 0) return "None left";
+  return `${formatCount(count)} ${count === 1 ? oneOf[unit] : unit} left`;
+}
+
 function Row({ item: { name, count, unit, alertPoint } }: { item: Item }) {
   return (
     <li className="flex flex-col gap-1 py-3">
       <h3 className="text-lg font-medium wrap-anywhere">{name}</h3>
-      <p className="font-semibold">
-        {formatCount(count)} {unit} left
-      </p>
+      {count < 0 ? (
+        // On hand is wrong, so no amount is said to be left.
+        <p className="flex items-center gap-1.5 font-medium text-destructive">
+          <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+          Recount needed
+        </p>
+      ) : (
+        <p className="font-semibold">{left(count, unit)}</p>
+      )}
       <p className="text-sm text-muted-foreground">Warns at {formatCount(alertPoint ?? 0)}</p>
     </li>
   );
