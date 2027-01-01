@@ -65,6 +65,9 @@ function Groups({ low, suppliers }: Loaded) {
     }))
     .filter(({ items }) => items.length > 0);
   const without = low.filter((item) => !item.orderDetails);
+  if (low.length === 0) {
+    return <p className={cn(cardClass, "lg:max-w-xl")}>Nothing is running low.</p>;
+  }
   return (
     <div
       className={cn(
