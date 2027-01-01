@@ -7,6 +7,7 @@ import {
   type OrderDetails,
   type Supplier,
 } from "@/api";
+import { ErrorMessage } from "@/ErrorMessage";
 import type { FormState } from "@/ItemForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,10 @@ import { cleanName } from "@/lib/name";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { changesAnswered, formatCount, inputToCount, readyToLoad, track } from "@/useCounts";
+
+// As the server has them.
+const maxGelSystemLength = 50;
+const maxPackPriceCents = 10_000_000;
 
 const units = { ml: "ml", pieces: "pieces", bottles: "bottles" };
 
@@ -61,8 +66,18 @@ export function OrderDetailsForm({
   const [typed, setTyped] = useState(initial);
   const [suppliers, setSuppliers] = useState<Supplier[] | "loading">("loading");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<{ text: string; field: Field } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const supplierRef = useRef<HTMLSelectElement>(null);
+  const refs = {
+    supplierId: supplierRef,
+    safetyStock: useRef<HTMLInputElement>(null),
+    canOrderPoint: useRef<HTMLInputElement>(null),
+    targetLevel: useRef<HTMLInputElement>(null),
+    packSize: useRef<HTMLInputElement>(null),
+    price: useRef<HTMLInputElement>(null),
+    gelSystem: useRef<HTMLInputElement>(null),
+  };
   const changed = Object.entries(typed).some(
     ([key, value]) => value !== initial[key as keyof typeof initial],
   );
@@ -92,37 +107,63 @@ export function OrderDetailsForm({
     if (loaded) supplierRef.current?.focus();
   }, [loaded]);
 
+  function refuse(field: Field, text: string): undefined {
+    setError({ field, text: `Not saved. ${text}` });
+    refs[field].current?.focus();
+  }
+
   // The details as typed, or nothing when a field can't be saved.
-  function read(): OrderDetails | undefined {
+  function read(list: Supplier[]): OrderDetails | undefined {
+    const { supplierId, flammable } = typed;
     const safetyStock = inputToCount(typed.safetyStock);
     const canOrderPoint = inputToCount(typed.canOrderPoint);
     const targetLevel = inputToCount(typed.targetLevel);
     const packSize = inputToCount(typed.packSize);
     const packPriceCents = inputToCents(typed.price);
     const gelSystem = cleanName(typed.gelSystem);
-    if (
-      safetyStock === null ||
-      canOrderPoint === null ||
-      targetLevel === null ||
-      packSize === null ||
-      packPriceCents === null
-    ) {
-      return;
+    const number = "Enter a whole number from 0 to 100 000.";
+    if (!list.some(({ id }) => id === supplierId)) {
+      return refuse("supplierId", "Choose which supplier it comes from.");
+    }
+    if (safetyStock === null) return refuse("safetyStock", number);
+    if (canOrderPoint === null) return refuse("canOrderPoint", number);
+    if (targetLevel === null) return refuse("targetLevel", number);
+    // Filled up to less than this, it would still be low after every order.
+    const least = Math.max(item.reorderPoint ?? 0, safetyStock);
+    if (targetLevel < least) {
+      return refuse(
+        "targetLevel",
+        `Fill up to ${formatCount(least)} or more, or an order could never end the low warning.`,
+      );
+    }
+    if (packSize === null || packSize === 0) {
+      return refuse("packSize", "Enter a whole number from 1 to 100 000.");
+    }
+    if (packPriceCents === null || packPriceCents > maxPackPriceCents) {
+      return refuse("price", "Enter a price like 12,50, at most 100 000 €.");
+    }
+    if (Array.from(gelSystem).length > maxGelSystemLength) {
+      return refuse("gelSystem", "Keep the gel system to 50 characters.");
+    }
+    // Such as an invisible one that came along with pasted text.
+    if (/\p{C}/u.test(gelSystem)) {
+      return refuse("gelSystem", "The gel system has a character that can’t be saved.");
     }
     return {
-      supplierId: typed.supplierId,
+      supplierId,
       safetyStock,
       canOrderPoint,
       targetLevel,
       packSize,
       packPriceCents,
       gelSystem: gelSystem || null,
-      flammable: typed.flammable,
+      flammable,
     };
   }
 
   // Sends the details, or "remove" to take them away.
   async function send(what: OrderDetails | "remove") {
+    setError(null);
     setSaving(true);
     onSendingChange(true);
     await changesAnswered();
@@ -141,8 +182,8 @@ export function OrderDetailsForm({
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending) return;
-    const details = read();
+    if (sending || typeof suppliers !== "object") return;
+    const details = read(suppliers);
     if (details) void send(details);
   }
 
@@ -153,6 +194,13 @@ export function OrderDetailsForm({
 
   const hintId = (key: string) => `${formId}-${key}-hint`;
   const fieldClass = inputClass;
+  // A field is described by its hint, and by what is wrong with it.
+  const described = (key: Field) => ({
+    "aria-invalid": error?.field === key,
+    "aria-describedby": error?.field === key ? `${hintId(key)} ${formId}-error` : hintId(key),
+  });
+  const errorFor = (key: Field) =>
+    error?.field === key && <ErrorMessage id={`${formId}-error`}>{error.text}</ErrorMessage>;
   const numberClass = cn(fieldClass, "text-right tabular-nums");
   const field = (key: Exclude<Field, "supplierId">) => ({
     id: `${formId}-${key}`,
@@ -160,7 +208,8 @@ export function OrderDetailsForm({
     onChange: (event: ChangeEvent<HTMLInputElement>) =>
       setTyped({ ...typed, [key]: event.target.value }),
     autoComplete: "off",
-    "aria-describedby": hintId(key),
+    ref: refs[key],
+    ...described(key),
   });
   const hint = (key: string, text: string) => (
     <p id={hintId(key)} className="text-sm text-muted-foreground">
@@ -174,6 +223,7 @@ export function OrderDetailsForm({
       </Label>
       <Input {...field(key)} inputMode="numeric" className={numberClass} />
       {hint(key, text)}
+      {errorFor(key)}
     </div>
   );
 
@@ -195,7 +245,7 @@ export function OrderDetailsForm({
           id={`${formId}-supplierId`}
           value={typed.supplierId}
           onChange={(event) => setTyped({ ...typed, supplierId: event.target.value })}
-          aria-describedby={hintId("supplierId")}
+          {...described("supplierId")}
           className={cn(fieldClass, "w-full min-w-0 border border-input text-base")}
         >
           <option value="">Choose a supplier</option>
@@ -206,6 +256,7 @@ export function OrderDetailsForm({
           ))}
         </select>
         {hint("supplierId", "The shop you order it from.")}
+        {errorFor("supplierId")}
       </div>
       {item.reorderPoint !== null && (
         <p className="rounded-xl bg-secondary px-[14px] py-3">
@@ -232,11 +283,13 @@ export function OrderDetailsForm({
           </span>
         </div>
         {hint("price", "What one pack costs, with VAT.")}
+        {errorFor("price")}
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${formId}-gelSystem`}>Gel system</Label>
         <Input {...field("gelSystem")} className={fieldClass} />
         {hint("gelSystem", "Leave empty if it fits every gel system.")}
+        {errorFor("gelSystem")}
       </div>
       <div className="flex flex-col gap-2">
         <label className="flex min-h-14 cursor-pointer items-center gap-[12px] rounded-xl border border-input px-[12px] py-2.5 has-checked:border-primary has-checked:bg-secondary has-focus-visible:ring-3 has-focus-visible:ring-ring/80">
