@@ -514,3 +514,33 @@ test("a count saved after an item is found removed stays on the screen", async (
   await expect.poll(() => savedCounts(page)).toEqual({ Scissors: 21 });
   expect(lists).toBe(0);
 });
+
+test("a new item removed before it is sent again closes its form", async ({ page }) => {
+  await openInventory(page, gel);
+  await expect(count(page, "Gel polish")).toHaveText("14");
+  // Stored, but the answer is lost.
+  let id = "";
+  await page.route("**/api/inventory/*", async (route) => {
+    id = new URL(route.request().url()).pathname.split("/").pop()!;
+    await route.fetch();
+    await route.abort();
+  });
+  const add = page.getByRole("button", { name: "Add an item" });
+  await add.click();
+  await page.getByLabel("Name", { exact: true }).fill("Scissors");
+  await page.getByRole("radio", { name: "Lasts, such as scissors" }).check();
+  await page.getByLabel("Count", { exact: true }).fill("4");
+  await page.getByRole("button", { name: "Save item" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+
+  await page.unroute("**/api/inventory/*");
+  expect((await page.request.delete(`/api/inventory/${id}`)).status()).toBe(204);
+  await page.getByRole("button", { name: "Try again" }).click();
+
+  await expect(page.getByRole("alert")).toHaveText(removedNotice("Scissors"));
+  await expect(page.getByRole("form", { name: "New item" })).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeEditable();
+  await expect(page.getByRole("button", { name: "Save item" })).toBeEnabled();
+});
