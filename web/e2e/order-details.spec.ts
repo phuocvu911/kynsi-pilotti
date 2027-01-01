@@ -826,3 +826,47 @@ test("suppliers that fail again keep the focus on Try again", async ({ page }) =
   await asked;
   await expect(tryAgain(page)).toBeFocused();
 });
+
+test("an item whose removal got no answer can't have its order details changed", async ({
+  page,
+}) => {
+  await openOrdered(page);
+  await page.route("**/api/inventory/*", (route) => route.abort());
+  page.once("dialog", (question) => void question.accept());
+  await page.getByRole("button", { name: "Remove Gel polish" }).click();
+
+  await expect(row(page).getByRole("alert")).toContainText("Could not confirm");
+  await expect(fromButton(page)).toBeDisabled();
+});
+
+test("a count tapped just before opening is sent before the details", async ({ page }) => {
+  await addItem(page);
+  await addSupplier(page);
+  await openScreen(page, "Inventory");
+  // No time passes in the app, so the wait after a tap never ends by itself.
+  await page.clock.install();
+  await page.reload();
+  await expect(chooseButton(page)).toBeVisible();
+  await page.clock.pauseAt(Date.now() + 60_000);
+
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") sent.push(new URL(request.url()).pathname);
+  });
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**/api/inventory/${itemId}`, async (route) => {
+    await answered;
+    await route.fallback();
+  });
+
+  await page.getByRole("button", { name: "One more Gel polish" }).click();
+  await chooseButton(page).click();
+  await expect.poll(() => sent).toEqual([`/api/inventory/${itemId}`]);
+  answer();
+  await fill(page, full);
+  await save(page).click();
+
+  await expect(fromButton(page)).toBeVisible();
+  expect(sent).toEqual([`/api/inventory/${itemId}`, `/api/inventory/${itemId}/order-details`]);
+});
