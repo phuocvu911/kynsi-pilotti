@@ -69,6 +69,40 @@ func saveItem(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 	}
 }
 
+func enterMovement(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := idInPath(w, r, inventory.ErrNoItem)
+		if !ok {
+			return
+		}
+		// The app makes the key, a UUID like the ids.
+		key := r.PathValue("key")
+		if !uuidPattern.MatchString(key) {
+			writeError(w, http.StatusNotFound, inventory.ErrNoItem.Error())
+			return
+		}
+		var entry inventory.Entry
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&entry); err != nil {
+			writeError(w, http.StatusBadRequest, "send reason with counted or quantity as JSON")
+			return
+		}
+		err := inventory.Enter(r.Context(), db, id, key, entry, now())
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, inventory.ErrInvalidReason), errors.Is(err, inventory.ErrInvalidCounted),
+			errors.Is(err, inventory.ErrInvalidQuantity), errors.Is(err, inventory.ErrBelowLimit):
+			writeError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, inventory.ErrNoItem):
+			writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, inventory.ErrKeyUsed):
+			writeError(w, http.StatusConflict, err.Error())
+		default:
+			internalError(w, r, err)
+		}
+	}
+}
+
 func deleteItem(db *pgxpool.Pool, now func() time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := idInPath(w, r, inventory.ErrNoItem)
