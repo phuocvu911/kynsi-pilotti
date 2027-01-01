@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -206,4 +207,92 @@ func TestOrderDetailsOfNoItemAreNotFound(t *testing.T) {
 	}
 	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
 	api.wantAnswer(http.MethodPut, orderDetails1, details, http.StatusNotFound, noItem)
+}
+
+func TestOrderDetailsAreCleared(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	// Also when there are none.
+	api.wantAnswer(http.MethodDelete, orderDetails1, "", http.StatusNoContent, "")
+
+	api.saveOrderDetails(orderDetails1, details)
+	api.wantAnswer(http.MethodDelete, orderDetails1, "", http.StatusNoContent, "")
+	api.wantOrderDetails("null")
+	api.wantCleared(item1ID)
+	// The reorder point stays.
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"low":false,"orderDetails":null}]}`)
+	api.wantMovements(item1ID, "stocktake 12 counted 12")
+
+	const noItem = `{"error":"there is no such item"}`
+	for _, path := range []string{item2 + "/order-details", "/api/inventory/1/order-details"} {
+		api.wantAnswer(http.MethodDelete, path, "", http.StatusNotFound, noItem)
+	}
+	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
+	api.wantAnswer(http.MethodDelete, orderDetails1, "", http.StatusNotFound, noItem)
+}
+
+// wantCleared checks in the database that nothing is left of an item's order details, also of what
+// no answer shows.
+func (a *testAPI) wantCleared(itemID string) {
+	a.t.Helper()
+	var cleared bool
+	err := a.pool.QueryRow(a.t.Context(), `SELECT num_nonnulls(supplier_id, can_order_point, target_level,
+		pack_size, pack_price_cents, gel_system) = 0 AND safety_stock = 0 AND NOT flammable
+		FROM inventory WHERE id = $1`, itemID).Scan(&cleared)
+	if err != nil || !cleared {
+		a.t.Errorf("order details of %s are not cleared: %v", itemID, err)
+	}
+}
+
+// The web app doesn't know the order details, so what it saves must leave them.
+func TestOrderDetailsAreKeptWhenTheItemOrItsStockChanges(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.saveOrderDetails(orderDetails1, details)
+
+	api.saveItem(item1, `{"name":"Gel polish","kind":"usedUp","count":7,"warnAt":4}`)
+	api.move(item1, key1, `{"reason":"waste","quantity":1}`)
+	api.wantOrderDetails(details)
+}
+
+func TestAnItemChangedToLastsLosesItsOrderDetails(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.saveOrderDetails(orderDetails1, details)
+
+	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":12}`)
+	api.wantOrderDetails("null")
+	api.wantCleared(item1ID)
+	// Nor do they come back.
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+	api.wantOrderDetails("null")
+}
+
+func TestARemovedItemLosesItsOrderDetails(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.saveOrderDetails(orderDetails1, details)
+	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
+	api.wantCleared(item1ID)
+	api.wantMovements(item1ID, "stocktake 12 counted 12")
+}
+
+func TestOrderDetailsSavedWhileTheItemChangesToLasts(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	for round := range 20 {
+		api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+		statuses := api.atOnce(2, func(i int) (string, string) {
+			if i == 0 {
+				return orderDetails1, details
+			}
+			return item1, `{"name":"Gel","kind":"lasts","count":12}`
+		})
+		slices.Sort(statuses)
+		// Saved before the change, or refused after it.
+		if statuses[0] != http.StatusNoContent || statuses[1] != http.StatusNoContent && statuses[1] != http.StatusBadRequest {
+			t.Fatalf("round %d: got %v", round, statuses)
+		}
+		api.wantCleared(item1ID)
+	}
 }
