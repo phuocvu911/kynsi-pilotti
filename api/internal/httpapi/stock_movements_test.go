@@ -223,6 +223,61 @@ func TestMovementsSentAtOnceAllCount(t *testing.T) {
 	api.wantMovementsAddUp()
 }
 
+// A recount's change depends on what is on hand, so two must not work it out from the same number.
+func TestRecountsSentAtOnceEachLeaveWhatWasCounted(t *testing.T) {
+	t.Parallel()
+	api := newItemWith(t, 100)
+	statuses := api.atOnce(30, func(i int) (string, string) {
+		path := item1 + "/movements/c1a0b000-0000-4000-8000-0000000004" + strconv.Itoa(10+i)
+		if i%3 == 0 {
+			return path, `{"reason":"waste","quantity":1}`
+		}
+		return path, `{"reason":"stocktake","counted":` + strconv.Itoa(i) + `}`
+	})
+	if !slices.Equal(statuses, slices.Repeat([]int{http.StatusNoContent}, 30)) {
+		t.Errorf("got %v, want 204 for all", statuses)
+	}
+
+	// Up to and including each recount, the changes add up to what it counted.
+	var recounts, wrong int
+	err := api.pool.QueryRow(t.Context(), `SELECT count(*), count(*) FILTER (WHERE counted <> total)
+		FROM (SELECT counted, sum(change) OVER (ORDER BY id) AS total FROM stock_movements) m
+		WHERE counted IS NOT NULL`).Scan(&recounts, &wrong)
+	if err != nil || recounts != 21 || wrong != 0 {
+		t.Errorf("%d of %d recounts did not leave what was counted, %v, want none of 21", wrong, recounts, err)
+	}
+	api.wantMovementsAddUp()
+}
+
+func TestMovementsSentWhileTheItemIsRemovedAreAppliedOrRefused(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	for round := range 10 {
+		item := item1[:len(item1)-2] + strconv.Itoa(10+round)
+		api.saveItem(item, `{"name":"Gel","kind":"lasts","count":20}`)
+		removed := make(chan int)
+		go func() {
+			status, _ := api.do(http.MethodDelete, item, "")
+			removed <- status
+		}()
+		statuses := api.atOnce(8, func(i int) (string, string) {
+			key := "c1a0b000-0000-4000-8000-00000005" + strconv.Itoa(10+round) + strconv.Itoa(10+i)
+			return item + "/movements/" + key, `{"reason":"waste","quantity":1}`
+		})
+		if status := <-removed; status != http.StatusNoContent {
+			t.Errorf("round %d: removing got %d, want 204", round, status)
+		}
+		for _, status := range statuses {
+			if status != http.StatusNoContent && status != http.StatusNotFound {
+				t.Errorf("round %d: got %v, want 204 or 404 for each", round, statuses)
+				break
+			}
+		}
+		api.wantInventory(`{"items":[]}`)
+	}
+	api.wantMovementsAddUp()
+}
+
 func TestWhatIsOnHandStopsAtAMillionBelowZero(t *testing.T) {
 	t.Parallel()
 	api := newItemWith(t, 0)
