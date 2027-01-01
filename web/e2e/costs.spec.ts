@@ -12,6 +12,7 @@ import {
   startFresh,
   type Amount,
   wideWindow,
+  fullyVisible,
 } from "./test-app.ts";
 
 test.use({ timezoneId: "Europe/Helsinki" });
@@ -1226,9 +1227,9 @@ for (const { text, css } of narrowPhoneTexts) {
     await trigger(page).click();
     for (const item of await menu(page).getByRole("menuitem").all()) {
       await item.scrollIntoViewIfNeeded();
-      await expect(item).toBeInViewport({ ratio: 1 });
+      await expect(item).toBeInViewport(fullyVisible);
     }
-    await expect(menu(page)).toBeInViewport({ ratio: 1 });
+    await expect(menu(page)).toBeInViewport(fullyVisible);
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
   });
 }

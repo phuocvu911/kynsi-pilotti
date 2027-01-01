@@ -7,6 +7,7 @@ import {
   owner,
   startFresh,
   themeButton,
+  fullyVisible,
 } from "./test-app.ts";
 
 test.use({ ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } });
@@ -298,7 +299,7 @@ test("a failed log out is in view when a long page is scrolled down", async ({ p
   await page.route("**/api/logout", (route) => route.abort());
   await logOut(page);
   const message = page.getByRole("alert").filter({ hasText: "that you are logged out" });
-  await expect(message).toBeInViewport({ ratio: 1 });
+  await expect(message).toBeInViewport(fullyVisible);
   await expect(title(page, "Workers")).not.toBeInViewport();
 
   await sidebarLink(page, "Sales").click();
@@ -307,8 +308,8 @@ test("a failed log out is in view when a long page is scrolled down", async ({ p
 });
 
 test("the whole profile is in view without scrolling at 1280 by 800", async ({ page }) => {
-  await expect(email(page)).toBeInViewport({ ratio: 1 });
-  await expect(profile(page)).toBeInViewport({ ratio: 1 });
+  await expect(email(page)).toBeInViewport(fullyVisible);
+  await expect(profile(page)).toBeInViewport(fullyVisible);
 });
 
 test("the sidebar alone says that it is logging out", async ({ page }) => {

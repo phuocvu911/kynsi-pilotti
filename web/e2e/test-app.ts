@@ -75,6 +75,10 @@ export async function chooseAction(page: Page, row: string | RegExp, action: str
 }
 
 // A window wide enough for the sidebar, which has the profile on every screen.
+// For toBeInViewport. Not 1, as the browser can round a fraction of a pixel to just under it, such
+// as 0.9999987 for something that is all in view.
+export const fullyVisible = { ratio: 0.99 };
+
 export const wideWindow = { width: 1280, height: 800 };
 
 // A wide window has the profile in the sidebar. A phone has it on More.

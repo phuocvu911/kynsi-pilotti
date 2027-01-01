@@ -10,6 +10,7 @@ import {
   owner,
   startFresh,
   themeButton,
+  fullyVisible,
 } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
@@ -188,10 +189,10 @@ test("a screen opened while logging out says so, also when scrolled down", async
   // Once, by the profile.
   await expect(loggingOut).toHaveCount(1);
   await screenLink(page, "Workers").click();
-  await expect(loggingOut).toBeInViewport({ ratio: 1 });
+  await expect(loggingOut).toBeInViewport(fullyVisible);
   await page.getByRole("listitem").filter({ hasText: "Worker 29" }).scrollIntoViewIfNeeded();
   await expect(heading(page, "Workers")).not.toBeInViewport();
-  await expect(loggingOut).toBeInViewport({ ratio: 1 });
+  await expect(loggingOut).toBeInViewport(fullyVisible);
   answer();
   await expect(page.getByText("You are logged out.")).toBeVisible();
 });
@@ -213,7 +214,7 @@ test("a log out that fails is in view when the screen is scrolled down", async (
   await last.scrollIntoViewIfNeeded();
   await expect(heading(page, "Workers")).not.toBeInViewport();
   fail();
-  await expect(notLoggedOut(page)).toBeInViewport({ ratio: 1 });
+  await expect(notLoggedOut(page)).toBeInViewport(fullyVisible);
 });
 
 for (const { text, css } of narrowPhoneTexts) {
@@ -224,8 +225,8 @@ for (const { text, css } of narrowPhoneTexts) {
     await tab(page, "More").click();
     await profile(page).click();
     const item = page.getByRole("menuitem", { name: "Log out" });
-    await expect(item).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole("menu")).toBeInViewport({ ratio: 1 });
+    await expect(item).toBeInViewport(fullyVisible);
+    await expect(page.getByRole("menu")).toBeInViewport(fullyVisible);
     expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
   });
 }
