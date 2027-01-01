@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { logIn, openScreen, startFresh } from "./test-app.ts";
+import { largeWideText, logIn, openScreen, startFresh } from "./test-app.ts";
 
 test.beforeEach(async ({ page }) => {
   await startFresh();
@@ -226,4 +226,61 @@ test("an ended login leads to the login screen", async ({ page }) => {
   await page.context().clearCookies();
   await page.getByRole("link", { name: "Low stock", exact: true }).click();
   await expect(page.getByText("Your login has ended. Log in again.")).toBeVisible();
+});
+
+const runningLow = (page: Page) => page.getByRole("link", { name: /running low$/ });
+
+test("Inventory's running low line leads to the list, with a count tapped just before", async ({
+  page,
+}) => {
+  await addItem(page, 1, { name: "Gel polish", count: 6, reorderPoint: 5 });
+  await openScreen(page, "Inventory");
+  await expect(runningLow(page)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "One less Gel polish" }).click();
+  await expect(runningLow(page)).toHaveText("1 thing is running low");
+  expect((await runningLow(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(runningLow(page).locator("svg.lucide-chevron-right")).toBeVisible();
+
+  // The count is not sent yet, so leaving asks, as it does for other links.
+  const questions: string[] = [];
+  page.once("dialog", (question) => {
+    questions.push(question.message());
+    void question.accept();
+  });
+  await runningLow(page).click();
+  await expect(page).toHaveURL(/#low-stock$/);
+  await expect(row(page, "Gel polish")).toContainText("5 pieces left");
+  expect(questions).toEqual(["A count is not saved yet. Leave anyway?"]);
+});
+
+test("staying on Inventory when asked keeps the screen", async ({ page }) => {
+  await addItem(page, 1, { name: "Gel polish", count: 5, reorderPoint: 5 });
+  await page.route("**/api/inventory/*", (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.fallback(),
+  );
+  await openScreen(page, "Inventory");
+  await page.getByRole("button", { name: "One less Gel polish" }).click();
+  await expect(page.getByText("Not saved", { exact: true })).toBeVisible();
+
+  page.once("dialog", (question) => void question.dismiss());
+  await runningLow(page).click();
+  await expect(page).toHaveURL(/#inventory$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Inventory" })).toBeVisible();
+});
+
+test("the list fits a narrow phone with large, wide text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.addStyleTag({ content: largeWideText });
+  await addSupplier(page, 1, "Kynsitukkukauppa Pohjoismaalainen", 12);
+  await addItem(page, 1, {
+    name: "Rakennekynsigeeli",
+    count: 100000,
+    reorderPoint: 100000,
+    from: 1,
+  });
+  await addItem(page, 2, { name: "Acetone", count: 1, reorderPoint: 5 });
+  await openScreen(page, "Low stock");
+  await expect(row(page, "Acetone")).toBeVisible();
+  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
 });
