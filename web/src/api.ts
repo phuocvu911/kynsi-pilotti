@@ -84,7 +84,7 @@ export async function logOut(): Promise<"ok" | "failed"> {
   }
 }
 
-// A change that gets no answer in this time counts as one without an answer.
+// A request that gets no answer in this time counts as one without an answer.
 const answerTimeout = 15_000;
 
 async function sendWithTimeout(path: string, options: RequestInit): Promise<Response> {
@@ -94,6 +94,11 @@ async function sendWithTimeout(path: string, options: RequestInit): Promise<Resp
   const gaveUp = new Promise<never>((_, reject) =>
     controller.signal.addEventListener("abort", () => reject(new Error("no answer"))),
   );
+  // The caller can give up sooner. Listened for here, so that gaveUp hears an abort from before.
+  const { signal } = options;
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort);
+  if (signal?.aborted) abort();
   try {
     // keepalive lets a change arrive even when the page is closed.
     const answer = fetchPrivate(path, {
@@ -110,6 +115,7 @@ async function sendWithTimeout(path: string, options: RequestInit): Promise<Resp
     return await Promise.race([whole, gaveUp]);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -977,7 +983,7 @@ export async function fetchSuppliers(
   signal: AbortSignal,
 ): Promise<Supplier[] | "loggedOut" | "failed"> {
   try {
-    const response = await fetchPrivate("/api/suppliers", { signal });
+    const response = await sendWithTimeout("/api/suppliers", { signal });
     if (response.status === 401) return "loggedOut";
     if (response.status !== 200) return "failed";
     return ((await response.json()) as { suppliers: Supplier[] }).suppliers;
