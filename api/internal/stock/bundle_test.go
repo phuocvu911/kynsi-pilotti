@@ -53,3 +53,34 @@ func TestBundleHasWhatIsNeededNowAndWhatIsWorthAdding(t *testing.T) {
 		ItemsCents: 7520, ShippingCents: 790, ToFreeShippingCents: cents(4580), TotalCents: 8310,
 	})
 }
+
+// oneLowItem needs one pack at the given price.
+func oneLowItem(packPriceCents int64) []stock.BundleItem {
+	return []stock.BundleItem{{ID: "gel", Levels: stock.Levels{OnHand: 1, ReorderPoint: 2},
+		CanOrderPoint: 3, TargetLevel: 6, PackSize: 10, PackPriceCents: packPriceCents}}
+}
+
+func TestShippingIsFreeFromTheLimitOn(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name                    string
+		price                   int64
+		limit, toFree           *int64
+		wantShipping, wantTotal int64
+	}{
+		{"at the limit", 12100, cents(12100), nil, 0, 12100},
+		{"above the limit", 12101, cents(12100), nil, 0, 12101},
+		{"one cent under", 12099, cents(12100), cents(1), 790, 12889},
+		{"never free", 10_000_000, nil, nil, 790, 10_000_790},
+	} {
+		got, ok := stock.NewBundle(oneLowItem(test.price), 790, test.limit)
+		t.Run(test.name, func(t *testing.T) {
+			wantBundle(t, got, ok, stock.Bundle{
+				NeededNow:   []stock.BundleLine{{ID: "gel", Packs: 1, CostCents: test.price}},
+				WorthAdding: []stock.BundleLine{},
+				ItemsCents:  test.price, ShippingCents: test.wantShipping,
+				ToFreeShippingCents: test.toFree, TotalCents: test.wantTotal,
+			})
+		})
+	}
+}
