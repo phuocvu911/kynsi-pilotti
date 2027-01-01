@@ -20,7 +20,7 @@ const (
 func TestDatabaseRefusesOrderDetailsThatMakeNoSense(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":1,"warnAt":1}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":1,"reorderPoint":1}`)
 	api.saveItem(item2, `{"name":"Scissors","kind":"lasts","count":1}`)
 	insert := "INSERT INTO suppliers (id, name, lead_time_days, free_shipping_cents, shipping_fee_cents, terms_checked_on) VALUES "
 	if _, err := api.pool.Exec(t.Context(), insert+"('"+supplier1ID+"', 'Tukku', 3, NULL, 0, '2027-01-01')"); err != nil {
@@ -87,7 +87,7 @@ func newOrderedItem(t *testing.T) *testAPI {
 	api := newLoggedInAPI(t, at(t, supplierNow))
 	api.saveSupplier(supplier1, supplierBody("Tukku"))
 	api.saveSupplier(supplier2, supplierBody("Brush"))
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":3}`)
 	return api
 }
 
@@ -114,7 +114,7 @@ func TestOrderDetailsAreStoredAndReplaced(t *testing.T) {
 	api.wantOrderDetails("null")
 
 	api.saveOrderDetails(orderDetails1, details)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"alertPoint":3,"low":false,"orderDetails":` + details + `}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"reorderPoint":3,"alertPoint":3,"low":false,"orderDetails":` + details + `}]}`)
 
 	// All are replaced, and the gel system may be left out. Sending it again changes nothing.
 	const changed = `{"supplierId":"` + supplier2ID + `","safetyStock":0,"canOrderPoint":5,"targetLevel":30,"packSize":1,"packPriceCents":0,"flammable":false}`
@@ -222,7 +222,7 @@ func TestOrderDetailsAreCleared(t *testing.T) {
 	api.wantOrderDetails("null")
 	api.wantCleared(item1ID)
 	// The reorder point stays.
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"alertPoint":3,"low":false,"orderDetails":null}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"reorderPoint":3,"alertPoint":3,"low":false,"orderDetails":null}]}`)
 	api.wantMovements(item1ID, "stocktake 12 counted 12")
 
 	const noItem = `{"error":"there is no such item"}`
@@ -252,7 +252,7 @@ func TestOrderDetailsAreKeptWhenTheItemOrItsStockChanges(t *testing.T) {
 	api := newOrderedItem(t)
 	api.saveOrderDetails(orderDetails1, details)
 
-	api.saveItem(item1, `{"name":"Gel polish","kind":"usedUp","count":7,"warnAt":4}`)
+	api.saveItem(item1, `{"name":"Gel polish","kind":"usedUp","count":7,"reorderPoint":4}`)
 	api.move(item1, key1, `{"reason":"waste","quantity":1}`)
 	api.wantOrderDetails(details)
 }
@@ -266,7 +266,7 @@ func TestAnItemChangedToLastsLosesItsOrderDetails(t *testing.T) {
 	api.wantOrderDetails("null")
 	api.wantCleared(item1ID)
 	// Nor do they come back.
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":3}`)
 	api.wantOrderDetails("null")
 }
 
@@ -283,7 +283,7 @@ func TestOrderDetailsSavedWhileTheItemChangesToLasts(t *testing.T) {
 	t.Parallel()
 	api := newOrderedItem(t)
 	for round := range 20 {
-		api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+		api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":3}`)
 		statuses := api.atOnce(2, func(i int) (string, string) {
 			if i == 0 {
 				return orderDetails1, details
@@ -363,7 +363,7 @@ func TestASupplierDeletedWhileItsItemGetsANewCount(t *testing.T) {
 
 	saved, deleted := make(chan int, 1), make(chan int, 1)
 	go func() {
-		status, _ := api.do(http.MethodPut, item1, `{"name":"Gel","kind":"usedUp","count":7,"warnAt":3}`)
+		status, _ := api.do(http.MethodPut, item1, `{"name":"Gel","kind":"usedUp","count":7,"reorderPoint":3}`)
 		saved <- status
 	}()
 	var savePID int32

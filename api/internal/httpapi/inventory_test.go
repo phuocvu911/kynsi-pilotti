@@ -34,12 +34,12 @@ func TestItemsOfBothKindsAreStoredAndListed(t *testing.T) {
 	api := newLoggedInAPI(t)
 	api.wantInventory(`{"items":[]}`)
 
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
-	api.saveItem(item2, `{"name":"Scissors","kind":"lasts","count":4,"warnAt":null}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":3}`)
+	api.saveItem(item2, `{"name":"Scissors","kind":"lasts","count":4,"reorderPoint":null}`)
 
 	api.wantInventory(`{"items":[` +
-		`{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"warnAt":3,"alertPoint":3,"low":false,"orderDetails":null},` +
-		`{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","unit":"pieces","count":4,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
+		`{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":12,"reorderPoint":3,"alertPoint":3,"low":false,"orderDetails":null},` +
+		`{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","unit":"pieces","count":4,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestInventoryNeedsALogin(t *testing.T) {
@@ -53,43 +53,43 @@ func TestInventoryNeedsALogin(t *testing.T) {
 func TestSavingAnItemAgainReplacesIt(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":3}`)
 
-	const changed = `{"name":"Gel polish","kind":"usedUp","count":11,"warnAt":4}`
+	const changed = `{"name":"Gel polish","kind":"usedUp","count":11,"reorderPoint":4}`
 	api.saveItem(item1, changed)
 	// Sending it again after a lost answer must change nothing.
 	api.saveItem(item1, changed)
 
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel polish","kind":"usedUp","unit":"pieces","count":11,"warnAt":4,"alertPoint":4,"low":false,"orderDetails":null}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel polish","kind":"usedUp","unit":"pieces","count":11,"reorderPoint":4,"alertPoint":4,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemChangesKind(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
-	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"warnAt":3}`)
+	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"reorderPoint":3}`)
 
-	api.saveItem(item1, `{"name":"Files","kind":"lasts","count":12,"warnAt":null}`)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"lasts","unit":"pieces","count":12,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
+	api.saveItem(item1, `{"name":"Files","kind":"lasts","count":12,"reorderPoint":null}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"lasts","unit":"pieces","count":12,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 
-	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"warnAt":5}`)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"usedUp","unit":"pieces","count":12,"warnAt":5,"alertPoint":5,"low":false,"orderDetails":null}]}`)
+	api.saveItem(item1, `{"name":"Files","kind":"usedUp","count":12,"reorderPoint":5}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Files","kind":"usedUp","unit":"pieces","count":12,"reorderPoint":5,"alertPoint":5,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemIsDeleted(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":3}`)
 	api.saveItem(item2, `{"name":"Scissors","kind":"lasts","count":4}`)
 
 	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
 	const noItem = `{"error":"there is no such item"}`
 	api.wantAnswer(http.MethodDelete, item1, "", http.StatusNotFound, noItem)
-	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","unit":"pieces","count":4,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item2ID + `","name":"Scissors","kind":"lasts","unit":"pieces","count":4,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 }
 
-func TestUsedUpItemIsLowAtOrBelowItsWarningLimit(t *testing.T) {
+func TestUsedUpItemIsLowAtOrBelowItsReorderPoint(t *testing.T) {
 	t.Parallel()
-	for _, test := range []struct{ kind, count, warnAt, low string }{
+	for _, test := range []struct{ kind, count, reorderPoint, low string }{
 		{"usedUp", "3", "3", "true"},
 		{"usedUp", "4", "3", "false"},
 		{"usedUp", "2", "3", "true"},
@@ -97,13 +97,13 @@ func TestUsedUpItemIsLowAtOrBelowItsWarningLimit(t *testing.T) {
 		{"usedUp", "1", "0", "false"},
 		{"lasts", "0", "null", "false"},
 	} {
-		t.Run(test.kind+" "+test.count+" of "+test.warnAt, func(t *testing.T) {
+		t.Run(test.kind+" "+test.count+" of "+test.reorderPoint, func(t *testing.T) {
 			t.Parallel()
 			api := newLoggedInAPI(t)
-			item := `"name":"Gel","kind":"` + test.kind + `","count":` + test.count + `,"warnAt":` + test.warnAt
+			item := `"name":"Gel","kind":"` + test.kind + `","count":` + test.count + `,"reorderPoint":` + test.reorderPoint
 			api.saveItem(item1, `{`+item+`}`)
 			want := strings.Replace(item, `"count"`, `"unit":"pieces","count"`, 1)
-			api.wantInventory(`{"items":[{"id":"` + item1ID + `",` + want + `,"alertPoint":` + test.warnAt + `,"low":` + test.low + `,"orderDetails":null}]}`)
+			api.wantInventory(`{"items":[{"id":"` + item1ID + `",` + want + `,"alertPoint":` + test.reorderPoint + `,"low":` + test.low + `,"orderDetails":null}]}`)
 		})
 	}
 }
@@ -116,7 +116,7 @@ func TestLowItemsComeFirstThenByName(t *testing.T) {
 		api.saveItem(item1[:len(item1)-1]+strconv.Itoa(i), `{"name":"`+name+`","kind":"lasts","count":1}`)
 	}
 	for i, name := range []string{"Öljypaperi", "tips", "Älytyyny"} {
-		api.saveItem(item2[:len(item2)-2]+"1"+strconv.Itoa(i), `{"name":"`+name+`","kind":"usedUp","count":1,"warnAt":1}`)
+		api.saveItem(item2[:len(item2)-2]+"1"+strconv.Itoa(i), `{"name":"`+name+`","kind":"usedUp","count":1,"reorderPoint":1}`)
 	}
 
 	var answer struct{ Items []struct{ Name string } }
@@ -154,8 +154,8 @@ func TestItemNameIsTrimmedAndOneToAHundredVisibleCharacters(t *testing.T) {
 	}
 
 	api.wantInventory(`{"items":[` +
-		`{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null},` +
-		`{"id":"` + item2ID + `","name":"` + longest + `","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
+		`{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null},` +
+		`{"id":"` + item2ID + `","name":"` + longest + `","kind":"lasts","unit":"pieces","count":1,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemNameIsUsedOnlyOnce(t *testing.T) {
@@ -173,8 +173,8 @@ func TestItemNameIsUsedOnlyOnce(t *testing.T) {
 	api.saveItem(item1, `{"name":"ÄÄNETÖN viila","kind":"lasts","count":3}`)
 
 	api.wantInventory(`{"items":[` +
-		`{"id":"` + item2ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null},` +
-		`{"id":"` + item1ID + `","name":"ÄÄNETÖN viila","kind":"lasts","unit":"pieces","count":3,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
+		`{"id":"` + item2ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null},` +
+		`{"id":"` + item1ID + `","name":"ÄÄNETÖN viila","kind":"lasts","unit":"pieces","count":3,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestNewItemsWithOneNameSentAtOnceAreStoredOnce(t *testing.T) {
@@ -234,7 +234,7 @@ func (a *testAPI) wantItemRefused(message string, bodies ...string) {
 func TestItemOfNoKindIsRefused(t *testing.T) {
 	t.Parallel()
 	newLoggedInAPI(t).wantItemRefused(`"the kind must be \"usedUp\" or \"lasts\""`,
-		`{"name":"Gel","kind":"used_up","count":1,"warnAt":1}`,
+		`{"name":"Gel","kind":"used_up","count":1,"reorderPoint":1}`,
 		`{"name":"Gel","kind":"","count":1}`,
 		`{"name":"Gel","kind":null,"count":1}`,
 		`{"name":"Gel","count":1}`)
@@ -253,34 +253,34 @@ func TestItemCountIsZeroToAHundredThousand(t *testing.T) {
 	api.saveItem(item1, `{"name":"Brush","kind":"lasts","count":0}`)
 	api.saveItem(item2, `{"name":"Cotton","kind":"lasts","count":100000}`)
 	api.wantInventory(`{"items":[` +
-		`{"id":"` + item1ID + `","name":"Brush","kind":"lasts","unit":"pieces","count":0,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null},` +
-		`{"id":"` + item2ID + `","name":"Cotton","kind":"lasts","unit":"pieces","count":100000,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
+		`{"id":"` + item1ID + `","name":"Brush","kind":"lasts","unit":"pieces","count":0,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null},` +
+		`{"id":"` + item2ID + `","name":"Cotton","kind":"lasts","unit":"pieces","count":100000,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 }
 
-func TestItemHasAWarningLimitOnlyWhenItIsUsedUp(t *testing.T) {
+func TestItemHasAReorderPointOnlyWhenItIsUsedUp(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t)
-	api.wantItemRefused(`"the warning limit must be 0 to 100000"`,
-		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":-1}`,
-		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":100001}`,
-		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":null}`,
+	api.wantItemRefused(`"the reorder point must be 0 to 100000"`,
+		`{"name":"Gel","kind":"usedUp","count":1,"reorderPoint":-1}`,
+		`{"name":"Gel","kind":"usedUp","count":1,"reorderPoint":100001}`,
+		`{"name":"Gel","kind":"usedUp","count":1,"reorderPoint":null}`,
 		`{"name":"Gel","kind":"usedUp","count":1}`)
-	api.wantItemRefused(`"only what is used up has a warning limit"`,
-		`{"name":"Scissors","kind":"lasts","count":1,"warnAt":0}`,
-		`{"name":"Scissors","kind":"lasts","count":1,"warnAt":3}`)
+	api.wantItemRefused(`"only what is used up has a reorder point"`,
+		`{"name":"Scissors","kind":"lasts","count":1,"reorderPoint":0}`,
+		`{"name":"Scissors","kind":"lasts","count":1,"reorderPoint":3}`)
 
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":1,"warnAt":100000}`)
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":1,"warnAt":100000,"alertPoint":100000,"low":true,"orderDetails":null}]}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":1,"reorderPoint":100000}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":1,"reorderPoint":100000,"alertPoint":100000,"low":true,"orderDetails":null}]}`)
 }
 
 func TestItemThatIsNotTheExpectedJSONIsRefused(t *testing.T) {
 	t.Parallel()
-	newLoggedInAPI(t).wantItemRefused(`"send name, kind, count and warnAt as JSON"`,
+	newLoggedInAPI(t).wantItemRefused(`"send name, kind, count and reorderPoint as JSON"`,
 		`{"name":`,
 		`[]`,
 		`{"name":"Gel","kind":"lasts","count":1.5}`,
 		`{"name":"Gel","kind":"lasts","count":"1"}`,
-		`{"name":"Gel","kind":"usedUp","count":1,"warnAt":1.5}`,
+		`{"name":"Gel","kind":"usedUp","count":1,"reorderPoint":1.5}`,
 		`{"name":"`+strings.Repeat("a", 20_000)+`","kind":"lasts","count":1}`)
 }
 
@@ -309,7 +309,7 @@ func TestDatabaseRefusesAnItemThatMakesNoSense(t *testing.T) {
 			api.wantStatus(http.MethodDelete, item2, http.StatusNoContent)
 		}
 	}
-	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
+	api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"pieces","count":1,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 }
 
 func TestItemIsCountedInItsUnit(t *testing.T) {
@@ -317,7 +317,7 @@ func TestItemIsCountedInItsUnit(t *testing.T) {
 	api := newLoggedInAPI(t)
 	wantUnit := func(unit string) {
 		t.Helper()
-		api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"` + unit + `","count":1,"warnAt":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
+		api.wantInventory(`{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"lasts","unit":"` + unit + `","count":1,"reorderPoint":null,"alertPoint":null,"low":false,"orderDetails":null}]}`)
 	}
 
 	api.saveItem(item1, `{"name":"Gel","kind":"lasts","count":1}`)
