@@ -44,28 +44,30 @@ type Item struct {
 	Unit Unit `json:"unit"`
 	// Count is what is on hand.
 	Count int `json:"count"`
-	// WarnAt is nil for what lasts.
-	WarnAt *int `json:"warnAt"`
+	// ReorderPoint is nil for what lasts. The web app still calls it the warning limit.
+	ReorderPoint *int `json:"warnAt"`
 	// Low is worked out when the item is read.
 	Low bool `json:"low"`
+	// OrderDetails is nil for an item without a supplier. Saving an item leaves them alone.
+	OrderDetails *OrderDetails `json:"orderDetails"`
 }
 
 const (
 	maxNameLength = 100
 	maxCount      = 100_000
-	maxWarnAt     = 100_000
+	maxLimit      = 100_000
 )
 
 // Reasons a change to the inventory is refused.
 var (
-	ErrInvalidName   = errors.New("the name must be 1 to 100 visible characters")
-	ErrInvalidKind   = errors.New(`the kind must be "usedUp" or "lasts"`)
-	ErrInvalidUnit   = errors.New(`the unit must be "ml", "pieces" or "bottles"`)
-	ErrInvalidCount  = errors.New("the count must be 0 to 100000")
-	ErrInvalidWarnAt = errors.New("the warning limit must be 0 to 100000")
-	ErrNoWarnAt      = errors.New("only what is used up has a warning limit")
-	ErrNameTaken     = errors.New("there is already an item with that name")
-	ErrNoItem        = errors.New("there is no such item")
+	ErrInvalidName         = errors.New("the name must be 1 to 100 visible characters")
+	ErrInvalidKind         = errors.New(`the kind must be "usedUp" or "lasts"`)
+	ErrInvalidUnit         = errors.New(`the unit must be "ml", "pieces" or "bottles"`)
+	ErrInvalidCount        = errors.New("the count must be 0 to 100000")
+	ErrInvalidReorderPoint = errors.New("the warning limit must be 0 to 100000")
+	ErrNoReorderPoint      = errors.New("only what is used up has a warning limit")
+	ErrNameTaken           = errors.New("there is already an item with that name")
+	ErrNoItem              = errors.New("there is no such item")
 )
 
 // Save stores an item, replacing the one with the same id. A count that differs from what is on
@@ -88,10 +90,10 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item, now time.Time) err
 		return ErrInvalidCount
 	}
 	switch {
-	case item.Kind == Lasts && item.WarnAt != nil:
-		return ErrNoWarnAt
-	case item.Kind == UsedUp && (item.WarnAt == nil || *item.WarnAt < 0 || *item.WarnAt > maxWarnAt):
-		return ErrInvalidWarnAt
+	case item.Kind == Lasts && item.ReorderPoint != nil:
+		return ErrNoReorderPoint
+	case item.Kind == UsedUp && (item.ReorderPoint == nil || *item.ReorderPoint < 0 || *item.ReorderPoint > maxLimit):
+		return ErrInvalidReorderPoint
 	}
 	store := func(tx pgx.Tx) error { return upsert(ctx, tx, item, now) }
 	err := pgx.BeginFunc(ctx, pool, store)
@@ -108,9 +110,9 @@ func Save(ctx context.Context, pool *pgxpool.Pool, item Item, now time.Time) err
 
 func upsert(ctx context.Context, tx pgx.Tx, item Item, now time.Time) error {
 	// A new item starts with none, and its first count brings it to what was sent.
-	tag, err := tx.Exec(ctx, `INSERT INTO inventory (id, name, kind, unit, count, warn_at)
+	tag, err := tx.Exec(ctx, `INSERT INTO inventory (id, name, kind, unit, count, reorder_point)
 		VALUES ($1, $2, $3, coalesce(nullif($4, ''), 'pieces'), 0, $5) ON CONFLICT (id) DO NOTHING`,
-		item.ID, item.Name, item.Kind, item.Unit, item.WarnAt)
+		item.ID, item.Name, item.Kind, item.Unit, item.ReorderPoint)
 	if err != nil {
 		return err
 	}
@@ -120,10 +122,16 @@ func upsert(ctx context.Context, tx pgx.Tx, item Item, now time.Time) error {
 		if err != nil {
 			return err
 		}
+		// What lasts is never ordered. This comes first, as the database has no supplier for it.
+		if item.Kind == Lasts {
+			if _, err := tx.Exec(ctx, "UPDATE inventory SET "+noOrderDetails+" WHERE id = $1", item.ID); err != nil {
+				return err
+			}
+		}
 		// An old item without a unit keeps its own.
 		_, err = tx.Exec(ctx, `UPDATE inventory SET name = $2, kind = $3,
-			unit = coalesce(nullif($4, ''), unit), warn_at = $5 WHERE id = $1`,
-			item.ID, item.Name, item.Kind, item.Unit, item.WarnAt)
+			unit = coalesce(nullif($4, ''), unit), reorder_point = $5 WHERE id = $1`,
+			item.ID, item.Name, item.Kind, item.Unit, item.ReorderPoint)
 		// An equal count is no new count, so a repeat changes nothing.
 		if err != nil || onHand == item.Count {
 			return err
@@ -139,9 +147,11 @@ func isNameTaken(err error) bool {
 	return ok && pgErr.ConstraintName == "inventory_name"
 }
 
-// Delete removes an item. It is only hidden, so that its movements are kept.
+// Delete removes an item. It is only hidden, so that its movements are kept. Its order details are
+// cleared, so that a hidden item can't stop its supplier from being deleted.
 func Delete(ctx context.Context, pool *pgxpool.Pool, id string, now time.Time) error {
-	tag, err := pool.Exec(ctx, "UPDATE inventory SET removed_at = $2 WHERE id = $1 AND removed_at IS NULL", id, now)
+	tag, err := pool.Exec(ctx,
+		"UPDATE inventory SET removed_at = $2, "+noOrderDetails+" WHERE id = $1 AND removed_at IS NULL", id, now)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNoItem
 	}
@@ -158,8 +168,30 @@ func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 // List returns every item, the low ones first.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.
-	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, warn_at,
-		coalesce(count <= warn_at, false) AS low
+	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, reorder_point,
+		coalesce(count <= reorder_point, false) AS low,
+		supplier_id::text, safety_stock, can_order_point, target_level, pack_size, pack_price_cents,
+		gel_system, flammable
 		FROM inventory WHERE removed_at IS NULL ORDER BY low DESC, name, id`)
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Item])
+	return pgx.CollectRows(rows, scanItem)
+}
+
+func scanItem(row pgx.CollectableRow) (Item, error) {
+	var item Item
+	var supplierID, gelSystem *string
+	var safetyStock int
+	var canOrderPoint, targetLevel, packSize *int
+	var packPriceCents *int64
+	var flammable bool
+	err := row.Scan(&item.ID, &item.Name, &item.Kind, &item.Unit, &item.Count, &item.ReorderPoint, &item.Low,
+		&supplierID, &safetyStock, &canOrderPoint, &targetLevel, &packSize, &packPriceCents, &gelSystem, &flammable)
+	// The database has all five of these or none.
+	if err == nil && supplierID != nil {
+		item.OrderDetails = &OrderDetails{
+			SupplierID: *supplierID, SafetyStock: safetyStock, CanOrderPoint: *canOrderPoint,
+			TargetLevel: *targetLevel, PackSize: *packSize, PackPriceCents: *packPriceCents,
+			GelSystem: gelSystem, Flammable: flammable,
+		}
+	}
+	return item, err
 }

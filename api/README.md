@@ -43,7 +43,7 @@ If there is a login already, give its own email, because the one you give replac
 
 `set-owner` and `server` both bring the database schema up to date first.
 
-To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs, some inventory and some rent invoices. It also closes the oldest of those months, which can't be opened again, and adds one correction to it, so there is a closed month to look at. It refuses a database on another computer. It makes no login, so create one in the app, or with `set-owner` before or after. **Never use it on a database that will hold the salon's real data.**
+To try the app with invented data, run `go run ./cmd/sample-data` on an empty database. It adds workers, sales for two full months and the current one up to yesterday, some costs, some inventory with two invented suppliers, and some rent invoices. It also closes the oldest of those months, which can't be opened again, and adds one correction to it, so there is a closed month to look at. It refuses a database on another computer. It makes no login, so create one in the app, or with `set-owner` before or after. **Never use it on a database that will hold the salon's real data.**
 
 - `JWT_SECRET` signs the logins and must be at least 32 characters long. On a server, use a random one from `openssl rand -base64 32` and keep it secret: anyone who has it can log in as the owner. Changing it refuses every access token at once.
 - `PORT` changes the port from 8080.
@@ -224,20 +224,34 @@ All four keys are always there. A value that was not read, or that a cost could 
 
 The photo has 30 seconds to arrive, and then Featherless AI is given 45 seconds, so a slow scan takes over a minute. For this request only, these replace the server's usual time limits. The log says why a call to it failed, but nothing about the receipt.
 
+## Suppliers
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/suppliers` | 200 with `{"suppliers": [{"id", "name", "leadTimeDays", "freeShippingCents", "shippingFeeCents", "termsCheckedOn"}]}`, by name |
+| `PUT /api/suppliers/{id}` with `{"name", "leadTimeDays", "freeShippingCents", "shippingFeeCents", "termsCheckedOn"}` | 204, 400 if a value is invalid or missing, 404 if the id is not a UUID, or 409 if the name is taken |
+| `DELETE /api/suppliers/{id}` | 204, 404 if there is none, or 409 if an item is ordered from it |
+
+A supplier is a shop the salon orders from. The name is 1 to 100 characters, without the spaces around it, and two names that differ only in capital letters count as the same. `leadTimeDays` is the days from placing an order to getting it, 0 to 365. `shippingFeeCents` is 0 to 10,000,000. `freeShippingCents` is the order from which shipping is free, 1 to 10,000,000, or `null` (or left out) if it never is. Both include VAT. `termsCheckedOn` is the day the owner checked these terms, from 2000-01-01 to today in Finland. The id is a UUID that the app makes, and a `PUT` stores the supplier or replaces the one with that id.
+
 ## Inventory
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/inventory` | 200 with `{"items": [{"id", "name", "kind", "unit", "count", "warnAt", "low"}]}`, the low ones first, then by name |
+| `GET /api/inventory` | 200 with `{"items": [{"id", "name", "kind", "unit", "count", "warnAt", "low", "orderDetails"}]}`, the low ones first, then by name |
 | `PUT /api/inventory/{id}` with `{"name", "kind", "unit", "count", "warnAt"}` | 204, 400 if a value is invalid or missing, 404 if the id is not a UUID or the item is removed, or 409 if the name is taken |
 | `PUT /api/inventory/{id}/movements/{key}` with `{"reason": "stocktake", "counted": 12}` or `{"reason": "waste", "quantity": 2}` | 204 when applied, now or before, 400 if a value is invalid, 404 if there is no such item or the id or key is no UUID, or 409 if the key was used for another movement |
+| `PUT /api/inventory/{id}/order-details` with `{"supplierId", "safetyStock", "canOrderPoint", "targetLevel", "packSize", "packPriceCents", "gelSystem", "flammable"}` | 204, 400 if a value is invalid or missing, there is no such supplier or the item lasts, or 404 if there is no such item or the id is no UUID |
+| `DELETE /api/inventory/{id}/order-details` | 204, also if there were none, or 404 if there is no such item or the id is no UUID |
 | `DELETE /api/inventory/{id}` | 204, or 404 if there is none |
 
-`kind` is `usedUp` for what runs out, such as gel and paper, and `lasts` for what is only counted, such as scissors. `unit` is `ml`, `pieces` or `bottles`. It may be left out: a new item is then counted in pieces, and an old one keeps its unit. `count` is what is on hand. A `PUT` takes a whole number from 0 to 100,000, but answers may be below zero. `warnAt` is 0 to 100,000, which what is used up must have, and what lasts must not (`null` or left out). `low` is true when a used-up item's count is at or below `warnAt`. The name is 1 to 100 characters, without the spaces around it. Two names that differ only in capital letters count as the same.
+`kind` is `usedUp` for what runs out, such as gel and paper, and `lasts` for what is only counted, such as scissors. `unit` is `ml`, `pieces` or `bottles`. It may be left out: a new item is then counted in pieces, and an old one keeps its unit. `count` is what is on hand. A `PUT` takes a whole number from 0 to 100,000, but answers may be below zero. `warnAt` is the item's reorder point, 0 to 100,000, which what is used up must have, and what lasts must not (`null` or left out). `low` is true when a used-up item's count is at or below `warnAt`. The name is 1 to 100 characters, without the spaces around it. Two names that differ only in capital letters count as the same.
 
 The id is a UUID that the app makes. A `PUT` stores the whole item, or replaces the one with that id. The app sends the new count, not "one less", so a repeat after a lost answer changes nothing.
 
 What is on hand changes only through stock movements, which are never changed or deleted. A new item's count, and a `PUT` with another count than what is on hand, are stored as a stocktake. A movement's key is a UUID that the app makes, and one key is applied once, so sending a movement again changes nothing. A stocktake takes `counted` (0 to 100,000), and waste takes `quantity` (1 to 100,000). Waste may take the count below zero, down to -1,000,000.
+
+`orderDetails` is what ordering a used up item needs, or `null` for one without a supplier. A `PUT` of them replaces them all. `safetyStock` (what should be left when a delivery arrives), `canOrderPoint` and `targetLevel` (what an order should fill the item up to) are 0 to 100,000. `packSize` is 1 to 100,000 in the item's unit, and `packPriceCents`, with VAT, 0 to 10,000,000. `gelSystem` is 1 to 50 characters, or `null` (or left out) if the item fits every one. A `PUT` of the item leaves them alone, but changing it to `lasts`, or removing it, clears them. Clearing sets the safety stock to 0 and `flammable` to false. Saving or clearing them makes no stock movement.
 
 A removed item is hidden and its name is free for another, but its movements are kept. No earlier prices are kept, and the inventory is not linked to the costs.
 

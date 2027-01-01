@@ -447,3 +447,50 @@ func TestSampleDataHasInventoryWithTwoLowItems(t *testing.T) {
 		t.Errorf("got %v, want %v", list, want)
 	}
 }
+
+func TestSampleDataIsRefusedWhenTheDatabaseHasASupplier(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, "2027-02-10T10:00:00+02:00"))
+	api.saveSupplier(supplier1, supplierBody("Tukku"))
+
+	if err := api.fill("2027-02-10T10:00:00+02:00"); !errors.Is(err, sample.ErrNotEmpty) {
+		t.Fatalf("got %v, want ErrNotEmpty", err)
+	}
+	api.wantAnswer(http.MethodGet, "/api/workers", "", http.StatusOK, `{"workers":[]}`)
+}
+
+func TestSampleDataHasSuppliersAndOrderDetails(t *testing.T) {
+	t.Parallel()
+	const now = "2027-02-10T10:00:00+02:00"
+	api := newLoggedInAPI(t, at(t, now))
+	if err := api.fill(now); err != nil {
+		t.Fatalf("fill: %v", err)
+	}
+
+	var suppliers struct{ Suppliers []struct{ ID, Name string } }
+	api.get("/api/suppliers", &suppliers)
+	names := map[string]string{}
+	for _, supplier := range suppliers.Suppliers {
+		names[supplier.ID] = supplier.Name
+	}
+	var inventory struct {
+		Items []struct {
+			Name         string
+			OrderDetails *struct{ SupplierID string }
+		}
+	}
+	api.get("/api/inventory", &inventory)
+	ordered := []string{}
+	for _, item := range inventory.Items {
+		if item.OrderDetails != nil {
+			ordered = append(ordered, item.Name+" from "+names[item.OrderDetails.SupplierID])
+		}
+	}
+	want := []string{
+		"Fake nails from Example Nail Wholesale", "Acetone from Example Salon Supplies",
+		"Gel polish from Example Nail Wholesale",
+	}
+	if len(names) != 2 || !slices.Equal(ordered, want) {
+		t.Errorf("got suppliers %v and %v, want two and %v", names, ordered, want)
+	}
+}
