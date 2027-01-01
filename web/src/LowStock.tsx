@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { fetchItems, fetchSuppliers, type Item, type Supplier } from "@/api";
 import { arrives } from "@/lib/arrives";
 import { cardClass } from "@/lib/styles";
@@ -63,17 +64,36 @@ function Groups({ low, suppliers }: Loaded) {
       items: low.filter((item) => item.orderDetails?.supplierId === supplier.id),
     }))
     .filter(({ items }) => items.length > 0);
+  const without = low.filter((item) => !item.orderDetails);
   return (
     <div
       className={cn(
         "flex flex-col gap-5",
         // Groups sit side by side where there is room.
-        groups.length > 1 ? "xl:grid xl:grid-cols-2 xl:items-start" : "lg:max-w-xl",
+        groups.length + Math.min(without.length, 1) > 1
+          ? "xl:grid xl:grid-cols-2 xl:items-start"
+          : "lg:max-w-xl",
       )}
     >
       {groups.map(({ id, name, leadTimeDays, items }) => (
         <Group key={id} id={id} title={name} line={arrives(leadTimeDays)} items={items} />
       ))}
+      {without.length > 0 && (
+        <Group
+          id="none"
+          title="No supplier yet"
+          line="Choose a supplier for these on Inventory."
+          items={without}
+        >
+          <a
+            href="#inventory"
+            className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-input bg-card px-4 py-2 font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/80"
+          >
+            Open Inventory
+            <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
+          </a>
+        </Group>
+      )}
     </div>
   );
 }
@@ -83,11 +103,14 @@ function Group({
   title,
   line,
   items,
+  children,
 }: {
   id: string;
   title: string;
   line: string;
   items: Item[];
+  // What comes after the list.
+  children?: ReactNode;
 }) {
   const titleId = `group-${id}`;
   return (
@@ -103,6 +126,7 @@ function Group({
           <Row key={item.id} item={item} />
         ))}
       </ul>
+      {children}
     </section>
   );
 }
