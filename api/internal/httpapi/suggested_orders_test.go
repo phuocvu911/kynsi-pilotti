@@ -82,6 +82,21 @@ func TestARecountThatMakesAnItemLowSuggestsAnOrder(t *testing.T) {
 	api.wantSuggestedOrders(lowGel)
 }
 
+func TestSafetyStockAboveTheReorderPointMakesAnItemNeededNow(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t, at(t, supplierNow))
+	api.saveSupplier(supplier1, supplierBody("Tukku"))
+	// Seven is above the reorder point of 3 and below the safety stock of 10.
+	api.addOrderedItem(item1, `{"name":"Gel","kind":"usedUp","count":7,"reorderPoint":3}`,
+		`{"supplierId":"`+supplier1ID+`","safetyStock":10,"canOrderPoint":8,"targetLevel":20,`+
+			`"packSize":10,"packPriceCents":2490,"flammable":false}`)
+
+	api.wantSuggestedOrders(`{"suggestedOrders":[{"supplierId":"` + supplier1ID + `","supplierName":"Tukku","leadTimeDays":3,` +
+		`"neededNow":[{"itemId":"` + item1ID + `","name":"Gel","unit":"pieces","count":7,"packs":2,"packSize":10,` +
+		`"costCents":4980,"gelSystem":null,"flammable":false}],"worthAdding":[],` +
+		`"itemsCents":4980,"shippingCents":990,"toFreeShippingCents":10020,"totalCents":5970}]}`)
+}
+
 func TestARemovedItemIsNotSuggested(t *testing.T) {
 	t.Parallel()
 	api := newOrderedItem(t)
