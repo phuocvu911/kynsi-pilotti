@@ -47,3 +47,48 @@ func TestSuggestedOrdersSayWhatToOrderFromEachSupplier(t *testing.T) {
 		`{"itemId":"` + item2ID + `","name":"Base coat","unit":"bottles","count":3,"packs":3,"packSize":1,"costCents":5670,"gelSystem":"LED gel","flammable":false}` +
 		`],"itemsCents":6870,"shippingCents":790,"toFreeShippingCents":5230,"totalCents":7660}]}`)
 }
+
+func TestSuggestedOrdersNeedALogin(t *testing.T) {
+	t.Parallel()
+	newAPI(t).wantStatus(http.MethodGet, suggestedOrders, http.StatusUnauthorized)
+}
+
+const nothingSuggested = `{"suggestedOrders":[]}`
+
+// lowGel is the answer for newOrderedItem's item once it is low with one on hand.
+const lowGel = `{"suggestedOrders":[{"supplierId":"` + supplier1ID + `","supplierName":"Tukku","leadTimeDays":3,` +
+	`"neededNow":[{"itemId":"` + item1ID + `","name":"Gel","unit":"pieces","count":1,"packs":2,"packSize":10,` +
+	`"costCents":4980,"gelSystem":"LED gel","flammable":true}],"worthAdding":[],` +
+	`"itemsCents":4980,"shippingCents":990,"toFreeShippingCents":10020,"totalCents":5970}]}`
+
+func TestNothingIsSuggestedWithoutALowItemThatHasOrderDetails(t *testing.T) {
+	t.Parallel()
+	api := newLoggedInAPI(t)
+	api.wantSuggestedOrders(nothingSuggested)
+
+	// Low, but without order details there is nothing to say about ordering it.
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":0,"reorderPoint":3}`)
+	api.saveItem(item2, `{"name":"Scissors","kind":"lasts","count":0}`)
+	api.wantSuggestedOrders(nothingSuggested)
+}
+
+func TestARecountThatMakesAnItemLowSuggestsAnOrder(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.saveOrderDetails(orderDetails1, details)
+	api.wantSuggestedOrders(nothingSuggested)
+
+	api.move(item1, key1, `{"reason":"stocktake","counted":1}`)
+	api.wantSuggestedOrders(lowGel)
+}
+
+func TestARemovedItemIsNotSuggested(t *testing.T) {
+	t.Parallel()
+	api := newOrderedItem(t)
+	api.saveOrderDetails(orderDetails1, details)
+	api.move(item1, key1, `{"reason":"stocktake","counted":1}`)
+	api.wantSuggestedOrders(lowGel)
+
+	api.wantStatus(http.MethodDelete, item1, http.StatusNoContent)
+	api.wantSuggestedOrders(nothingSuggested)
+}
