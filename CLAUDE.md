@@ -26,6 +26,9 @@ Tests go only at seams Hoang has confirmed. For a new seam, propose it with what
 - **One full run in a phone-sized browser**: log in, enter a day's sales, reload, see them saved. It lives in `web/e2e/`; each new screen extends it.
 - **A desktop-sized browser**: the sidebar and the layout from 1024 px wide, in `web/e2e/desktop.spec.ts`. It misses how it looks, and the forms, which are tested at phone size.
 
+- **The stock and bundle calculations, as pure Go functions**: wrong sums and limits. It misses database and locking errors.
+- **The scheduled jobs, with a fake clock and a fake mailer, against real PostgreSQL**: emails sent twice, missed or not retried. It misses real delivery.
+
 React components have no tests of their own while they hold little logic.
 
 Backend tests that need a database use real PostgreSQL. Expected money values are literals from the worked example under Money, ones Hoang supplies, or the sample month, whose results are worked out separately from the code. The owner's real month is checked outside the repository, so no real pay is committed.
