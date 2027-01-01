@@ -23,7 +23,14 @@ import { centsToInput, inputToCents } from "@/lib/money";
 import { cleanName } from "@/lib/name";
 import { inputClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
-import { changesAnswered, formatCount, inputToCount, readyToLoad, track } from "@/useCounts";
+import {
+  changesAnswered,
+  formatCount,
+  inputToCount,
+  maxCount,
+  readyToLoad,
+  track,
+} from "@/useCounts";
 
 // As the server has them.
 const maxGelSystemLength = 50;
@@ -144,8 +151,9 @@ export function OrderDetailsForm({
     if (safetyStock === null) return refuse("safetyStock", number);
     if (canOrderPoint === null) return refuse("canOrderPoint", number);
     if (targetLevel === null) return refuse("targetLevel", number);
-    // Filled up to less than this, it would still be low after every order.
-    const least = Math.max(item.reorderPoint ?? 0, safetyStock);
+    // Low is at or below the larger limit, so filled up to that it would still be low after every
+    // order. Nothing is above the largest number a field takes, so that one will do.
+    const least = Math.min(maxCount, Math.max(item.reorderPoint ?? 0, safetyStock) + 1);
     if (targetLevel < least) {
       return refuse(
         "targetLevel",
