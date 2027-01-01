@@ -95,3 +95,41 @@ func TestNothingIsSuggestedWhenNothingIsLow(t *testing.T) {
 		}
 	}
 }
+
+func TestPacksFillUpToTheTargetLevelAndEndTheWarning(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name                        string
+		levels                      stock.Levels
+		target, packSize, wantPacks int
+	}{
+		{"at the alert point", stock.Levels{OnHand: 5, ReorderPoint: 5}, 20, 10, 2},
+		{"exactly whole packs", stock.Levels{OnHand: 5, ReorderPoint: 5}, 25, 10, 2},
+		{"one over whole packs", stock.Levels{OnHand: 5, ReorderPoint: 5}, 26, 10, 3},
+		{"target below the alert point", stock.Levels{OnHand: 5, ReorderPoint: 8}, 2, 1, 4},
+		{"target at the position", stock.Levels{OnHand: 5, ReorderPoint: 5}, 5, 10, 1},
+		{"below zero", stock.Levels{OnHand: -15, ReorderPoint: 5}, 20, 10, 4},
+		{"some on order", stock.Levels{OnHand: 1, OnOrder: 4, ReorderPoint: 5}, 20, 10, 2},
+		{"booked use", stock.Levels{OnHand: 5, ReorderPoint: 1, SafetyStock: 2, BookedUse: 30}, 20, 10, 3},
+		// The largest values the app allows, with what is on hand as low as waste can take it.
+		{"largest", stock.Levels{OnHand: -1_000_000, ReorderPoint: 100_000, SafetyStock: 100_000},
+			100_000, 1, 1_100_001},
+	} {
+		items := []stock.BundleItem{{ID: "gel", Levels: test.levels, TargetLevel: test.target,
+			PackSize: test.packSize, PackPriceCents: 10_000_000}}
+		got, ok := stock.NewBundle(items, 0, nil)
+		if !ok || len(got.NeededNow) != 1 || got.NeededNow[0].Packs != test.wantPacks {
+			t.Errorf("%s: got %t %+v, want %d packs", test.name, ok, got.NeededNow, test.wantPacks)
+		}
+	}
+}
+
+func TestLargestAmountsDoNotOverflow(t *testing.T) {
+	t.Parallel()
+	item := stock.BundleItem{ID: "gel", Levels: stock.Levels{OnHand: -1_000_000},
+		TargetLevel: 100_000, PackSize: 1, PackPriceCents: 10_000_000}
+	got, ok := stock.NewBundle([]stock.BundleItem{item, item}, 10_000_000, nil)
+	if !ok || got.ItemsCents != 22_000_000_000_000 || got.TotalCents != 22_000_010_000_000 {
+		t.Errorf("got %t, items %d and total %d", ok, got.ItemsCents, got.TotalCents)
+	}
+}
