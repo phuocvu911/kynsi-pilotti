@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -13,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/phuocvu911/kynsi-pilotti/api/internal/stock"
 )
 
 // Kind says whether an item runs out.
@@ -46,8 +49,9 @@ type Item struct {
 	Count int `json:"count"`
 	// ReorderPoint is nil for what lasts. The web app still calls it the warning limit.
 	ReorderPoint *int `json:"warnAt"`
-	// Low is worked out when the item is read.
-	Low bool `json:"low"`
+	// AlertPoint is nil for what lasts. It and Low are worked out when the item is read.
+	AlertPoint *int `json:"alertPoint"`
+	Low        bool `json:"low"`
 	// OrderDetails is nil for an item without a supplier. Saving an item leaves them alone.
 	OrderDetails *OrderDetails `json:"orderDetails"`
 }
@@ -169,11 +173,27 @@ func Any(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	// A failed query is reported by CollectRows.
 	rows, _ := pool.Query(ctx, `SELECT id::text, name, kind, unit, count, reorder_point,
-		coalesce(count <= reorder_point, false) AS low,
 		supplier_id::text, safety_stock, can_order_point, target_level, pack_size, pack_price_cents,
 		gel_system, flammable
-		FROM inventory WHERE removed_at IS NULL ORDER BY low DESC, name, id`)
-	return pgx.CollectRows(rows, scanItem)
+		FROM inventory WHERE removed_at IS NULL ORDER BY name, id`)
+	items, err := pgx.CollectRows(rows, scanItem)
+	// Stable, so that names keep the database's order, which is the Finnish one.
+	slices.SortStableFunc(items, func(a, b Item) int {
+		switch {
+		case a.Low == b.Low:
+			return 0
+		case a.Low:
+			return -1
+		}
+		return 1
+	})
+	return items, err
+}
+
+// levels are the numbers of a used up item. Nothing can be on order before there are orders, and
+// there is no booked use before there are bookings.
+func levels(onHand, reorderPoint, safetyStock int) stock.Levels {
+	return stock.Levels{OnHand: onHand, ReorderPoint: reorderPoint, SafetyStock: safetyStock}
 }
 
 func scanItem(row pgx.CollectableRow) (Item, error) {
@@ -183,8 +203,13 @@ func scanItem(row pgx.CollectableRow) (Item, error) {
 	var canOrderPoint, targetLevel, packSize *int
 	var packPriceCents *int64
 	var flammable bool
-	err := row.Scan(&item.ID, &item.Name, &item.Kind, &item.Unit, &item.Count, &item.ReorderPoint, &item.Low,
+	err := row.Scan(&item.ID, &item.Name, &item.Kind, &item.Unit, &item.Count, &item.ReorderPoint,
 		&supplierID, &safetyStock, &canOrderPoint, &targetLevel, &packSize, &packPriceCents, &gelSystem, &flammable)
+	if err == nil && item.ReorderPoint != nil {
+		l := levels(item.Count, *item.ReorderPoint, safetyStock)
+		alertPoint := l.AlertPoint()
+		item.AlertPoint, item.Low = &alertPoint, l.Low()
+	}
 	// The database has all five of these or none.
 	if err == nil && supplierID != nil {
 		item.OrderDetails = &OrderDetails{
