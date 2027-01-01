@@ -41,6 +41,7 @@ export function Suppliers({
   const [done, setDone] = useState<Saved | null>(null);
   const savedRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   // The button to give the focus again if loading the list again moves it off.
   const focusAfterLoad = useRef<string | null>(null);
 
@@ -71,6 +72,14 @@ export function Suppliers({
 
   // Keeps what is on the screen until the new list is here.
   const reload = () => setAttempt((previous) => previous + 1);
+
+  // For a list that could not be loaded at all.
+  function retry() {
+    setSuppliers("loading");
+    reload();
+    // What had the focus goes away.
+    sectionRef.current?.focus();
+  }
 
   const changing = typeof openForm === "object" ? openForm : null;
 
@@ -136,53 +145,66 @@ export function Suppliers({
   return (
     <>
       <ScreenHeading focusOnOpen={focusOnOpen}>Suppliers</ScreenHeading>
-      {suppliers === "loading" && (
-        <p role="status" className={cn(cardClass, "lg:max-w-xl")}>
-          Loading…
-        </p>
-      )}
-      {typeof suppliers === "object" && (
-        <div className={columnsClass}>
-          <div className={cardClass}>
-            {outdated && <OutdatedWarning onRetry={reload} />}
-            {suppliers.length === 0 ? (
-              <p>Add the first shop you order from to keep its delivery terms here.</p>
-            ) : (
-              <ul role="list" aria-label="Suppliers" className="-my-3 divide-y">
-                {suppliers.map((supplier) => (
-                  <SupplierRow
-                    key={supplier.id}
-                    supplier={supplier}
-                    open={changing?.id === supplier.id}
-                    sending={sending}
-                    notDeleted={notDeleted?.id === supplier.id ? notDeleted.why : undefined}
-                    onChange={() => toggle(supplier)}
-                    onDelete={() => void handleDelete(supplier)}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="flex flex-col gap-5">
-            <Button
-              ref={addRef}
-              variant="outline"
-              aria-expanded={openForm === "new"}
-              disabled={sending}
-              focusableWhenDisabled
-              className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50"
-              onClick={() => toggle("new")}
-            >
-              {openForm === "new" ? "Close the form" : "Add a supplier"}
+      <section ref={sectionRef} aria-label="Suppliers" tabIndex={-1} className="outline-none">
+        {suppliers === "loading" && (
+          <p role="status" className={cn(cardClass, "lg:max-w-xl")}>
+            Loading…
+          </p>
+        )}
+        {suppliers === "failed" && (
+          <div className={cn(cardClass, "lg:max-w-xl")}>
+            <p role="alert">
+              The suppliers can’t be shown right now. Check your connection, or try again in a
+              moment.
+            </p>
+            <Button className="h-12 w-full rounded-xl text-base" onClick={retry}>
+              Try again
             </Button>
-            {openForm === "new" && (
-              <div className={cardClass}>
-                <SupplierForm formId="new-supplier" {...formProps} />
-              </div>
-            )}
           </div>
-        </div>
-      )}
+        )}
+        {typeof suppliers === "object" && (
+          <div className={columnsClass}>
+            <div className={cardClass}>
+              {outdated && <OutdatedWarning onRetry={reload} />}
+              {suppliers.length === 0 ? (
+                <p>Add the first shop you order from to keep its delivery terms here.</p>
+              ) : (
+                <ul role="list" aria-label="Suppliers" className="-my-3 divide-y">
+                  {suppliers.map((supplier) => (
+                    <SupplierRow
+                      key={supplier.id}
+                      supplier={supplier}
+                      open={changing?.id === supplier.id}
+                      sending={sending}
+                      notDeleted={notDeleted?.id === supplier.id ? notDeleted.why : undefined}
+                      onChange={() => toggle(supplier)}
+                      onDelete={() => void handleDelete(supplier)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="flex flex-col gap-5">
+              <Button
+                ref={addRef}
+                variant="outline"
+                aria-expanded={openForm === "new"}
+                disabled={sending}
+                focusableWhenDisabled
+                className="h-auto min-h-12 w-full rounded-xl border-input bg-card py-2 text-base whitespace-normal aria-disabled:opacity-50"
+                onClick={() => toggle("new")}
+              >
+                {openForm === "new" ? "Close the form" : "Add a supplier"}
+              </Button>
+              {openForm === "new" && (
+                <div className={cardClass}>
+                  <SupplierForm formId="new-supplier" {...formProps} />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
       <SavedPopup ref={savedRef} message={done} />
       {changing && (
         <FormDialog
