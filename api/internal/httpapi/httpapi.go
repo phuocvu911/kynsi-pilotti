@@ -81,6 +81,7 @@ func New(db *pgxpool.Pool, config Config) http.Handler {
 	private.HandleFunc("PUT /api/inventory/{id}/order-details", saveOrderDetails(db))
 	private.HandleFunc("DELETE /api/inventory/{id}/order-details", clearOrderDetails(db))
 	private.HandleFunc("DELETE /api/inventory/{id}", deleteItem(db, config.Now))
+	private.HandleFunc("GET /api/suggested-orders", listSuggestedOrders(db))
 	private.HandleFunc("GET /api/business", getBusiness(db))
 	private.HandleFunc("PUT /api/business", saveBusiness(db))
 	private.HandleFunc("GET /api/renters", listRenters(db))
