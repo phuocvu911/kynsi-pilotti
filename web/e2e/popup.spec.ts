@@ -118,7 +118,7 @@ const popups: Popup[] = [
         name: "Gel polish",
         kind: "usedUp",
         count: 14,
-        warnAt: 5,
+        reorderPoint: 5,
       });
       await openScreen(page, "Inventory");
     },

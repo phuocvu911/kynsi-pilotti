@@ -47,8 +47,8 @@ type Item struct {
 	Unit Unit `json:"unit"`
 	// Count is what is on hand.
 	Count int `json:"count"`
-	// ReorderPoint is nil for what lasts. The web app still calls it the warning limit.
-	ReorderPoint *int `json:"warnAt"`
+	// ReorderPoint is nil for what lasts.
+	ReorderPoint *int `json:"reorderPoint"`
 	// AlertPoint is nil for what lasts. It and Low are worked out when the item is read.
 	AlertPoint *int `json:"alertPoint"`
 	Low        bool `json:"low"`
@@ -68,8 +68,8 @@ var (
 	ErrInvalidKind         = errors.New(`the kind must be "usedUp" or "lasts"`)
 	ErrInvalidUnit         = errors.New(`the unit must be "ml", "pieces" or "bottles"`)
 	ErrInvalidCount        = errors.New("the count must be 0 to 100000")
-	ErrInvalidReorderPoint = errors.New("the warning limit must be 0 to 100000")
-	ErrNoReorderPoint      = errors.New("only what is used up has a warning limit")
+	ErrInvalidReorderPoint = errors.New("the reorder point must be 0 to 100000")
+	ErrNoReorderPoint      = errors.New("only what is used up has a reorder point")
 	ErrNameTaken           = errors.New("there is already an item with that name")
 	ErrNoItem              = errors.New("there is no such item")
 )

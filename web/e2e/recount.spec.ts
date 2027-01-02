@@ -10,8 +10,8 @@ test.beforeEach(async ({ page }) => {
 interface NewItem {
   name: string;
   count: number;
-  // Only what is used up has a warning limit.
-  warnAt?: number;
+  // Only what is used up has a reorder point.
+  reorderPoint?: number;
   unit?: "ml" | "pieces" | "bottles";
 }
 
@@ -19,10 +19,10 @@ const itemId = (number: number) => `0b0e8a5c-5d0f-4c8e-9a51-${String(number).pad
 
 // Stores items straight through the API, with the ids 1, 2 and so on, and opens the screen.
 async function openInventory(page: Page, ...items: NewItem[]) {
-  for (const [index, { name, count, warnAt, unit }] of items.entries()) {
-    const kind = warnAt === undefined ? "lasts" : "usedUp";
+  for (const [index, { name, count, reorderPoint, unit }] of items.entries()) {
+    const kind = reorderPoint === undefined ? "lasts" : "usedUp";
     const response = await page.request.put(`/api/inventory/${itemId(index + 1)}`, {
-      data: { name, kind, count, warnAt, unit },
+      data: { name, kind, count, reorderPoint, unit },
     });
     expect(response.status()).toBe(200);
   }
@@ -45,8 +45,8 @@ async function savedCounts(page: Page) {
   return Object.fromEntries(items.map((item) => [item.name, item.count]));
 }
 
-const gel = { name: "Gel polish", count: 14, warnAt: 5, unit: "ml" as const };
-const towels = { name: "Paper towels", count: 4, warnAt: 5 };
+const gel = { name: "Gel polish", count: 14, reorderPoint: 5, unit: "ml" as const };
+const towels = { name: "Paper towels", count: 4, reorderPoint: 5 };
 const scissors = { name: "Scissors", count: 4 };
 
 test("the owner recounts two of three items in one go", async ({ page }) => {

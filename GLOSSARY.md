@@ -25,7 +25,7 @@
 - **Supplier**: a shop the salon orders from, with its lead time and shipping terms.
 - **Lead time**: the days from placing an order to getting it.
 - **Position**: on hand plus what is in placed orders that have not arrived.
-- **Reorder point**: the limit the owner sets for a used up item. It was called the warning limit.
+- **Reorder point**: the limit the owner sets for a used up item.
 - **Safety stock**: what should be left when a delivery arrives.
 - **Booked use**: what the booked services are expected to use during the lead time.
 - **Alert point**: the larger of the reorder point, and booked use plus safety stock.

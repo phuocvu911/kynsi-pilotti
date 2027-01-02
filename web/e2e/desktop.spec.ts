@@ -74,7 +74,7 @@ const pastTheColumn = `(() => {
 
 async function addItems(page: Page) {
   const items = [
-    { name: "Gel polish", kind: "usedUp", count: 14, warnAt: 5 },
+    { name: "Gel polish", kind: "usedUp", count: 14, reorderPoint: 5 },
     { name: "Scissors", kind: "lasts", count: 4 },
   ];
   for (const [index, data] of items.entries()) {
@@ -425,4 +425,17 @@ test("Suppliers shows the list beside the button that adds one", async ({ page }
   const list = await box(page.getByRole("list", { name: "Suppliers" }));
   const button = await box(page.getByRole("button", { name: "Add a supplier" }));
   expect(list.x + list.width).toBeLessThan(button.x);
+});
+
+test("order details open in a pop-up window in the middle of the page", async ({ page }) => {
+  await addItems(page);
+  await sidebarLink(page, "Inventory").click();
+  await page.getByRole("button", { name: "Choose a supplier for Gel polish" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ordering Gel polish" });
+  await expect(dialog.getByRole("link", { name: "Go to Suppliers" })).toBeVisible();
+  const window = await box(dialog);
+  const size = page.viewportSize()!;
+  expect(Math.abs(window.x + window.width / 2 - size.width / 2)).toBeLessThan(2);
+  expect(Math.abs(window.y + window.height / 2 - size.height / 2)).toBeLessThan(2);
+  expect(window.width).toBeLessThan(400);
 });

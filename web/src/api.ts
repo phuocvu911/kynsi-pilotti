@@ -84,7 +84,7 @@ export async function logOut(): Promise<"ok" | "failed"> {
   }
 }
 
-// A change that gets no answer in this time counts as one without an answer.
+// A request that gets no answer in this time counts as one without an answer.
 const answerTimeout = 15_000;
 
 async function sendWithTimeout(path: string, options: RequestInit): Promise<Response> {
@@ -94,6 +94,11 @@ async function sendWithTimeout(path: string, options: RequestInit): Promise<Resp
   const gaveUp = new Promise<never>((_, reject) =>
     controller.signal.addEventListener("abort", () => reject(new Error("no answer"))),
   );
+  // The caller can give up sooner. Listened for here, so that gaveUp hears an abort from before.
+  const { signal } = options;
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort);
+  if (signal?.aborted) abort();
   try {
     // keepalive lets a change arrive even when the page is closed.
     const answer = fetchPrivate(path, {
@@ -110,6 +115,7 @@ async function sendWithTimeout(path: string, options: RequestInit): Promise<Resp
     return await Promise.race([whole, gaveUp]);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
 }
 
@@ -819,7 +825,24 @@ export interface ItemValues {
   kind: ItemKind;
   count: number;
   // The reorder point of what is used up, null for what lasts.
-  warnAt: number | null;
+  reorderPoint: number | null;
+}
+
+// What ordering a used up item needs, besides its reorder point. Amounts are in the item's unit.
+export interface OrderDetails {
+  supplierId: string;
+  // What should be left when a delivery arrives.
+  safetyStock: number;
+  // At this or below, it may be added to an order that is placed anyway.
+  canOrderPoint: number;
+  // How much an order should fill it up to.
+  targetLevel: number;
+  packSize: number;
+  // With VAT.
+  packPriceCents: number;
+  // Null if it fits every gel system.
+  gelSystem: string | null;
+  flammable: boolean;
 }
 
 export interface Item extends ItemValues {
@@ -829,6 +852,8 @@ export interface Item extends ItemValues {
   unit: ItemUnit;
   // At this count or below, what is used up is low. Null for what lasts. The server works it out.
   alertPoint: number | null;
+  // Null for what has no supplier.
+  orderDetails: OrderDetails | null;
 }
 
 export async function fetchItems(signal: AbortSignal): Promise<Item[] | "loggedOut" | "failed"> {
@@ -879,6 +904,45 @@ export async function removeItem(id: string): Promise<"ok" | "loggedOut" | "fail
   }
 }
 
+// Replaces an item's order details. Saving the same again changes nothing.
+export async function saveOrderDetails(
+  id: string,
+  details: OrderDetails,
+): Promise<"ok" | "invalid" | "noSupplier" | "gone" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/inventory/${id}/order-details`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(details),
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 400) {
+      // Only an answer about the supplier makes it certain that it is the supplier.
+      const { error } = (await response.json()) as { error: string };
+      return error === "there is no such supplier" ? "noSupplier" : "invalid";
+    }
+    if (response.status === 404) return "gone";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function removeOrderDetails(
+  id: string,
+): Promise<"ok" | "gone" | "loggedOut" | "failed"> {
+  try {
+    const response = await sendWithTimeout(`/api/inventory/${id}/order-details`, {
+      method: "DELETE",
+    });
+    if (response.status === 204) return "ok";
+    if (response.status === 404) return "gone";
+    return response.status === 401 ? "loggedOut" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
 // Stores what the owner counted. A key is applied once, so sending it again after a lost answer
 // counts nothing twice.
 export async function recountItem(
@@ -919,7 +983,7 @@ export async function fetchSuppliers(
   signal: AbortSignal,
 ): Promise<Supplier[] | "loggedOut" | "failed"> {
   try {
-    const response = await fetchPrivate("/api/suppliers", { signal });
+    const response = await sendWithTimeout("/api/suppliers", { signal });
     if (response.status === 401) return "loggedOut";
     if (response.status !== 200) return "failed";
     return ((await response.json()) as { suppliers: Supplier[] }).suppliers;

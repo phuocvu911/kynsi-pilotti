@@ -1,10 +1,19 @@
-import { CircleAlert, ClipboardList, Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
+import {
+  ChevronRight,
+  CircleAlert,
+  ClipboardList,
+  Minus,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { fetchItems, removeItem, type Item, type ItemKind } from "@/api";
+import { fetchItems, fetchSuppliers, removeItem, type Item, type ItemKind } from "@/api";
 import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/ErrorMessage";
 import { FormDialog } from "@/FormDialog";
 import { ItemForm, type FormState } from "@/ItemForm";
+import { OrderDetailsForm } from "@/OrderDetailsForm";
 import { RecountForm, RemovedNotice } from "@/RecountForm";
 import { cardClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -41,6 +50,8 @@ export function Inventory({
 }) {
   const [items, setItems] = useState<Item[] | "loading" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
+  // The suppliers' names by id, for the rows that have one.
+  const [supplierNames, setSupplierNames] = useState<ReadonlyMap<string, string>>(new Map());
   const sectionRef = useRef<HTMLElement>(null);
   // For screen readers, which are not told about the numbers themselves.
   const [announcement, setAnnouncement] = useState("");
@@ -93,7 +104,9 @@ export function Inventory({
     question =
       openForm === "recount"
         ? "Some counts may or may not be saved. Leave anyway?"
-        : "This item may or may not be saved. Leave anyway?";
+        : openForm?.startsWith(orderForm(""))
+          ? "These order details may or may not be saved. Leave anyway?"
+          : "This item may or may not be saved. Leave anyway?";
   } else if (!formState && unconfirmed) question = "A count is not saved yet. Leave anyway?";
   const unsaved = formState !== null || unconfirmed;
 
@@ -104,16 +117,29 @@ export function Inventory({
 
   useEffect(() => {
     const controller = new AbortController();
-    void readyToLoad()
-      .then(() => fetchItems(controller.signal))
-      .then((result) => {
-        if (controller.signal.aborted) return;
+    // What had the focus has gone, also when it was a window that has closed since load().
+    if (focusAfterLoad.current) sectionRef.current?.focus();
+    const { signal } = controller;
+    void readyToLoad().then(() => {
+      // Not waited for, as the list can be used without the names. Without them the rows still open.
+      void fetchSuppliers(signal).then((suppliers) => {
+        if (signal.aborted) return;
+        if (suppliers === "loggedOut") return onLoginEnded();
+        if (suppliers !== "failed") {
+          setSupplierNames(new Map(suppliers.map(({ id, name }) => [id, name])));
+        }
+      });
+      void fetchItems(signal).then((result) => {
+        if (signal.aborted) return;
         if (result === "loggedOut") return onLoginEnded();
         setItems(result);
-        if (result !== "failed") refresh(result);
+        if (result === "failed") return;
+        refresh(result);
         const id = focusAfterLoad.current;
-        if (id && result !== "failed") setFocus({ id });
+        focusAfterLoad.current = null;
+        if (id) setFocus({ id });
       });
+    });
     return () => controller.abort();
     // onLoginEnded changes on every render of App, and must not fetch again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,6 +161,7 @@ export function Inventory({
       : [];
   const low = shown.filter(isLow).length;
   const changing = shown.find((item) => item.id === openForm);
+  const ordering = shown.find((item) => orderForm(item.id) === openForm);
 
   function toggle(form: string) {
     if (sending) return;
@@ -149,9 +176,14 @@ export function Inventory({
     // The list may not show what the server has. Counting on from it could undo the save.
     if (formState === "unconfirmed" && openForm) {
       if (openForm === "recount") recounting.current.forEach(forget);
-      else forget(openForm);
+      // Order details don't hold a count, so a tapped one is kept.
+      else if (!openForm.startsWith(orderForm(""))) forget(openForm);
       focusAfterLoad.current =
-        form === "new" ? "add-item" : form === "recount" ? "recount" : `change-${form}`;
+        form === "new"
+          ? "add-item"
+          : form === "recount" || form.startsWith(orderForm(""))
+            ? form
+            : `change-${form}`;
       load();
     }
   }
@@ -171,7 +203,7 @@ export function Inventory({
     );
     setGone((previous) => [...previous.filter((other) => other.id !== id), { id, name }]);
     // Its form has nothing left to change.
-    if (openForm === id) {
+    if (openForm === id || openForm === orderForm(id)) {
       setOpenForm(null);
       setSending(false);
     }
@@ -199,6 +231,18 @@ export function Inventory({
     setOpenForm(null);
     setDone({ title: isNew ? "All done, it’s in!" : "Saved, looking good!", text: saved.name });
     setFocus({ id: isNew ? "add-item" : `change-${saved.id}` });
+  }
+
+  // The alert point may be another now, and only the server works it out.
+  function handleOrdered(item: Item, removed: boolean) {
+    setOpenForm(null);
+    setDone(
+      removed
+        ? { title: "Removed", text: `Order details of ${item.name}`, plain: true }
+        : { title: "Saved, looking good!", text: item.name },
+    );
+    focusAfterLoad.current = orderForm(item.id);
+    load();
   }
 
   async function handleRemove({ id, name }: Item) {
@@ -369,7 +413,9 @@ export function Inventory({
                               sending={sending}
                               removing={removing === item.id}
                               notRemoved={notRemoved.has(item.id)}
+                              supplier={supplierNames.get(item.orderDetails?.supplierId ?? "")}
                               onToggle={() => toggle(item.id)}
+                              onOrder={() => toggle(orderForm(item.id))}
                               onRecount={() => openRecount(item.id)}
                               onRemove={() => void handleRemove(item)}
                             />
@@ -450,9 +496,32 @@ export function Inventory({
           <ItemForm formId={`item-${changing.id}`} item={changing} {...formProps} />
         </FormDialog>
       )}
+      {ordering && (
+        <FormDialog
+          key={orderForm(ordering.id)}
+          title={`Ordering ${ordering.name}`}
+          busy={sending}
+          onClose={() => toggle(orderForm(ordering.id))}
+          returnFocus={() => document.getElementById(orderForm(ordering.id)) ?? sectionRef.current}
+        >
+          <OrderDetailsForm
+            formId={orderForm(ordering.id)}
+            item={ordering}
+            sending={sending}
+            onSendingChange={setSending}
+            onStateChange={setFormState}
+            onSaved={(removed) => handleOrdered(ordering, removed)}
+            onGone={handleFormGone}
+            onLoginEnded={onLoginEnded}
+          />
+        </FormDialog>
+      )}
     </>
   );
 }
+
+// The key of an item's order details form, and the id of the button that opens it.
+const orderForm = (itemId: string) => `order-${itemId}`;
 
 // A save is usually answered at once, so it is said only when it takes long. Until then the rows
 // below don't move.
@@ -478,7 +547,9 @@ function ItemRow({
   sending,
   removing,
   notRemoved,
+  supplier,
   onToggle,
+  onOrder,
   onRecount,
   onRemove,
 }: {
@@ -493,7 +564,10 @@ function ItemRow({
   removing: boolean;
   // Its removal got no answer, so saving it could bring it back.
   notRemoved: boolean;
+  // The name of the supplier it is ordered from, when it has one and the names could be loaded.
+  supplier?: string;
   onToggle: () => void;
+  onOrder: () => void;
   onRecount: () => void;
   onRemove: () => void;
 }) {
@@ -534,6 +608,33 @@ function ItemRow({
             Recount
           </Button>
         </div>
+      )}
+      {item.kind === "usedUp" && (
+        <Button
+          id={orderForm(item.id)}
+          variant="ghost"
+          aria-label={
+            supplier
+              ? `From ${supplier}: order details of ${item.name}`
+              : item.orderDetails
+                ? `Order details of ${item.name}`
+                : `Choose a supplier for ${item.name}`
+          }
+          aria-haspopup="dialog"
+          disabled={sending || notRemoved}
+          focusableWhenDisabled
+          className="-mx-2 h-auto min-h-11 justify-between gap-2 rounded-xl px-2 py-1 text-left text-base font-normal whitespace-normal text-muted-foreground aria-disabled:opacity-50"
+          onClick={onOrder}
+        >
+          <span className="min-w-0 wrap-anywhere">
+            {supplier
+              ? `From ${supplier}`
+              : item.orderDetails
+                ? "Order details"
+                : "Choose a supplier"}
+          </span>
+          <ChevronRight aria-hidden="true" className="size-5" />
+        </Button>
       )}
       <div className="flex flex-wrap items-center justify-between gap-[8px]">
         <div className="flex flex-wrap gap-[8px]">

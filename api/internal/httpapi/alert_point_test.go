@@ -11,10 +11,10 @@ func safetyDetails(safetyStock string) string {
 	return strings.Replace(details, `"safetyStock":2`, `"safetyStock":`+safetyStock, 1)
 }
 
-// gel is the only item as listed, with a warning limit of 3 until it is saved otherwise.
-func gel(count, warnAt, alertPoint, low, orderDetails string) string {
+// gel is the only item as listed, with a reorder point of 3 until it is saved otherwise.
+func gel(count, reorderPoint, alertPoint, low, orderDetails string) string {
 	return `{"items":[{"id":"` + item1ID + `","name":"Gel","kind":"usedUp","unit":"pieces","count":` + count +
-		`,"warnAt":` + warnAt + `,"alertPoint":` + alertPoint + `,"low":` + low + `,"orderDetails":` + orderDetails + `}]}`
+		`,"reorderPoint":` + reorderPoint + `,"alertPoint":` + alertPoint + `,"low":` + low + `,"orderDetails":` + orderDetails + `}]}`
 }
 
 func TestSafetyStockAboveTheReorderPointIsTheAlertPoint(t *testing.T) {
@@ -23,14 +23,14 @@ func TestSafetyStockAboveTheReorderPointIsTheAlertPoint(t *testing.T) {
 	api.saveOrderDetails(orderDetails1, safetyDetails("12"))
 	api.wantInventory(gel("12", "3", "12", "true", safetyDetails("12")))
 
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":13,"warnAt":3}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":13,"reorderPoint":3}`)
 	api.wantInventory(gel("13", "3", "12", "false", safetyDetails("12")))
 
 	// A reorder point above the safety stock is the alert point.
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":13,"warnAt":14}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":13,"reorderPoint":14}`)
 	api.wantInventory(gel("13", "14", "14", "true", safetyDetails("12")))
 
-	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":13,"warnAt":3}`)
+	api.saveItem(item1, `{"name":"Gel","kind":"usedUp","count":13,"reorderPoint":3}`)
 	api.wantAnswer(http.MethodDelete, orderDetails1, "", http.StatusNoContent, "")
 	api.wantInventory(gel("13", "3", "3", "false", "null"))
 }
@@ -38,7 +38,7 @@ func TestSafetyStockAboveTheReorderPointIsTheAlertPoint(t *testing.T) {
 func TestItemThatIsLowThroughItsSafetyStockComesFirst(t *testing.T) {
 	t.Parallel()
 	api := newOrderedItem(t)
-	api.saveItem(item2, `{"name":"Brush","kind":"usedUp","count":8,"warnAt":3}`)
+	api.saveItem(item2, `{"name":"Brush","kind":"usedUp","count":8,"reorderPoint":3}`)
 	api.saveOrderDetails(orderDetails1, safetyDetails("12"))
 
 	var answer struct{ Items []struct{ Name string } }
@@ -58,16 +58,16 @@ func TestSavingAnItemAnswersItsAlertPoint(t *testing.T) {
 	t.Parallel()
 	api := newLoggedInAPI(t, at(t, supplierNow))
 	api.saveSupplier(supplier1, supplierBody("Tukku"))
-	const used = `{"name":"Gel","kind":"usedUp","count":12,"warnAt":3}`
+	const used = `{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":3}`
 	api.wantSaved(used, "3")
 	api.saveOrderDetails(orderDetails1, safetyDetails("8"))
 
 	// A new reorder point below the safety stock, and one above it. Sending one again answers the
 	// same, and so does a change of the count alone.
-	api.wantSaved(`{"name":"Gel","kind":"usedUp","count":12,"warnAt":5}`, "8")
-	api.wantSaved(`{"name":"Gel","kind":"usedUp","count":12,"warnAt":5}`, "8")
-	api.wantSaved(`{"name":"Gel","kind":"usedUp","count":11,"warnAt":10}`, "10")
-	api.wantSaved(`{"name":"Gel","kind":"usedUp","count":11,"warnAt":10}`, "10")
+	api.wantSaved(`{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":5}`, "8")
+	api.wantSaved(`{"name":"Gel","kind":"usedUp","count":12,"reorderPoint":5}`, "8")
+	api.wantSaved(`{"name":"Gel","kind":"usedUp","count":11,"reorderPoint":10}`, "10")
+	api.wantSaved(`{"name":"Gel","kind":"usedUp","count":11,"reorderPoint":10}`, "10")
 
 	// What lasts has none, and takes the order details away, so they don't come back.
 	api.wantSaved(`{"name":"Gel","kind":"lasts","count":11}`, "null")
