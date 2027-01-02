@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/ErrorMessage";
 import { FormDialog } from "@/FormDialog";
 import { OutdatedWarning } from "@/OutdatedWarning";
+import { arrives } from "@/lib/arrives";
 import { formatDate } from "@/lib/day";
 import { formatEuros } from "@/lib/money";
 import { cardClass, columnsClass } from "@/lib/styles";
@@ -253,11 +254,6 @@ export function Suppliers({
       )}
     </>
   );
-}
-
-function arrives(days: number): string {
-  if (days === 0) return "Arrives the same day";
-  return days === 1 ? "Arrives in 1 day" : `Arrives in ${days} days`;
 }
 
 function shipping({ shippingFeeCents, freeShippingCents }: Supplier): string {

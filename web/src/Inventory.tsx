@@ -21,6 +21,7 @@ import { SavedPopup, type Saved } from "@/SavedPopup";
 import { ScreenHeading } from "@/ScreenHeading";
 import {
   formatCount,
+  isLow,
   maxCount,
   readyToLoad,
   sendAfterChanges,
@@ -32,10 +33,6 @@ const groups: { kind: ItemKind; title: string }[] = [
   { kind: "usedUp", title: "Used up" },
   { kind: "lasts", title: "Lasts" },
 ];
-
-// Only what is used up has an alert point. Checked here too, as the count changes with each tap.
-// The count is compared, as nothing can be on order yet.
-const isLow = ({ count, alertPoint }: Item) => alertPoint !== null && count <= alertPoint;
 
 export function Inventory({
   focusOnOpen,
@@ -350,10 +347,16 @@ export function Inventory({
         {typeof items === "object" && (
           <>
             {low > 0 && (
-              <p className="flex gap-2.5 font-medium">
-                <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-                {low === 1 ? "1 thing is running low" : `${low} things are running low`}
-              </p>
+              <a
+                href="#low-stock"
+                className="flex min-h-11 items-center gap-2.5 rounded-xl border border-input bg-card px-4 py-2 font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/80 lg:self-start"
+              >
+                <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  {low === 1 ? "1 thing is running low" : `${low} things are running low`}
+                </span>
+                <ChevronRight aria-hidden="true" className="size-5 shrink-0" />
+              </a>
             )}
             {shown.length === 0 && (
               <p className={cn(cardClass, "lg:max-w-xl")}>
