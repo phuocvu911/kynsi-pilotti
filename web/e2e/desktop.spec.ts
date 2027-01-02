@@ -47,13 +47,20 @@ const currentLinks = (page: Page) =>
 
 // The links whose background differs from that of the others. As text, because these files are
 // type-checked without the DOM.
-const lookingOpen = `(() => {
+const differingLinks = `(() => {
   const links = [...document.querySelectorAll("nav a")]
     .filter((a) => a.checkVisibility())
     .map((a) => ({ name: a.textContent, background: getComputedStyle(a).backgroundColor }));
   const count = (color) => links.filter(({ background }) => background === color).length;
   return links.filter(({ background }) => count(background) === 1).map(({ name }) => name);
 })()`;
+
+// A link under the mouse looks like that too, and the theme menu leaves the mouse where the sidebar
+// is. So it is moved to a corner, away from the links, first.
+async function lookingOpen(page: Page) {
+  await page.mouse.move(page.viewportSize()!.width - 1, 0);
+  return page.evaluate(differingLinks);
+}
 
 // Enough workers that the Workers screen is longer than the window.
 async function addManyWorkers(page: Page) {
@@ -112,9 +119,9 @@ test("the sidebar lists every screen and opens each one", async ({ page }) => {
 for (const name of ["Pinky", "Aesthetic"] as const) {
   test(`only the open screen's link looks open in ${name}`, async ({ page }) => {
     await chooseTheme(page, name);
-    await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Sales"]);
+    await expect.poll(() => lookingOpen(page)).toEqual(["Sales"]);
     await sidebarLink(page, "Workers").click();
-    await expect.poll(() => page.evaluate(lookingOpen)).toEqual(["Workers"]);
+    await expect.poll(() => lookingOpen(page)).toEqual(["Workers"]);
   });
 }
 
