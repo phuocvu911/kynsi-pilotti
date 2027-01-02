@@ -214,6 +214,15 @@ func List(ctx context.Context, pool *pgxpool.Pool) ([]Item, error) {
 	return items, err
 }
 
+// Levels are the numbers of a used up item as it is listed.
+func (i Item) Levels() stock.Levels {
+	var safetyStock int
+	if i.OrderDetails != nil {
+		safetyStock = i.OrderDetails.SafetyStock
+	}
+	return levels(i.Count, *i.ReorderPoint, safetyStock)
+}
+
 // levels are the numbers of a used up item. Nothing can be on order before there are orders, and
 // there is no booked use before there are bookings.
 func levels(onHand, reorderPoint, safetyStock int) stock.Levels {

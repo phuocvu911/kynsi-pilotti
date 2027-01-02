@@ -85,6 +85,8 @@ Hoang approved this on 2027-01-01. It is not part of version 1, and the day 8 fi
 
 A used up item is low when its position is at or below its alert point. `GLOSSARY.md` has the terms.
 
+On 2027-01-02 Hoang brought a simple version of suggested orders forward from the later phases, which are left out for now: orders, bookings and the gel system filter. So nothing is on order, booked use is 0, days left are unknown, gel systems are shown but not filtered, and there are no optional top-ups. An ordered item therefore stays suggested until its delivery is counted in.
+
 | Subject | We build with |
 | --- | --- |
 | Bookings | The owner types how many of each service are booked on a day, then marks the day done. Nothing comes from Timma, and no customer data is stored |
